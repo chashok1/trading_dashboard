@@ -41,9 +41,9 @@ figcaption{font-size:13px;color:var(--muted);max-width:none}
 <body>
 <div class="wrap">
   <h1>Technical rules flow</h1>
-  <p>How one stock moves through the checks to a final action. The left side reads the Trade and Trend lines. The right side reads where price sits between LRR and TRR, and only runs when the bands are rising. Whether the stock is above both lines or below either one decides the strong or the weak version of a Step 3 action.</p>
+  <p>How one stock moves through the checks to a final action. The left side reads the Trade and Trend lines. The right side reads where price sits between LRR and TRR, and decides only when the left side gives no sell; it has separate rules for rising, flat and falling bands. Whether the stock is above both lines or below either one decides the strong or the weak version of a Step 3 action.</p>
   <figure>
-    <div class="scroll"><svg viewBox="0 0 1400 1454" role="img" aria-label="Flow of one stock through Step 1 (Trade and Trend lines), the band check, and Step 3 (rising, flat and falling band rules) to a final action" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs><rect x="440" y="16" width="520" height="56" rx="6" class="box2"/>
+    <div class="scroll"><svg viewBox="0 0 1400 1602" role="img" aria-label="Flow of one stock through Step 1 (Trade and Trend lines), the band check, and Step 3 (rising, flat and falling band rules) to a final action" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs><rect x="440" y="16" width="520" height="56" rx="6" class="box2"/>
 <text x="700" y="38" class="th" text-anchor="middle">Today's stock</text>
 <text x="700" y="58" class="ts" text-anchor="middle">price, Trade line, Trend line, last 5 Trade lines, LRR, TRR, TRR trend, bands</text>
 <line x1="560" y1="72" x2="335" y2="100" class="ln" marker-end="url(#ar)"/>
@@ -75,7 +75,7 @@ figcaption{font-size:13px;color:var(--muted);max-width:none}
 <rect x="404" y="404" width="226" height="28" rx="6" class="pill sell"/>
 <text x="517" y="423" class="tp" text-anchor="middle">SELL ALL  (new)</text>
 <rect id="S1-b" data-step="S1-b" x="30" y="440" width="610" height="54" rx="6" class="row"/>
-<text x="42" y="464.0" class="t" text-anchor="start"><tspan x="42" dy="0">Below both lines, or Trade line below Trend line</tspan><tspan x="42" dy="15">and price less than 2 ATRs above the Trade line</tspan></text>
+<text x="42" y="464.0" class="t" text-anchor="start"><tspan x="42" dy="0">Below both lines, or under Trend (Trade below Trend)</tspan><tspan x="42" dy="15">and price less than 2 ATRs above the Trade line</tspan></text>
 <rect x="404" y="448" width="226" height="38" rx="6" class="pill sell"/>
 <text x="517" y="467" class="tp" text-anchor="middle">SELL ALL  (existing)</text>
 <rect id="S1-c" data-step="S1-c" x="30" y="494" width="610" height="44" rx="6" class="row"/>
@@ -88,8 +88,8 @@ figcaption{font-size:13px;color:var(--muted);max-width:none}
 <text x="517" y="560" class="tp" text-anchor="middle"><tspan x="517" dy="0">Go to Step 3 with the</tspan><tspan x="517" dy="15">Above / Below flag</tspan></text>
 <text x="335" y="612" class="ts" text-anchor="middle">Checked top to bottom, the first match wins.</text>
 <rect x="30" y="626" width="610" height="52" rx="6" class="note"/>
-<text x="42" y="648" class="tn" text-anchor="start">The bounce buy overrides all the sells in this table:</text>
-<text x="42" y="666" class="ts" text-anchor="start">a bounce at LRR below Trade becomes Buy To Min, not a sell.</text>
+<text x="42" y="648" class="tn" text-anchor="start">A sell in this table is final:</text>
+<text x="42" y="666" class="ts" text-anchor="start">Step 3 is still shown, but it does not change the action.</text>
 <rect x="700" y="100" width="330" height="54" rx="6" class="box2"/>
 <text x="865" y="122" class="th" text-anchor="middle">STEP 2  ·  Are the Bollinger bands rising?</text>
 <text x="865" y="142" class="ts" text-anchor="middle">rising bands   ·   flat bands   ·   falling bands</text>
@@ -281,8 +281,18 @@ figcaption{font-size:13px;color:var(--muted);max-width:none}
 <polyline points="30,418 14,418 14,1394 30,1394" class="ln" marker-end="url(#ar)"/>
 <rect x="30" y="1354" width="1340" height="80" rx="6" class="final"/>
 <text x="700" y="1386" class="th" text-anchor="middle">FINAL ACTION  for this stock today</text>
-<text x="700" y="1410" class="t" text-anchor="middle">Step 3 result decides the buy or sell.  If Step 3 has no match, Step 1 decides.  If neither has one, Hold.</text></svg></div>
-    <figcaption>Left: Step 1 sells some when price has fallen under the Trade line in the last 3 days (while still above Trend), and sells everything when it keeps falling under the lowest Trade line of the last 5 days. Right: Step 3 reads the range. A bounce from LRR buys, the lower-half up-day entry buys on a strong uptrend, and a break far below LRR sells. A Step 1 sell ends the read: Step 3 is still evaluated and shown in the popup, but it does not change the action (2026-10-27).</figcaption>
+<text x="700" y="1410" class="t" text-anchor="middle">A Step 1 sell decides first.  With no Step 1 sell, Step 3 decides the buy or sell.  If neither has an action, Hold.</text>
+<rect x="30" y="1452" width="1340" height="38" rx="6" class="thead"/>
+<text x="42" y="1476" class="tc" text-anchor="start">SPECIAL CASE  ·  price above both lines, but the Trade line is still under the Trend line (these two replace the sells and buys above)</text>
+<rect id="1f" data-step="1f" x="30" y="1494" width="1340" height="48" rx="6" class="row"/>
+<text x="42" y="1523" class="t" text-anchor="start">Left side: no sell from the Trade and Trend lines, and no new buy.</text>
+<rect x="1120" y="1504" width="226" height="28" rx="6" class="pill hold"/>
+<text x="1233" y="1523" class="tp" text-anchor="middle">No sell</text>
+<rect id="3t" data-step="3t" x="30" y="1546" width="1340" height="48" rx="6" class="row"/>
+<text x="42" y="1575" class="t" text-anchor="start">Right side, any bands: price or day's high reached 90% of the range = Sell Some. Anywhere else in the range = Hold.</text>
+<rect x="1120" y="1556" width="226" height="28" rx="6" class="pill sell"/>
+<text x="1233" y="1575" class="tp" text-anchor="middle">Sell Some near top</text></svg></div>
+    <figcaption>Left: Step 1 sells some when price has fallen under the Trade line in the last 3 days (while still above Trend), and sells everything when it keeps falling under the lowest Trade line of the last 5 days. Right: Step 3 reads the range. A bounce from LRR buys, the lower-half up-day entry buys on a strong uptrend, and a break far below LRR sells. A Step 1 sell ends the read: Step 3 is still evaluated and shown in the popup, but it does not change the action (2026-10-27). A stock above both lines with its Trade line under its Trend line is not sold: only Sell Some near the top of the range (2026-11-27).</figcaption>
   </figure>
   <p class="muted small">Percentages are the share of the way up from LRR (0%) to TRR (100%). Zone 0 and -1 describe the day's low against LRR. Rules approved 2026-10-25 against 163 trading days (Feb to Oct 2026). Bounce exception, rising dip (Buy Some) and neutral dip are unchanged Step 1 cases not drawn here. This page is written by hand from etl/technical_why.py::RULE_HELP: change a rule there and here together.</p>
 </div>

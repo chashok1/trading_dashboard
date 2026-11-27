@@ -100,3 +100,35 @@ def test_between_lines_step1_shows_atr_distance():
     d = base(trend_trade_rule=2, step1_id="1e", last=28.57, trade_line=26.74, trend_line=35.35, atr14=0.91)
     txt = technical_trail(d)["stages"][0]["text"]
     assert "2.0 ATRs above Trade" in txt and "under 2" in txt
+
+
+def inverted(**kw):
+    d = dict(trend_trade_rule=-1, bb_rng_strk_rule=-4, step1_id="1f", step3_id=None, rr_zone_score=None, td_tn_bb_rr_action=None,
+             tech_flag="above", last=30.18, high=30.27, low=29.14, lrr=27.33, trr=31.26, trade_line=28.80, trend_line=29.50, atr14=1.61)
+    d.update(kw)
+    return base(**d)
+
+
+def test_inverted_stock_away_from_the_top_holds_with_no_buy_hint():
+    d = inverted()
+    assert explain_technical(d) is None
+    trail = technical_trail(d)
+    shown = _plain(" ".join(s["text"] for s in trail["stages"]))
+    assert "above both lines" in shown and "Hold" in shown and "Sell All" not in shown and trail["flip"] == []
+
+
+def test_inverted_stock_near_the_top_says_sell_some_and_never_below_a_line():
+    d = inverted(step3_id="3t", rr_zone_score=-8, td_tn_bb_rr_action=-8, last=31.0, high=31.1)
+    why, verdict = explain_technical(d).split(chr(10))
+    assert "top 10%" in why and verdict.startswith("Near the top, Trade under Trend") and "Sell Some" in verdict
+    assert "below Trade or Trend" not in why + verdict
+    assert technical_trail(d)["stages"][-1]["flag_text"] == "above both lines, Trade under Trend"
+
+
+def test_stock_between_inverted_lines_is_still_sell_all():
+    d = base(trend_trade_rule=-1, bb_rng_strk_rule=-4, step1_id="S1-b", step3_id="tr", rr_zone_score=-10, td_tn_bb_rr_action=-10,
+             tech_flag="below", last=29.00, lrr=27.33, trr=31.26, trade_line=28.80, trend_line=29.50)
+    why, verdict = explain_technical(d).split(chr(10))
+    assert "under the Trend line" in why and "Sell All" in verdict
+    last_stage = technical_trail(d)["stages"][-1]
+    assert "below Trade or Trend" in last_stage["text"] and "flag_text" not in last_stage

@@ -114,7 +114,7 @@ def _technical_step(ctx: dict) -> dict:
     rr = ctx.get("rr_action")
     trail = ctx.get("trail") or {}
     stages = trail.get("stages") or []
-    lines = [{"ok": st.get("ok"), "text": f"{st.get('name')}: {st.get('text')}", **({"warn": True} if st.get("warn") else {}), **{k: st[k] for k in ("step", "action", "dir", "flag", "score", "help") if st.get(k) is not None}} for st in stages]
+    lines = [{"ok": st.get("ok"), "text": f"{st.get('name')}: {st.get('text')}", **({"warn": True} if st.get("warn") else {}), **{k: st[k] for k in ("step", "action", "dir", "flag", "flag_text", "score", "help") if st.get(k) is not None}} for st in stages]
     if rr:
         tone = _side(rr)
         head = f"{_name(rr)}"

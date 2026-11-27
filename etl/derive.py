@@ -3522,7 +3522,8 @@ def _derive_trend_trade_rules_impl(session: Session, as_of_date: date, run_id: i
         SELECT r.tos_symbol AS s, r.trend_trade_rule AS qe, r.bb_rng_strk_rule AS qj, r.bounce_exempt AS bx,
                r.lrr_idx_eff AS eff, a.lrr_idx AS lrr_raw, a.perf1d_sd_rule AS p1,
                q.last_price AS px, q.high_price AS hi, q.low_price AS lo, rr.lrr, rr.trr,
-               m5.v AS min5, p5.trr AS trr5, zr.hit AS zone_recent, fb.hit AS fell3
+               m5.v AS min5, p5.trr AS trr5, zr.hit AS zone_recent, fb.hit AS fell3,
+               (q.last_price >= ln.a_trade_value AND q.last_price >= ln.a_trend_value) AS above_both
         FROM drv_tn_td_bb_rr r
         LEFT JOIN drv_quote q ON q.as_of_date = r.as_of_date AND q.tos_symbol = r.tos_symbol
         LEFT JOIN drv_rr rr ON rr.as_of_date = r.as_of_date AND rr.tos_symbol = r.tos_symbol
@@ -3532,6 +3533,10 @@ def _derive_trend_trade_rules_impl(session: Session, as_of_date: date, run_id: i
             SELECT MIN(t.v) AS v FROM (SELECT DISTINCT ON (export_date) a_trade_value AS v FROM hist_td
                 WHERE tos_symbol = r.tos_symbol AND export_date < r.as_of_date AND a_trade_value IS NOT NULL
                 ORDER BY export_date DESC, sequence DESC LIMIT 5) t) m5 ON TRUE
+        -- today's Trade / Trend lines (same pick as Pass 1)
+        LEFT JOIN LATERAL (SELECT a_trade_value, a_trend_value FROM hist_td
+                           WHERE tos_symbol = r.tos_symbol AND snapshot_date <= r.as_of_date
+                           ORDER BY snapshot_date DESC, sequence DESC LIMIT 1) ln ON TRUE
         -- TRR five trading days ago
         LEFT JOIN LATERAL (SELECT trr FROM drv_rr WHERE tos_symbol = r.tos_symbol AND as_of_date < r.as_of_date
                            ORDER BY as_of_date DESC LIMIT 1 OFFSET 4) p5 ON TRUE
@@ -3554,7 +3559,7 @@ def _derive_trend_trade_rules_impl(session: Session, as_of_date: date, run_id: i
         fr = _pd.DataFrame([dict(x) for x in feat_rows])
         for _c in ("qe", "qj", "eff", "lrr_raw", "p1", "px", "hi", "lo", "lrr", "trr", "min5", "trr5"):
             fr[_c] = _pd.to_numeric(fr[_c], errors="coerce")
-        for _c in ("bx", "zone_recent", "fell3"):
+        for _c in ("bx", "zone_recent", "fell3", "above_both"):
             fr[_c] = fr[_c].fillna(False).astype(bool)
         fr["up"] = fr["p1"] > 0
         fr["below5"] = fr["px"] < fr["min5"]

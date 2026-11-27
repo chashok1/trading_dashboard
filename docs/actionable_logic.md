@@ -912,6 +912,12 @@ Replaces most of the Technical rules (the older sections above that describe cod
 - **Popup.** One row per rule in the Technical section: small picture (`web/technical_graphs.js`), rule id + action, reason, an (i) help (bulleted: when / above action / below action; wording in `etl/technical_why.py::RULE_HELP`), the win %, and a "How these rules work" link to `/technical-rules-map` (`web/technical_rules_map.html`).
 - **Keep in step.** The map page is hand-written SVG: when a rule changes, edit `RULE_HELP`, `etl/technical_rules.py`, `web/technical_graphs.js` and `web/technical_rules_map.html` together.
 
+## 2026-11-27 - Above both lines with Trade under Trend: no longer Sell All (user, CELH)
+- **Case.** `trend_trade_rule` -1 and price at or above BOTH lines (classifier input `above_both`). `trend_trade_rule` itself is unchanged (the rules engine and BB-fallback outlook still see -1).
+- **Rules.** Step 1 = `1f` (no sell). Step 3 = only `3t`: price or the day's high over 90% of the range, any bands = Sell Some. Everything else = no Technical signal (Hold). No Step 3 buy, no support-break sell, no "buy if ..." hints.
+- **Unchanged.** Back under either line returns to the earlier rules (S1-b Sell All when under the Trend line and less than 2 ATRs above Trade). The check re-runs on every derive, so a price near a line can switch between Hold and Sell All.
+- **Evidence (Feb 2 to Nov 25, 2026).** 3,832 cases / 751 stocks: 10 days later 50% up, average +0.62% (all stocks 49%, +0.33%). Range-rule buys in this group went up only 47% of the time, so no buy. Short history in which weak stocks tended to bounce: it does not prove holding pays.
+
 ## 2026-10-28 - CALL only drives when alone
 
 In `derive_actionable.py` (winner pick), CALL candidates are dropped from the headline contest whenever any other source (RTA, TOP5, SSSCHG, PS, ETF, RR, SSS, II, RTAINFO, MACROSHOW) has an action. CALL still appears in `source_actions` as support/opposition. Rule-group candidates do not count as "another source". Applies to held and not-held symbols.

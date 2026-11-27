@@ -116,6 +116,27 @@ def test_step1_sell_stands_when_step3_says_do_nothing():
     assert r.code == -8
 
 
+def test_inverted_stock_above_both_lines_is_not_sold_and_gets_no_buy():
+    r = run(qe=-1, above_both=True, zone_recent=True, up=True)     # would be the 3x / 3h buy for any other stock
+    assert r.s1_id == "1f" and r.s3_id is None and is_nan(r.code) and r.flag == "above"
+
+
+def test_inverted_stock_near_the_top_is_sell_some_in_every_band_state():
+    for qj in (3, 0, -3):
+        r = run(qe=-1, above_both=True, qj=qj, px=109.0, hi=110.0, lo=105.0)
+        assert r.s3_id == "3t" and r.code == -8
+
+
+def test_inverted_stock_ignores_the_support_break_sell():
+    r = run(qe=-1, above_both=True, brk=True, px=80.0, hi=85.0, lo=79.0)
+    assert r.s3_id is None and is_nan(r.code)
+
+
+def test_above_both_flag_only_matters_when_trade_is_under_trend():
+    assert run(qe=-2, above_both=True).s1_id == "S1-b"
+    assert run(qe=4, above_both=True).s1_id == "1a"
+
+
 def test_above_both_lines_with_no_rule_matching_is_no_signal():
     r = run()
     assert r.s1_id == "1a" and r.s3_id is None and is_nan(r.code)

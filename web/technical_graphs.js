@@ -44,14 +44,17 @@
     '3f': { bracket: [0, 25], path: [[12, 36], [18, 18], [24, 6], [30, 14], [38, 20]], mark: [24, 6, C.bu] },
     '3h': { bracket: [25, 60], path: [[12, 28], [20, 34], [28, 40], [38, 54]], arrow: [54, 40, 'up', C.bu] },
     '3k': { bracket: [90, 100], path: [[12, 58], [20, 72], [28, 88], [34, 96], [38, 86]], mark: [34, 96, C.be] },
-    '3p': { bracket: [90, 100], path: [[12, 58], [20, 72], [28, 88], [34, 96], [38, 86]], mark: [34, 96, C.be] }
+    '3p': { bracket: [90, 100], path: [[12, 58], [20, 72], [28, 88], [34, 96], [38, 86]], mark: [34, 96, C.be] },
+    '3t': { bracket: [90, 100], path: [[12, 58], [20, 72], [28, 88], [34, 96], [38, 86]], mark: [34, 96, C.be] }
   };
 
   // ---- Step 1: price against the Trade / Trend / lowest-of-5 lines ---------------------------
   function lines(path, mark, o) {
     o = o || {};
-    var s = pl([[5, 22], [59, 20]], 'stroke="' + C.ac + '" stroke-width="1.8" stroke-dasharray="5 3"') +     // Trade
-            pl([[5, 44], [59, 40]], 'stroke="' + C.mu + '" stroke-width="1.8"') +                            // Trend
+    var tradeY = o.inverted ? [[5, 46], [59, 43]] : [[5, 22], [59, 20]];    // inverted = Trade line under the Trend line
+    var trendY = o.inverted ? [[5, 32], [59, 31]] : [[5, 44], [59, 40]];
+    var s = pl(tradeY, 'stroke="' + C.ac + '" stroke-width="1.8" stroke-dasharray="5 3"') +                  // Trade
+            pl(trendY, 'stroke="' + C.mu + '" stroke-width="1.8"') +                                         // Trend
             (o.lowest === false ? '' : pl([[5, 31], [59, 29]], 'stroke="' + C.ac + '" stroke-width="1.4" stroke-dasharray="1.5 2.5"')) +  // lowest of last 5 Trade lines
             pl(path, 'stroke="' + C.fg + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"');
     if (mark) s += dot(mark[0], mark[1], mark[2], mark[3] || mark[2]);
@@ -66,7 +69,8 @@
     '1a': [[[5, 14], [18, 10], [32, 13], [46, 8], [58, 5]], null, { lowest: false }],
     '1b': [[[5, 12], [20, 10], [32, 25], [42, 24], [58, 15]], [32, 25, C.bu], { lowest: false }],
     '1d': [[[5, 12], [18, 24], [30, 33], [40, 30], [50, 21], [58, 12]], [40, 30, C.bu]],
-    '1e': [[[5, 32], [20, 34], [34, 31], [46, 33], [58, 32]], null, { lowest: false }]
+    '1e': [[[5, 32], [20, 34], [34, 31], [46, 33], [58, 32]], null, { lowest: false }],
+    '1f': [[[5, 52], [18, 45], [32, 36], [46, 24], [58, 18]], [46, 24, C.bu], { lowest: false, inverted: true }]
   };
   // tr (falling bands + under a line): two falling lines with price under them
   function trPic() {

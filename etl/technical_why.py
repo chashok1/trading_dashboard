@@ -2,10 +2,11 @@
 
 TASK_155 (2026-10-25): rewritten for the redesigned rules (etl/technical_rules.py -- the SAME classifier that makes the call):
 
-    Step 1  Trade / Trend lines   S1-a, S1-b, S1-c (sells), S1-d / 1a / 1d / 1e (no Step 1 sell, go to Step 3), 1b (rising dip, Buy Some)
+    Step 1  Trade / Trend lines   S1-a, S1-b, S1-c (sells), S1-d / 1a / 1d / 1e / 1f (no Step 1 sell, go to Step 3), 1b (rising dip, Buy Some)
     Step 2  Bollinger bands       2a..2f -- rising -> 3A, flat -> 3B, falling -> 3C (a falling band is a warning only)
     Step 3  LRR-TRR range         3a, 3x, 3f, 3h, 3k, 3p, tr -- runs for EVERY stock, with an Above / Below flag
-                                  (Above = above Trade AND Trend, Below = anything else). A Step 3 buy beats the Step 1 sells.
+                                  (Above = above Trade AND Trend, Below = anything else). A Step 1 sell ends the read.
+    Special case 1f / 3t (2026-11-27): above both lines with Trade under Trend -> Sell Some near the top of the range, otherwise Hold.
 
 RULE_HELP below is the ONE place the wording of every rule lives; the popup (tooltip, graph caption), the card and
 web/technical_rules_map.html all repeat it, so edit it here first.
@@ -28,7 +29,8 @@ _NA1 = "n/a (this rule only applies to a stock under a Trade or Trend line)"
 RULE_HELP = {
     "S1-a": {"name": "Below the lowest of the last 5 Trade lines", "when": "Price is below the lowest of the last 5 Trade lines (still above Trend).",
              "above": _NA1, "below": "Sell All"},
-    "S1-b": {"name": "Below both lines", "when": "Price is below both lines, or the Trade line is below the Trend line and price is less than 2 ATRs (14-day) above the Trade line.",
+    "S1-b": {"name": "Below both lines, or under Trend with Trade below it",
+             "when": "Price is below both lines, or the Trade line is below the Trend line, price is under the Trend line and less than 2 ATRs (14-day) above the Trade line.",
              "above": _NA1, "below": "Sell All"},
     "S1-c": {"name": "Just fell below Trade", "when": "Price fell below Trade in the last 3 days, counting today (it was at or above Trade on one of the 2 days before today), is still below it, and is above Trend.",
              "above": _NA1, "below": "Sell Some"},
@@ -42,6 +44,9 @@ RULE_HELP = {
            "above": "n/a", "below": "No Step 1 sell: Step 3 decides with the Below flag"},
     "1e": {"name": "Between the lines", "when": "Price is above Trade but below Trend.",
            "above": "n/a", "below": "No Step 1 sell: Step 3 decides with the Below flag"},
+    "1f": {"name": "Above both lines, Trade under Trend",
+           "when": "Price is at or above both lines, but the Trade line is still below the Trend line and price is less than 2 ATRs (14-day) above the Trade line.",
+           "above": "No Step 1 sell: only the near-the-top sell applies, otherwise Hold (no new buy)", "below": "n/a"},
     "2a": {"name": "Bands rising strongly", "when": "Both Bollinger bands are rising steeply.", "above": "the rising-band range rules", "below": "the rising-band range rules"},
     "2b": {"name": "Bands rising", "when": "The top band is rising steeply and is above the bottom band's slope.", "above": "the rising-band range rules", "below": "the rising-band range rules"},
     "2c": {"name": "Bands flat, bottom rising", "when": "The bottom band is rising but the top band is not.", "above": "the flat-band range rules", "below": "the flat-band range rules"},
@@ -57,11 +62,30 @@ RULE_HELP = {
            "above": "Buy Min", "below": "Do nothing"},
     "3k": {"name": "Near the top of the range", "when": "Price or the day's high reached 90% of the range.", "above": "Sell Some", "below": "n/a"},
     "3p": {"name": "Near the top, bands falling", "when": "Price or the day's high reached 90% of the range.", "above": "Sell Some", "below": "n/a"},
+    "3t": {"name": "Near the top, Trade under Trend",
+           "when": "Price or the day's high reached 90% of the range, for a stock above both lines with its Trade line still below its Trend line.",
+           "above": "Sell Some", "below": "n/a"},
     "tr": {"name": "Falling bands, under a line", "when": "Bands are falling and price is below Trade or below Trend.", "above": "n/a", "below": "Sell All"},
 }
 
-def _rname(sid) -> str:
-    """Plain-English name of a rule (never show the internal id like 3x or S1-c to the user)."""
+def _inverted_above(d: Optional[dict]) -> bool:
+    """Price is above BOTH lines while the Trade line is still under the Trend line (base code -1): rules 1f / 3t, never a Sell All,
+    never a buy, and never worded as "below" a line (2026-11-27, user: CELH)."""
+    if not d or _n(d.get("trend_trade_rule")) != -1:
+        return False
+    last, trade, trend = _n(d.get("last")), _n(d.get("trade_line")), _n(d.get("trend_line"))
+    return None not in (last, trade, trend) and last >= trade and last >= trend
+
+
+def _rname(sid, d: Optional[dict] = None) -> str:
+    """Plain-English name of a rule (never show the internal id like 3x or S1-c to the user). With the stock's inputs (d), a rule that
+    covers two situations is named for the one this stock is in."""
+    if d is not None and sid == "S1-b":
+        qe = _n(d.get("trend_trade_rule"))
+        if qe == -2:
+            return "Below both lines"
+        if qe == -1:
+            return "Under the Trend line, with the Trade line below it"
     return str((RULE_HELP.get(sid) or {}).get("name") or sid)
 
 
@@ -165,10 +189,14 @@ def _step1_why(sid: str, d: dict) -> str:
     if sid == "S1-a":
         return (f"Price {_usd(last)} is {R}below{E} the lowest of the last 5 Trade lines ({_usd(d.get('min_trade5_prev'))}); "
                 f"Trade is {_usd(trade)}, Trend {_usd(trend)}")
+    if sid == "1f":
+        return (f"Price {_usd(last)} is above both lines (Trade {_usd(trade)}, Trend {_usd(trend)}), but the Trade line is still below "
+                f"the Trend line: no sell from the lines, and no new buy")
     if sid == "S1-b":
         if qe == -2:
             return f"Price {_usd(last)} is {R}below{E} Trade ({_usd(trade)}) and Trend ({_usd(trend)})"
-        return (f"Trade ({_usd(trade)}) is {R}below{E} Trend ({_usd(trend)}) and price {_usd(last)} is less than 2 ATRs above Trade"
+        return (f"Trade ({_usd(trade)}) is {R}below{E} Trend ({_usd(trend)}); price {_usd(last)} is under the Trend line and less than "
+                f"2 ATRs above Trade"
                 f"{_atr_dist(d)}")
     if sid == "S1-c":
         return (f"Price {_usd(last)} fell {R}below{E} Trade ({_usd(trade)}) within the last 3 days and is still under it"
@@ -208,7 +236,7 @@ def _step3_why(sid: str, d: dict) -> str:
     if sid == "3h":
         extra = f"; TRR is {_trr_chg(d)} over 5 days" if _trr_chg(d) else ""
         return f"Up day and {where}{extra}"
-    if sid in ("3k", "3p"):
+    if sid in ("3k", "3p", "3t"):
         if pos is not None and pos > 90:
             return f"Price {_usd(last)} is in the top 10% of its range ({pos}%)"
         return f"The day's high {_usd(d.get('high'))} reached the top 10% of the range ({hpos}%); price {_usd(last)} is {pos}%"
@@ -226,22 +254,24 @@ def _infer_s1(qe: int, d: dict) -> Optional[str]:
     if qe == 2:
         return "1e"
     if qe in (-2, -1):
-        return "S1-b"
+        return "1f" if _inverted_above(d) else "S1-b"
     if qe == 1:
         return "1d" if d.get("bounce_exempt") else "S1-d"
     return None
 
 
-def _mark_unused(stages: list, sell1: bool, s1) -> None:
+def _mark_unused(stages: list, sell1: bool, s1, d: Optional[dict] = None) -> None:
     """2026-10-27, user: Steps 2 and 3 are still evaluated and shown, but when Step 1 already sold they do not change the action."""
     if not sell1:
         return
     for st in stages[1:]:
         st["unused"] = True
-        st["text"] = (st.get("text") or "") + f" [not used: Step 1 (\"{_rname(s1)}\") already decided the sell]"
+        st["text"] = (st.get("text") or "") + f" [not used: Step 1 (\"{_rname(s1, d)}\") already decided the sell]"
 
 
-def _action_flag_txt(flag: Optional[str]) -> str:
+def _action_flag_txt(flag: Optional[str], d: Optional[dict] = None) -> str:
+    if _inverted_above(d):
+        return "above both lines with its Trade line under its Trend line"
     return "above Trade and Trend" if flag == "above" else "below Trade or Trend"
 
 
@@ -289,12 +319,12 @@ def explain_technical(d: dict, bounce_note: bool = True) -> Optional[str]:
     why = _step1_why(sid, d) if kind == "step1" else _step3_why(sid, d)
     act = _label(d.get("td_tn_bb_rr_action"), sid) or ""
     if kind == "step1":
-        verdict = f"{_rname(sid)}: {act}" if sid != "1b" else "rising dip under Trade: BUY SOME"
+        verdict = f"{_rname(sid, d)}: {act}" if sid != "1b" else "rising dip under Trade: BUY SOME"
         s3 = d.get("step3_id")
         if s3 and _n(d.get("rr_zone_score")) is None and s3 in ("3x", "3f", "3h", "3p", "3k"):
-            verdict += f" (the range rule \"{_rname(s3)}\" says do nothing for a stock {_action_flag_txt(flag)})"
+            verdict += f" (the range rule \"{_rname(s3, d)}\" says do nothing for a stock {_action_flag_txt(flag, d)})"
     else:
-        verdict = f"{_rname(sid)} ({_action_flag_txt(flag)}): {act}"
+        verdict = f"{_rname(sid, d)} ({_action_flag_txt(flag, d)}): {act}"
     return _two(why, verdict)
 
 
@@ -352,7 +382,9 @@ def technical_trail(d: dict) -> dict:
         if sid:
             st["step"] = sid
             if sid in RULE_HELP:
-                st["help"] = RULE_HELP[sid]
+                st["help"] = dict(RULE_HELP[sid], name=_rname(sid, d))
+        if st.get("flag") and _inverted_above(d):
+            st["flag_text"] = "above both lines, Trade under Trend"   # the popup's chip, instead of "above Trade and Trend"
     return out
 
 
@@ -360,8 +392,8 @@ def _flip_candidates(d: dict) -> list:
     """No buy/sell call: the closest Step 3 buy rules and what each still needs, as [{'label','name','missing'}]."""
     last, high = _n(d.get("last")), _n(d.get("high"))
     lrr, trr = _n(d.get("lrr")), _n(d.get("trr"))
-    if None in (last, lrr, trr) or trr <= lrr:
-        return []
+    if None in (last, lrr, trr) or trr <= lrr or _inverted_above(d):
+        return []                                   # 1f / 3t stocks cannot get a Step 3 buy, so no "buy if ..." hints
     low = _n(d.get("low"))
     zl = _n(d.get("lrr_zone")) or 0.25
     pos = (last - lrr) / (trr - lrr) * 100.0
@@ -468,18 +500,19 @@ def _technical_trail_core(d: dict) -> dict:
     if s3:
         txt = _step3_why(s3, d)
         if z is None:
-            txt += f": Do nothing for a stock {_action_flag_txt(flag)}"
+            txt += f": Do nothing for a stock {_action_flag_txt(flag, d)}"
         else:
-            txt += f": {_label(z, s3)} ({_action_flag_txt(flag)})"
+            txt += f": {_label(z, s3)} ({_action_flag_txt(flag, d)})"
         stages.append(_stage("Range position", True if z is not None and z > 0 else (False if z is not None and z < 0 else None), txt, s3, code=z, flag=flag))
-        _mark_unused(stages, sell1, s1)
+        _mark_unused(stages, sell1, s1, d)
         if z is None and not signal:
             out["flip"] = _flip_candidates(d)
         return out
     where = _step3_why("", d)
-    stages.append({"name": "Range position", "ok": None,
-                   "text": f"No Step 3 rule matched ({day_txt}; {where}): Hold"})
-    _mark_unused(stages, sell1, s1)
+    none_txt = ("Trade is below Trend, so only a sell near the top of the range applies" if _inverted_above(d)
+                else "No Step 3 rule matched")
+    stages.append({"name": "Range position", "ok": None, "text": f"{none_txt} ({day_txt}; {where}): Hold"})
+    _mark_unused(stages, sell1, s1, d)
     if not signal:
         out["flip"] = _flip_candidates(d)
     return out

@@ -1847,10 +1847,10 @@ function _techRulesHtml(row, st) {
     const info = tip ? `<span class="tw-info" role="button" tabindex="0" title="${tip}" onclick="_ruleToggleHelp(this)" onkeydown="if(event.key==='Enter')_ruleToggleHelp(this)">&#9432;</span>` : '';
     const side = l.dir > 0 ? 'buy' : l.dir < 0 ? 'sell' : '';
     const act = l.action ? `<span class="tw-act ${side}">${escapeHtml(l.action)}</span>` : '';
-    const fl = l.flag ? `<span class="tw-flag">${escapeHtml(flagTxt(l.flag))}</span>` : '';
+    const fl = l.flag ? `<span class="tw-flag">${escapeHtml(l.flag_text || flagTxt(l.flag))}</span>` : '';
     const win = _stepWinHtml(l.step, l.flag, l.dir);
     const helpBox = h ? `<div class="tw-helpbox" hidden><ul>${_ruleHelpLines(h).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`
-      + (/^(S1-[a-d]|3[afhkpx]|tr)$/.test(l.step) ? `<a href="/technical-rules-map#${encodeURIComponent(l.step)}" target="_blank" rel="noopener">See this rule on the map</a>` : '') + '</div>' : '';
+      + (/^(S1-[a-d]|1f|3[afhkptx]|tr)$/.test(l.step) ? `<a href="/technical-rules-map#${encodeURIComponent(l.step)}" target="_blank" rel="noopener">See this rule on the map</a>` : '') + '</div>' : '';
     return `<div class="actpop-tw tw-rule${l.warn ? ' wc-warnline' : ''}">`
       + `<div class="tw-rbody"><div class="tw-rhead">${m} <b>${escapeHtml(stage)}</b> ${act}${fl} ${info}</div>`
       + `<div class="tw-rtext">${_whyHtml(body)}</div>${win ? `<div class="tw-rwin">${win}</div>` : ''}${helpBox}</div></div>`;

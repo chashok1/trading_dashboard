@@ -18,6 +18,7 @@ Input: a DataFrame with one row per stock-day and these columns (missing / NaN =
     zone_recent the day's low reached the LRR zone on one of the previous three days
     trr_up5     TRR today is at least 1.02 x TRR five trading days earlier
     brk         support broken (price more than the LRR-break ATR multiple below LRR)
+    above_both  price at or above BOTH the Trade and the Trend line (with qe -1 = Trade under Trend: rules 1f / 3t only)
 Output columns: s1_id, s1_code, s3_id, s3_code, flag ('above'|'below'), code (final td_tn_bb_rr_action, NaN = no signal).
 Action codes (ref_param_lookup td_tn_bb_rr_action): SA -10, STM -9, SS -8, BMN 8, BS 9, BM 10.
 "Buy Min" and "Buy To Min" are the same existing code BMN; "Do nothing" / Hold = NaN.
@@ -35,7 +36,7 @@ LRR_ZONE = 0.25                              # bottom share of the range = "LRR 
 # Every step id this module can produce, with the side of its action (+1 buy, -1 sell) for the win %. Per-flag side: (above, below).
 STEP_SIDE = {
     "S1-a": (-1, -1), "S1-b": (-1, -1), "S1-c": (-1, -1), "S1-d": (0, 0),
-    "1a": (0, 0), "1b": (1, 1), "1d": (0, 0), "1e": (0, 0),
+    "1a": (0, 0), "1b": (1, 1), "1d": (0, 0), "1e": (0, 0), "1f": (0, 0), "3t": (-1, 0),
     "3a": (-1, -1), "3x": (1, 1), "3f": (1, 0), "3h": (1, 0), "3k": (-1, 0), "3p": (-1, 0), "tr": (0, -1),
 }
 
@@ -84,6 +85,9 @@ def classify(df: pd.DataFrame, lrr_zone: float = LRR_ZONE) -> pd.DataFrame:
     zone_today = ok & _b(lo <= lrr + lrr_zone * rng)
     zone_any = zone_today | (ok & zone_recent)
     above = qe.isin([3, 4])
+    # 2026-11-27, user (CELH): above both lines while the Trade line is still under the Trend line is no longer Sell All. Past data
+    # (Feb-Nov 2026, 3,832 cases) these did slightly better than the average stock. Only a near-the-top Sell Some; otherwise Hold, no buy.
+    inv = (qe == -1) & _flag(df, "above_both")
     rising, fall = qj >= 2, qj < 0
     flat = ~rising & ~fall
     top = ok & (_b(pos > POS_TOP) | _b(hpos > POS_TOP))
@@ -93,6 +97,7 @@ def classify(df: pd.DataFrame, lrr_zone: float = LRR_ZONE) -> pd.DataFrame:
     q1 = qe == 1
     s1_id, s1_code = _first_match(ix, [
         (q1 & ~bx & below5, "S1-a", SA),
+        (inv, "1f", np.nan),
         (qe.isin([-2, -1]), "S1-b", SA),
         (q1 & ~bx & fell3, "S1-c", SS),
         (q1 & ~bx, "S1-d", np.nan),
@@ -103,11 +108,13 @@ def classify(df: pd.DataFrame, lrr_zone: float = LRR_ZONE) -> pd.DataFrame:
     ])
 
     # Step 3 (runs for every stock except the two dip codes), first match wins inside each band group.
-    run3 = ok & qe.notna() & ~qe.isin([0, 5])
+    run3_all = ok & qe.notna() & ~qe.isin([0, 5])
+    run3 = run3_all & ~inv
     buy_x = pd.Series(np.where(above, np.where(fall, BS, BM), np.where(fall, np.nan, BMN)), index=ix)
     buy_min = pd.Series(np.where(above, BMN, np.nan), index=ix)
     sell_a = pd.Series(np.where(above, STM, SA), index=ix)
     rules = [
+        (run3_all & inv & top, "3t", SS),
         (run3 & brk, "3a", sell_a),
         (run3 & zone_any & mid_band, "3x", buy_x),
         (run3 & ~fall & zone_today & _b(px > lrr) & _b(pos < POS_LO), "3f", buy_min),
@@ -126,4 +133,4 @@ def classify(df: pd.DataFrame, lrr_zone: float = LRR_ZONE) -> pd.DataFrame:
     final = final.where(qe != 0, pd.Series(np.where(brk, STM, BS), index=ix))
     final = final.where(qe.notna() & (qe != 5))
     return pd.DataFrame({"s1_id": s1_id, "s1_code": s1_code, "s3_id": s3_id, "s3_code": s3_code,
-                         "flag": np.where(above, "above", "below"), "code": final}, index=ix)
+                         "flag": np.where(above | inv, "above", "below"), "code": final}, index=ix)

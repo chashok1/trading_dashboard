@@ -1,7 +1,7 @@
 """
 etl/derive_signal_winrate.py -- TASK_154 / TASK_155: nightly "win %" per technical rule.
 
-For every numbered Technical rule (Step 1: S1-a..S1-d, 1a, 1b, 1d, 1e; Step 2: 2a..2f; Step 3: 3a, 3x, 3f, 3h, 3k, 3p, tr) work out,
+For every numbered Technical rule (Step 1: S1-a..S1-d, 1a, 1b, 1d, 1e, 1f; Step 2: 2a..2f; Step 3: 3a, 3x, 3f, 3h, 3k, 3p, 3t, tr) work out,
 over all history, how often the stock was UP / DOWN 1, 2, 3, 4 (main, short term) and 10, 15 (reference only) trading days later.
 Display only: the Action popup shows it next to the rule that fired. It never changes consolidated_action, trig_action or any rule.
 
@@ -175,6 +175,7 @@ def _prepare(df: pd.DataFrame, params: dict | None = None) -> pd.DataFrame:
     atr_e = df["atr"].fillna(ATR_FALLBACK * df["sdm"])
     df["brk"] = ((df["lrr"] - df["px"]) / atr_e.where(atr_e > 0) > params["lrr_atr"]).fillna(False)
     df["qe"] = trend_trade_code(df, params["sd_tol"])
+    df["above_both"] = ((df["px"] >= df["tv"]) & (df["px"] >= df["tn"])).fillna(False)
     df["bx"] = ((df["qe"] == 1) & (df["px"] > df["pc"]) & (df["pc"] > df["pc2"]) & (df["pc2"] > df["pc3"])
                 & (df["px"] > df["ph"]) & ~df["brk"])
     piv = df.pivot(index="di", columns="s", values="px")
@@ -191,7 +192,7 @@ def classify(df: pd.DataFrame, lrr_zone: float = LRR_ZONE) -> dict:
     qe, qj = df["qe"], df["qj"].fillna(0)
     valid = df["px"].notna()
     lab = {}
-    for sid in ("S1-a", "S1-b", "S1-c", "S1-d", "1a", "1b", "1d", "1e"):
+    for sid in ("S1-a", "S1-b", "S1-c", "S1-d", "1a", "1b", "1d", "1e", "1f"):
         lab[sid] = res["s1_id"] == sid
     sold1 = (res["s1_code"] < 0).fillna(False)   # 2026-10-27: a Step 1 sell ends the read, so Steps 2 / 3 do not drive the action
     p2 = qe.notna() & ~qe.isin([0, 5]) & ~sold1  # stocks that go through the band gate and Step 3
@@ -201,7 +202,7 @@ def classify(df: pd.DataFrame, lrr_zone: float = LRR_ZONE) -> dict:
     lab["2d"] = p2 & (qj == 0)
     lab["2e"] = p2 & (qj == -1)
     lab["2f"] = p2 & (qj <= -2)
-    for sid in ("3a", "3x", "3f", "3h", "3k", "3p", "tr"):
+    for sid in ("3a", "3x", "3f", "3h", "3k", "3p", "3t", "tr"):
         lab[sid] = (res["s3_id"] == sid) & ~sold1
     out = {k: (v.fillna(False).astype(bool) & valid) for k, v in lab.items()}
     out["_flag_above"] = pd.Series(res["flag"] == "above", index=df.index)
