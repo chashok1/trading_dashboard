@@ -60,6 +60,9 @@ _backups/
 
 # Scratch / one-off scripts and generated output files
 _*.py
+# ...but these are real source that the pattern above would hide
+!__init__.py
+!etl/_rule_eval.py
 *_comparison.xlsx
 ~$*.xlsx
 
