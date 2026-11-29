@@ -5941,24 +5941,20 @@ async function copySymbols() {
   else showStatus('Copy symbols failed: the browser blocked clipboard access', 'error');
 }
 
-// 2026-08-25, user-directed: "add a small email button so i can send email
-// from actionable screen" -- on-demand send of the same Trade Mode digest
-// the nightly job emails (etl/export_trade_mode.py), via
-// POST /api/actionable/email-trade-mode. That endpoint deliberately skips
-// the nightly job's NOTIFY_EMAIL-off / stale-anchor guards -- clicking this
-// button is an explicit "send it now" regardless of time of day.
+// Email button: sends the evening daily brief now (etl/daily_brief.py) via
+// POST /api/actionable/email-trade-mode, skipping the scheduled job's guards.
 async function emailTradeMode() {
   const btn = $('emailTradeModeBtn');
   if (btn) btn.disabled = true;
-  showStatus('Sending Trade Mode email…', 'info');
+  showStatus('Sending daily brief email…', 'info');
   try {
     const result = await fetchJson('/api/actionable/email-trade-mode', { method: 'POST' });
     showStatus(
-      `Sent: ${result.buys} buy(s), ${result.sells} sell(s), ${result.breaches} breach(es)`,
+      `Sent: sell ${result.sells}, add ${result.adds}, new ${result.new}`,
       'success'
     );
   } catch (e) {
-    console.error('Email Trade Mode failed:', e);
+    console.error('Email daily brief failed:', e);
     showStatus('Email failed: ' + e.message, 'error');
   } finally {
     if (btn) btn.disabled = false;

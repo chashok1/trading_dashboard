@@ -715,18 +715,15 @@ def run_nightly_outcomes() -> None:
     except Exception:
         log.exception("nightly: daily health check crashed")
 
-    # 2026-08-25, user-directed: "send a trade mode export to that email
-    # every night after processing all exports" -- last step, since by the
-    # scheduled nightly hour (default 22:00 ET, see _get_nightly_hour)
-    # today's TOS/periodic/Hedgeye loads have all landed. No-ops (logs and
-    # returns) if NOTIFY_EMAIL isn't on in .env -- see etl/export_trade_mode.py.
-    log.info("nightly: trade mode export starting")
+    # Daily brief email (2026-11-29, replaced the Trade Mode export) -- last step, since by
+    # the scheduled nightly hour today's TOS/periodic/Hedgeye loads have all landed. Skips
+    # itself on closed days, before today's TOSD load, or with NOTIFY_EMAIL off.
+    log.info("nightly: daily brief email starting")
     try:
-        from etl.export_trade_mode import run as run_trade_mode_export
-        result = run_trade_mode_export()
-        log.info("nightly: trade mode export done: %s", "sent" if result else "skipped")
+        from etl.daily_brief import run as run_daily_brief
+        log.info("nightly: daily brief email done: %s", "sent" if run_daily_brief("night") else "skipped")
     except Exception:
-        log.exception("nightly: trade mode export crashed")
+        log.exception("nightly: daily brief email crashed")
 
     # 2026-08-18/19: TOS watchlist file generation moved OUT of this nightly
     # job -- was clock-hour-gated here (mode="daily", Tier 1 only), but user:
@@ -855,6 +852,36 @@ def maybe_run_nightly(state_path: Path) -> None:
         return
     run_nightly_outcomes()
     _write_nightly_state(state_path, datetime.now().date())
+
+
+_MORNING_BRIEF_LAST = (9, 30)   # ET: after the open a "morning" copy is stale, so it is not sent
+
+
+def _get_morning_brief_time(default: tuple = (8, 30)) -> tuple:
+    """(hour, minute) ET from ref_settings.brief_morning_time ('HH:MM')."""
+    try:
+        with session_scope() as s:
+            value = s.execute(text(
+                "SELECT setting_value FROM ref_settings WHERE setting_name = 'brief_morning_time'"
+            )).scalar()
+        hour, minute = str(value).split(":")
+        return (int(hour), int(minute))
+    except Exception:
+        return default
+
+
+def maybe_send_morning_brief(state_path: Path) -> None:
+    """Morning copy of the daily brief: trading days, from the set time until 9:30 ET, once.
+    A failed send is retried on the next pass inside that window."""
+    now_et = _yahoo_fetch_et_now()
+    today, now_hm = now_et.date(), (now_et.hour, now_et.minute)
+    if now_hm >= _MORNING_BRIEF_LAST or not is_trading_day(today):
+        return
+    if _read_nightly_state(state_path) == today or now_hm < _get_morning_brief_time():
+        return
+    from etl.daily_brief import run as run_daily_brief
+    if run_daily_brief("morning"):
+        _write_nightly_state(state_path, today)
 
 
 def maybe_check_watches() -> None:
@@ -1327,6 +1354,7 @@ def main() -> int:
     nightly_state_path = Path(settings.etl_working_dir) / "scheduler_nightly_last.txt"
     watch_digest_state_path = Path(settings.etl_working_dir) / "scheduler_watch_digest_last.txt"
     stop_flag_path = Path(settings.etl_working_dir) / "scheduler_stop.txt"
+    morning_brief_state_path = Path(settings.etl_working_dir) / "scheduler_morning_brief_last.txt"
     if not args.no_nightly:
         log.info("nightly compute_outcomes scheduled (hour=%d, state=%s)",
                  _get_nightly_hour(), nightly_state_path)
@@ -1442,6 +1470,14 @@ def main() -> int:
                 except Exception:
                     try:
                         log.exception("maybe_check_watches failed (continuing)")
+                    except Exception:
+                        pass
+            if not args.no_nightly and tick % 60 == 0:
+                try:
+                    maybe_send_morning_brief(morning_brief_state_path)
+                except Exception:
+                    try:
+                        log.exception("maybe_send_morning_brief failed (continuing)")
                     except Exception:
                         pass
             if tick % 60 == 0:

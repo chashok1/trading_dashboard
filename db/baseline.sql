@@ -5643,6 +5643,10 @@ ON CONFLICT (setting_name) DO NOTHING;
 -- already '23'.
 UPDATE ref_settings SET setting_value = '23' WHERE setting_name = 'outcomes_compute_hour';
 
+INSERT INTO ref_settings (setting_name, setting_value, description) VALUES
+    ('brief_morning_time', '08:30', 'ET time (HH:MM, before 09:30) the morning daily brief email is sent')
+ON CONFLICT (setting_name) DO NOTHING;
+
 
 
 -- -----------------------------------------------------
