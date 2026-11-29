@@ -4182,6 +4182,12 @@ body.oc-only #macroRailsWrap .msr-row:not(.has-oc) { display: none; }
 .rail-split-side { display: flex; flex-direction: column; gap: 4px; }
 .side-acct-bar { flex-wrap: wrap; }
 .side-acct-bar .cat-account-filter { flex-wrap: wrap; }
+/* 2026-11-28, user-directed: the dashboard account checkboxes stay on one line and use the full width. */
+#catAccountFilter, #sideAccountFilter { flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: 4px; padding: 5px 5px; font-size: 11px; min-width: 0; overflow-x: auto; }
+#catAccountFilter .cat-acct-chip, #sideAccountFilter .cat-acct-chip { gap: 2px; }
+#catAccountFilter .cat-acct-chip input, #sideAccountFilter .cat-acct-chip input { width: 13px; height: 13px; }
+#sideAccountFilter { justify-content: space-between; }
+#catAccountFilter { gap: 14px; }
 /* 2026-10-20, user-directed: the four graphs sit two per line -- Asset Allocation | Sector, then Concentration | Macro Stance -- under the
    full-width P&L chart. Each card is half the column; its legend moves under the pie (a side-by-side legend would not fit in half the width). */
 #dashPortfolioMixSection > div { flex-direction: row !important; flex-wrap: wrap !important; align-items: flex-start !important; justify-content: space-between !important; gap: 8px !important; }
