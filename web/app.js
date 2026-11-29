@@ -2188,11 +2188,12 @@ function _dashChgTipLines(c) {
   if (!c) return null;
   const sg = (v) => (v >= 0 ? '+' : '-') + '$' + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const L = ["Today's change = account value now − previous snapshot: " + sg(c.val),
+    ...(Math.abs(c.deposit || 0) >= 0.5 ? ['• Deposits / withdrawals left out: ' + sg(c.deposit)] : []),
     '• Day gain on shares still held: ' + sg(c.held),
     '• Gain/loss on shares sold today: ' + sg(c.sold) + (c.est !== 0 ? ' (estimate)' : ''),
     '• Dividends / interest: ' + sg(c.div)];
   if (c.txnLoaded) {
-    L.push('• Not explained (deposits, withdrawals, fees, price gaps): ' + sg(c.diff));
+    L.push('• Not explained (fees, price gaps, deposits not yet recorded): ' + sg(c.diff));
   } else {
     L.push('• Trades and cash flow not separated yet: ' + sg(c.diff));
     L.push('Transactions are loaded only through ' + (c.txnThrough || '?') + '.');
@@ -2307,6 +2308,7 @@ async function loadCumPnlSnapshot() {
       const sum = (k) => rows.reduce((t, a) => t + Number(a[k] || 0), 0);
       const thr = rows.map(a => a.txn_through).filter(Boolean).sort()[0] || null;
       return { val: sum('value_change_dollar'), diff: sum('flow_diff_dollar'), held: sum('held_gain_dollar'),
+               deposit: sum('deposit_dollar'),
                sold: sum('sold_move_dollar'), div: sum('div_int_dollar'), est: sum('today_gain_estimate_dollar'),
                txnLoaded: rows.every(a => a.txn_loaded), txnThrough: thr };
     };

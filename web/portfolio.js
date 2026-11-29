@@ -796,8 +796,8 @@ function effectiveSummary(base) {
 // ── 2026-10-09, user-directed: "Today's change" = account VALUE change
 // (value now minus the previous snapshot) -- the broker's own day change only
 // covers shares still held at the close, so it misses the move on shares sold
-// during the day. Deposits/withdrawals are not separated (reconciled later
-// from the transaction files); the leftover shows as a small "Δ" next to the
+// during the day. Deposits/withdrawals are removed on the server
+// (deposit_dollar); the leftover shows as a small "Δ" next to the
 // number and as the last bullet of its tooltip. Entries without
 // value_change_dollar (filtered category aggregates, live grid re-pricing)
 // fall back to the old today_gain_dollar. The P&L trend chart keeps using
@@ -827,8 +827,10 @@ function todayTip(e) {
   L.push('• Day gain on shares still held: ' + _sgnUsd(Number(e.held_gain_dollar || 0)));
   L.push('• Gain/loss on shares sold today: ' + _sgnUsd(Number(e.sold_move_dollar || 0)) + est);
   L.push('• Dividends / interest: ' + _sgnUsd(Number(e.div_int_dollar || 0)));
+  const dep = Number(e.deposit_dollar || 0);
+  if (Math.abs(dep) >= 0.5) L.splice(1, 0, '• Deposits / withdrawals left out: ' + _sgnUsd(dep));
   if (e.txn_loaded) {
-    L.push('• Not explained (deposits, withdrawals, fees, price gaps): ' + _sgnUsd(Number(t.diff || 0)));
+    L.push('• Not explained (fees, price gaps, deposits not yet recorded): ' + _sgnUsd(Number(t.diff || 0)));
     L.push('Transactions loaded through ' + (e.txn_through || '?') + '.');
   } else {
     L.push('• Trades and cash flow not separated yet: ' + _sgnUsd(Number(t.diff || 0)));
@@ -1059,6 +1061,7 @@ function getEffectiveSummaryEntry() {
         acc.sold_move_dollar      += Number(a.sold_move_dollar      || 0);
         acc.div_int_dollar        += Number(a.div_int_dollar        || 0);
         acc.flow_diff_dollar      += Number(a.flow_diff_dollar      || 0);
+        acc.deposit_dollar        += Number(a.deposit_dollar        || 0);
         if (!a.txn_loaded) acc.txn_loaded = false;
         if (a.txn_through && (!acc.txn_through || a.txn_through < acc.txn_through)) acc.txn_through = a.txn_through;
         return acc;
@@ -1069,6 +1072,7 @@ function getEffectiveSummaryEntry() {
         sold_move_dollar: 0,
         div_int_dollar: 0,
         flow_diff_dollar: 0,
+        deposit_dollar: 0,
         txn_loaded: true,
         txn_through: null,
         market_value: 0,

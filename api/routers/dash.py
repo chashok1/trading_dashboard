@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from etl.db import session_scope
+from etl.cashflows import load_flows
 from etl.derive_macro import _classify_style, _STANCE
 
 from api.models import (
@@ -5179,14 +5180,9 @@ def get_portfolio_trends(
         # Skipped entirely when symbol_list is set -- see the docstring note:
         # a deposit/withdrawal is account-level, not attributable to one
         # category, so injecting it into a category-filtered series would
-        # misstate it. Leaving cashflow_rows empty also makes
-        # full_cashflow_coverage below False automatically (cf_schedule
-        # stays empty), so the simpler day_change-based cumulative_pl path
-        # is used instead.
-        cashflow_rows = [] if symbol_list else s.execute(text(
-            "SELECT source, account, flow_date, amount FROM ref_account_cashflow "
-            "WHERE flow_date BETWEEN :start AND :end ORDER BY source, account, flow_date"
-        ), {"start": start, "end": end}).all()
+        # misstate it. No flows also means full_cashflow_coverage below is
+        # False, so the simpler day_change-based cumulative_pl path is used.
+        flows = None if symbol_list else load_flows(s)
 
     # Aggregate by date for the headline series, and build per-account series.
     # account_value/per_account represent Total (market value + cash), matching
@@ -5288,54 +5284,37 @@ def get_portfolio_trends(
         except Exception as _e:   # never let this enrichment break the trends endpoint
             logging.getLogger("api.portfolio").warning("trends sold-move/dividend enrichment skipped: %s", _e)
 
-    # Extend account_value/per_account with cashflow-derived starting points
-    # (ref_account_cashflow) for dates BEFORE any real snapshot exists — e.g.
-    # a $2,500 deposit recorded months before our first tracked snapshot.
-    # Cumulative-deposits-so-far is our only knowledge of account value for
-    # that pre-tracking stretch, so we inject it as the value at each flow
-    # date (never overwriting a real snapshot date, and only applied where
-    # the flow predates that account's earliest real hist_cs/hist_f row).
-    cf_schedule: dict = defaultdict(list)   # acct -> [(flow_date, cumulative_deposits), ...]
-    if cashflow_rows:
-        earliest_real: dict = {acct: min(dates) for acct, dates in acct_dates.items()}
-        running: dict = defaultdict(float)
-        for source, raw_acct, flow_date, amount in cashflow_rows:
-            if source == "CS":
-                # Same short_name consolidation as the main/catchup CS
-                # unions above -- keeps this label matching acct_series'
-                # keys (a renamed CS account otherwise never matches its
-                # own real-snapshot dates at line ~earliest_real check
-                # below, since raw_acct here could be either label while
-                # acct_series is keyed by the consolidated one).
-                with session_scope() as s:
-                    label = s.execute(text(
-                        "SELECT short_name FROM ref_accounts WHERE account_number = :a"
-                    ), {"a": raw_acct}).scalar() or raw_acct
-            else:
-                with session_scope() as s:
-                    label = s.execute(text("""
-                        SELECT COALESCE(hist_f.account_name, hist_f.account_number)
-                                 || COALESCE(' (' || ra.short_name || ')', ' (' || hist_f.account_number || ')')
-                        FROM hist_f
-                        LEFT JOIN ref_accounts ra ON ra.account_number = hist_f.account_number
-                        WHERE hist_f.account_number = :an
-                        ORDER BY hist_f.snapshot_date DESC LIMIT 1
-                    """), {"an": raw_acct}).scalar()
-                if not label:
-                    continue
-            if account_key and label != account_key:
-                continue  # respect the ?account= filter, same as the main query
-            if group_accts and raw_acct not in group_accts:
-                continue  # respect the ?group= filter, same as the main query
-            running[label] += float(amount or 0)
-            cf_schedule[label].append((flow_date, running[label]))
-            if flow_date in acct_series.get(label, {}):
-                continue  # never overwrite a real snapshot
-            if label in earliest_real and flow_date >= earliest_real[label]:
-                continue  # only fills the pre-tracking gap, not alongside real data
-            acct_series[label][flow_date] = running[label]
-            by_date[flow_date]["mv"] += running[label]
-            acct_dates[label].add(flow_date)
+    # Extend account_value/per_account with deposit-derived starting points for dates BEFORE any real snapshot
+    # exists (e.g. a deposit recorded months before our first tracked snapshot). Only for accounts whose deposit
+    # history is complete (etl/cashflows.py); cumulative deposits are then the only knowledge of their value.
+    cf_schedule: dict = defaultdict(list)   # acct -> [(date, cumulative_deposits), ...]
+    if flows is not None:
+        if account_key:
+            wanted = [account_key]          # respect the ?account= filter, same as the main query
+        elif group_accts:
+            with session_scope() as s2:     # respect the ?group= / ?accounts= filter
+                wanted = [r[0] for r in s2.execute(text(
+                    "SELECT COALESCE(short_name, account_number) FROM ref_accounts "
+                    "WHERE account_number = ANY(:accts)"), {"accts": group_accts}).all()]
+        else:
+            wanted = list(acct_series)      # unfiltered: accounts shown in this window
+        done: set = set()
+        for name in wanted:
+            key = flows.labels.get(name, name)
+            if key in done or not flows.covers(key):
+                continue
+            done.add(key)
+            shown = next((a for a in acct_series if flows.labels.get(a, a) == key), name)
+            first_real = flows.first_snapshot.get(key)
+            running = 0.0
+            for flow_date, amount in flows.rows(key):
+                running += amount
+                cf_schedule[shown].append((flow_date, running))
+                if not (start <= flow_date <= end) or (first_real and flow_date >= first_real):
+                    continue                 # only fills the pre-tracking gap, never alongside real data
+                acct_series[shown][flow_date] = running
+                by_date[flow_date]["mv"] += running
+                acct_dates[shown].add(flow_date)
 
     # Carry forward an account's last value across a date where it has no snapshot but other accounts do (a missing
     # export day), so the headline total doesn't dip. Only fills GAPS (account has an earlier AND a later real value);
@@ -5735,8 +5714,10 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
         # for this dataset), so it's left as a known limitation.
         ytd_total_acct = {}
         mtd_total_acct = {}
-        # 2026-08-25: all six dicts below (ytd/mtd_total_acct, manual_baseline_
-        # only_labels, lifetime_net_deposit_acct, ytd/mtd_contrib_acct) are
+        ytd_base_date = {}      # date of each account's YTD/MTD starting file, so deposits after it can be removed
+        mtd_base_date = {}
+        # 2026-08-25: the dicts below (ytd/mtd_total_acct, ytd/mtd_base_date, manual_
+        # baseline_only_labels) are
         # keyed by ref_accounts.short_name (COALESCE'd to the pre-existing
         # label when no short_name exists) rather than raw account text —
         # same canonical key as acct_rows' own "account_tag" column, used at
@@ -5767,6 +5748,7 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
             """), {"s": ytd_snap}).mappings().all()
             for r in ytd_rows:
                 ytd_total_acct[r["account"]] = float(r["total_value"] or 0)
+                ytd_base_date[r["account"]] = ytd_snap
 
         # Get MTD baseline (last snapshot before 1st of this month)
         mtd_snap = s.execute(text(
@@ -5784,6 +5766,7 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
             """), {"s": mtd_snap}).mappings().all()
             for r in mtd_rows:
                 mtd_total_acct[r["account"]] = float(r["total_value"] or 0)
+                mtd_base_date[r["account"]] = mtd_snap
 
         # Fidelity per-account YTD/MTD baselines. Keyed into the SAME dicts as
         # CS above -- short_name when set (matches acct_rows' account_tag),
@@ -5808,6 +5791,7 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
             """), {"s": ytd_snap_f}).mappings().all()
             for r in ytd_rows_f:
                 ytd_total_acct[r["account"]] = float(r["total_value"] or 0)
+                ytd_base_date[r["account"]] = ytd_snap_f
 
         mtd_snap_f = s.execute(text(
             "SELECT MAX(snapshot_date) FROM hist_f WHERE snapshot_date < :s"
@@ -5827,15 +5811,15 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
             """), {"s": mtd_snap_f}).mappings().all()
             for r in mtd_rows_f:
                 mtd_total_acct[r["account"]] = float(r["total_value"] or 0)
+                mtd_base_date[r["account"]] = mtd_snap_f
 
         # ── 2026-10-09, user-directed: "Today's change" = account VALUE change
         # (Stage 1) with a breakdown once that day's transactions are loaded
         # (Stage 2). The broker's day change only covers shares still held at
         # the close, so it misses the day's move on shares sold during the day
         # (and anything else that changed the account's value). Deposits and
-        # withdrawals are NOT separated here (the user will reconcile them
-        # from the transaction files): whatever the pieces below don't explain
-        # is reported as flow_diff_dollar. today_gain_dollar keeps its old
+        # withdrawals are removed (etl/cashflows.py); whatever the pieces below
+        # still don't explain is reported as flow_diff_dollar. today_gain_dollar keeps its old
         # meaning (profit: held + sold-move + dividends) and is what the P&L
         # trend chart still uses.
         latest_cs_d = s.execute(text(
@@ -5955,77 +5939,14 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
             # would show a "MTD" figure actually spanning many months.
             if r["as_of_date"] < ytd_start and key not in ytd_total_acct:
                 ytd_total_acct[key] = float(r["total_value"])
+                ytd_base_date[key] = r["as_of_date"]
                 manual_baseline_only_labels.add(key)
 
-        # All-time net deposits (ref_account_cashflow) — when known, this is
-        # a MORE authoritative "lifetime starting basis" than Fidelity/
-        # Schwab's own cost_basis_total, which only reflects currently-HELD
-        # positions' cost (fully-sold-and-repurchased history, or an account
-        # opened with cash that sat uninvested for a while, isn't captured by
-        # cost_basis at all). Where present, Total Gain (lifetime) becomes
-        # Total(today) - net deposits, overriding the cost_basis-based figure
-        # — same principle as collapsing Boeing's Total Gain to YTD above,
-        # just driven by a user-confirmed deposit instead of an absent
-        # baseline snapshot.
-        lifetime_net_deposit_acct: dict = {}
-        cashflow_totals = s.execute(text(
-            "SELECT source, account, SUM(amount) AS net FROM ref_account_cashflow GROUP BY source, account"
-        )).mappings().all()
-        for r in cashflow_totals:
-            if r["source"] == "CS":
-                short_name = s.execute(text(
-                    "SELECT short_name FROM ref_accounts WHERE account_number = :a"
-                ), {"a": r["account"]}).scalar()
-                key = short_name or r["account"]
-            else:
-                label_row = s.execute(text("""
-                    SELECT COALESCE(hist_f.account_name, hist_f.account_number)
-                             || COALESCE(' (' || ra.short_name || ')', ' (' || hist_f.account_number || ')')
-                                                                         AS label,
-                           ra.short_name AS short_name
-                    FROM hist_f
-                    LEFT JOIN ref_accounts ra ON ra.account_number = hist_f.account_number
-                    WHERE hist_f.account_number = :an
-                    ORDER BY hist_f.snapshot_date DESC LIMIT 1
-                """), {"an": r["account"]}).mappings().first()
-                if not label_row or not label_row["label"]:
-                    continue
-                key = label_row["short_name"] or label_row["label"]
-            lifetime_net_deposit_acct[key] = float(r["net"] or 0)
-
-        # Contributions since each baseline date (hist_401k_contrib), netted
-        # out of the Total-delta below — Total(end)-Total(start) otherwise
-        # counts money added to the account as if it were investment gain
-        # (confirmed concretely: Boeing 401(k) Total-delta came out to
-        # $31,977.96 — its $28,634.58 in 2026 contributions PLUS the real
-        # ~$3,343 gain, conflated together). Keyed by account_number, resolved
-        # to the same disambiguated label via the account's latest hist_f row.
-        ytd_contrib_acct: dict = {}
-        mtd_contrib_acct: dict = {}
-        contrib_rows = s.execute(text("""
-            SELECT account_number,
-                   COALESCE(SUM(amount) FILTER (WHERE trade_date >= :ytd_s), 0) AS ytd_contrib,
-                   COALESCE(SUM(amount) FILTER (WHERE trade_date >= :mtd_s), 0) AS mtd_contrib
-            FROM hist_401k_contrib
-            WHERE transaction_type = 'Contributions' AND account_number IS NOT NULL
-            GROUP BY account_number
-        """), {"ytd_s": ytd_start, "mtd_s": mtd_start}).mappings().all()
-        for r in contrib_rows:
-            label_row = s.execute(text("""
-                SELECT COALESCE(hist_f.account_name, hist_f.account_number)
-                         || COALESCE(' (' || ra.short_name || ')', ' (' || hist_f.account_number || ')')
-                                                                     AS label,
-                       ra.short_name AS short_name
-                FROM hist_f
-                LEFT JOIN ref_accounts ra ON ra.account_number = hist_f.account_number
-                WHERE hist_f.account_number = :an
-                ORDER BY hist_f.snapshot_date DESC LIMIT 1
-            """), {"an": r["account_number"]}).mappings().first()
-            if not label_row or not label_row["label"]:
-                continue
-            key = label_row["short_name"] or label_row["label"]
-            ytd_contrib_acct[key] = float(r["ytd_contrib"] or 0)
-            mtd_contrib_acct[key] = float(r["mtd_contrib"] or 0)
+        # Deposits and withdrawals per account (transaction files + hand-saved
+        # rows), removed from every value-based gain below. Where an account's
+        # deposit history is complete, Total Gain (lifetime) = Total - net
+        # deposits instead of the cost-basis figure. See docs/cashflow_logic.md.
+        flows = load_flows(s)
 
         # NOTE: no separate global YTD/MTD baseline query here — the global
         # figure is summed from the per-account values below (each of which
@@ -6147,16 +6068,18 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
         # gain$/cost_basis for a account with ongoing contributions (401k
         # payroll deductions) isn't a real return anyway — showing it as
         # "YTD" was actively misleading, not just approximate.
-        # Net out contributions since the baseline (hist_401k_contrib) where
-        # we have that data — Total-delta alone counts money added as gain.
+        # Money added or withdrawn since the baseline is removed -- Total-delta
+        # alone would count it as gain/loss.
         # Lookup key: account_tag (ref_accounts.short_name) when set, else
         # the raw/disambiguated account label — matches how every baseline
         # dict above is keyed, and stays correct across a broker-renamed CS
         # account label (see the ytd_total_acct comment above).
         key = r["account_tag"] or r["account"]
-        ytd_gain = (tot - ytd_total_acct[key] - ytd_contrib_acct.get(key, 0)) \
+        latest_d = latest_f_d if r["source"] == "F" else latest_cs_d
+        prev_d = prev_f_d if r["source"] == "F" else prev_cs_d
+        ytd_gain = (tot - ytd_total_acct[key] - flows.between(key, ytd_base_date[key], latest_d)) \
             if key in ytd_total_acct else None
-        mtd_gain = (tot - mtd_total_acct[key] - mtd_contrib_acct.get(key, 0)) \
+        mtd_gain = (tot - mtd_total_acct[key] - flows.between(key, mtd_base_date[key], latest_d)) \
             if key in mtd_total_acct else None
 
         # For accounts with NO real snapshot before ytd_start (only a manual
@@ -6166,8 +6089,8 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
         # seen) — showing a separate "lifetime Total Gain" next to YTD would
         # compare a number we can't verify against one we can. Collapse
         # Total Gain to equal YTD for these accounts.
-        if key in lifetime_net_deposit_acct:
-            display_gain = tot - lifetime_net_deposit_acct[key]
+        if latest_d and flows.covers(key):
+            display_gain = tot - flows.upto(key, latest_d)
         elif key in manual_baseline_only_labels:
             display_gain = ytd_gain
         else:
@@ -6176,7 +6099,9 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
         dcd = float(r["day_change_dollar"] or 0)
         rtd = float(r["realized_today_dollar"] or 0)
         prev_tot_a = prev_total_acct.get(key)
-        vchg = (tot - prev_tot_a) if prev_tot_a is not None else None
+        deposit = flows.between(key, prev_d, latest_d) if prev_tot_a is not None else 0.0
+        vchg = (tot - prev_tot_a - deposit) if prev_tot_a is not None else None
+        vbase = (prev_tot_a + max(deposit, 0.0)) if prev_tot_a is not None else None
         txn_ok = txn_loaded_f if r["source"] == "F" else txn_loaded_cs
         txn_thru = txn_thru_f if r["source"] == "F" else txn_thru_cs
         d2["by_account"].append({
@@ -6209,7 +6134,8 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
             # 2026-10-09 comment where prev_total_acct is built.
             "prev_total_value":    prev_tot_a,
             "value_change_dollar": vchg,
-            "value_change_pct":    (vchg / prev_tot_a * 100) if (vchg is not None and prev_tot_a) else None,
+            "value_change_pct":    (vchg / vbase * 100) if (vchg is not None and vbase) else None,
+            "deposit_dollar":      deposit,     # money in(+)/out(-) left out of value_change_dollar
             "held_gain_dollar":    dcd,
             "sold_move_dollar":    sold_real + float(r["today_gain_estimate_dollar"] or 0),
             "div_int_dollar":      div_int,
@@ -6236,6 +6162,7 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
     d2["sold_move_dollar"]    = sum(a["sold_move_dollar"] for a in _vc) if _vc else None
     d2["div_int_dollar"]      = sum(a["div_int_dollar"] for a in _vc) if _vc else None
     d2["flow_diff_dollar"]    = sum(a["flow_diff_dollar"] for a in _vc) if _vc else None
+    d2["deposit_dollar"]      = sum(a["deposit_dollar"] for a in _vc) if _vc else None
     d2["txn_loaded"]          = all(a["txn_loaded"] for a in d2["by_account"]) if d2["by_account"] else False
     _thr = sorted(a["txn_through"] for a in d2["by_account"] if a["txn_through"])
     d2["txn_through"]         = _thr[0] if _thr else None   # oldest source = the limiting one
@@ -6351,6 +6278,7 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
                     a["value_change_dollar"] = b["mv"]
                     a["value_change_pct"]    = (b["mv"] / old_total * 100) if old_total else None
                     a["flow_diff_dollar"]    = b["mv"] - b["gain"]
+                    a["deposit_dollar"]      = 0.0           # the live day compares prices only
                     a["txn_loaded"]          = False
                     if a.get("total_gain_dollar") is not None:
                         a["total_gain_dollar"] += b["mv"]       # cost basis does not move with price
@@ -6375,6 +6303,7 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
                 d2["sold_move_dollar"]    = sum(a["sold_move_dollar"] for a in _vc) if _vc else None
                 d2["div_int_dollar"]      = sum(a["div_int_dollar"] for a in _vc) if _vc else None
                 d2["flow_diff_dollar"]    = sum(a["flow_diff_dollar"] for a in _vc) if _vc else None
+                d2["deposit_dollar"]      = sum(a["deposit_dollar"] for a in _vc) if _vc else None
                 d2["txn_loaded"]          = False
                 d2["pricing"] = "live"
                 d2["live_date"] = max(live_dates).isoformat()
