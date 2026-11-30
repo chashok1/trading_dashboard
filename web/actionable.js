@@ -4037,13 +4037,11 @@ function _acctHeaderParts(account, order) {
   // PLAN group: everything that comes from the account's active Builder plan
   const plan = (text, red) => parts.push({ group: 'PLAN', text, red });
   if (!active) plan(h.state === 'draft' ? 'draft only, not active' : 'none');
-  else if (h.cash_plan != null) {
-    plan(`keep ${_hdrUsd(h.cash_plan)}, Inv ${_hdrUsd(_hdrRound(h.cash) - _hdrRound(h.cash_plan))}`);
-  }
+  else if (h.cash_plan != null) parts.push(_cashBarPart(h));
   const names = { Equities: 'Stocks', 'Fixed Income': 'Bonds' };
   for (const x of (active && h.assets) || []) {
-    const room = _hdrRound(x.plan) - _hdrRound(x.held);       // from the rounded figures, so the line adds up
-    plan(`${names[x.cls] || x.cls} ${_hdrUsd(x.plan)} - ${_hdrUsd(x.held)} = ${_hdrUsd(room)}`, room < 0);
+    const room = _hdrRound(x.plan) - _hdrRound(x.held);       // from the rounded figures, so the bars add up to Inv
+    parts.push(_assetBarPart(names[x.cls] || x.cls, x, room));
   }
   for (const x of (active && h.sectors) || []) {
     // 2026-11-29, user: only when over by $1,000 or more (smaller is price drift; full is nothing to act on)
@@ -4065,14 +4063,60 @@ function _acctHeaderParts(account, order) {
   if (over.length) calls('Over max: ' + over.sort(inGridOrder).map(([sym, v]) => `${sym} ${_hdrUsd(v)}`).join(', '));
   return parts;
 }
+// A header bar: segments are [dollars, colour] drawn against `scale`; the rest of the bar stays grey.
+function _hdrBar(segments, scale) {
+  const segs = segments.map(([v, color]) => v > 0 ? `<span style="width:${(v / scale * 100).toFixed(2)}%;background:${color};"></span>` : '').join('');
+  return `<span style="display:inline-flex;width:64px;height:8px;vertical-align:middle;background:#cbd5e1;`
+    + `border-radius:2px;overflow:hidden;margin:0 3px;">${segs}</span>`;
+}
+function _hdrTip(lines) { return escapeHtml(lines.map((t, i) => (i ? '• ' : '') + t).join('\n')); }
+// 2026-11-30, user: cash bar -- dark = cash the plan keeps, light = extra going to planned buys (after planned sales),
+// green = extra not yet assigned. Short of the plan: the missing part is grey and the figure red.
+function _cashBarPart(h) {
+  const cash = Math.max(0, Number(h.cash) || 0), keep = Math.max(0, Number(h.cash_plan) || 0);
+  const total = side => (h.lines || []).filter(l => l.side === side).reduce((s, l) => s + (Number(l.amount) || 0), 0);
+  const buys = total('BUY'), sells = total('SELL'), extra = Math.max(0, cash - keep);
+  const used = Math.min(extra, Math.max(0, buys - sells));
+  const bar = _hdrBar([[Math.min(cash, keep), '#2563eb'], [used, '#93c5fd'], [extra - used, '#22c55e']],
+    Math.max(cash, keep) || 1);
+  const inv = _hdrRound(cash) - _hdrRound(keep);
+  const left = cash + sells - buys - keep;
+  const tip = _hdrTip(['Cash ' + _hdrUsd(cash), 'Plan keeps ' + _hdrUsd(keep),
+    inv < 0 ? 'Short of the plan by ' + _hdrUsd(-inv) : 'Extra to invest ' + _hdrUsd(inv),
+    'Planned buys ' + _hdrUsd(buys) + (sells ? ', planned sales ' + _hdrUsd(sells) : ''),
+    left < 0 ? 'Planned buys exceed the extra by ' + _hdrUsd(-left) : 'Not yet assigned ' + _hdrUsd(left)]);
+  const html = `<span title="${tip}">Cash ${bar} <span style="color:${inv < 0 ? '#b91c1c' : inv > 0 ? '#15803d' : '#334155'};">`
+    + `${inv < 0 ? _hdrUsd(inv) : 'Inv ' + _hdrUsd(inv)}</span></span>`;
+  return { group: 'PLAN', html, text: `Cash: keep ${_hdrUsd(keep)}, Inv ${_hdrUsd(inv)}` };
+}
+// 2026-11-29, user: one bar per asset type -- solid = held, lighter = planned buys, empty = still free; what is held
+// past the plan is red. The signed figure is plan - held (+ room to buy, - over). Hover lists the dollars.
+function _assetBarPart(label, x, room) {
+  const plan = Math.max(0, Number(x.plan) || 0), held = Math.max(0, Number(x.held) || 0);
+  const planned = Math.max(0, Number(x.planned) || 0);
+  const scale = Math.max(plan, held) || 1;
+  const bar = _hdrBar([[Math.min(held, plan), '#2563eb'], [Math.max(0, held - plan), '#dc2626'],
+    [Math.min(planned, Math.max(0, plan - held)), '#93c5fd']], scale);
+  const sign = room > 0 ? '+' : '';
+  const tip = [label, 'Plan ' + _hdrUsd(plan), 'Held ' + _hdrUsd(held), 'Planned buys ' + _hdrUsd(planned),
+    (room < 0 ? 'Over the plan by ' + _hdrUsd(-room) : 'Room (plan - held) ' + _hdrUsd(room)),
+    'Not yet assigned ' + _hdrUsd(Math.max(0, plan - held - planned))];
+  const color = room < 0 ? '#b91c1c' : room > 0 ? '#15803d' : '#334155';
+  const html = `<span title="${escapeHtml(tip.map((t, i) => (i ? '• ' : '') + t).join('\n'))}">${escapeHtml(label)} `
+    + `${bar} <span style="color:${color};">${sign}${_hdrUsd(room)}</span></span>`;
+  return { group: 'PLAN', html, text: `${label} ${_hdrUsd(plan)} - ${_hdrUsd(held)} = ${_hdrUsd(room)}` };
+}
 function _acctHeaderHtml(account, order) {
   const parts = _acctHeaderParts(account, order);
   if (!parts.length) return '';
   const groups = ['', 'PLAN', 'CALLS'].map(name => [name, parts.filter(x => (x.group || '') === name)]).filter(g => g[1].length);
   const tip = escapeHtml(groups.map(([name, xs]) => (name ? name + '\n' : '') + xs.map(x => '• ' + x.text).join('\n')).join('\n'));
-  const one = x => `<span${x.red || x.green ? ` style="color:${x.red ? '#b91c1c' : '#15803d'};"` : ''}>${escapeHtml(x.text)}</span>`;
+  const one = x => x.html || `<span${x.red || x.green ? ` style="color:${x.red ? '#b91c1c' : '#15803d'};"` : ''}>${escapeHtml(x.text)}</span>`;
   const html = groups.map(([name, xs], i) => `<span style="margin-left:${i ? 28 : 0}px;">`
-    + (name ? `<span style="font-weight:800;color:#64748b;">${name}:</span> ` : '')
+    // PLAN opens the Builder on this account (stopPropagation: the line itself opens / closes the group)
+    + (name === 'PLAN' ? `<a href="/builder?account=${encodeURIComponent(account)}" onclick="event.stopPropagation()" `
+        + `title="Open ${escapeHtml(account)}'s plan in the Builder" style="font-weight:800;color:#2563eb;text-decoration:underline;">PLAN:</a> `
+      : name ? `<span style="font-weight:800;color:#64748b;">${name}:</span> ` : '')
     + xs.map(one).join('<span style="color:#94a3b8;"> &nbsp;|&nbsp; </span>') + '</span>').join('');
   return `<span title="${tip}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`
     + `font-size:9.5px;font-weight:500;color:#334155;margin-left:14px;">${html}</span>`;

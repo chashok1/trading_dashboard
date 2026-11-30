@@ -1027,7 +1027,9 @@ uses the same order):
 - "⚠ Today" marks a row where the Today's-actions line for that account differs from the Final Call. The Final Call leads.
 - Holdings and New adds always show. **Hidden** and **Actionable** narrow only the "not a new add" rows.
 - The **Held** button is gone: unticking **New** shows exactly what you own.
-- Each account's first header line (`_acctHeaderParts`; whole numbers, overflow cut off and listed on hover; three spaced groups -- positions, PLAN:, CALLS:; a sector shows only when over by $1,000 or more): today's change, held $ (holdings without cash), cash
+- Each account's first header line (`_acctHeaderParts`; whole numbers, overflow cut off and listed on hover; three spaced groups -- positions, PLAN: (a link to `/builder?account=<name>`), CALLS:; a sector shows only when over by $1,000 or more; cash and each asset type are bars (cash: kept, going to
+  planned buys, unassigned in green) -- held solid, planned buys
+  lighter, free empty, over red -- with plan - held beside it): today's change, held $ (holdings without cash), cash
   (with an active plan: planned cash and Inv = cash - planned; else "No plan" / "draft only"), plan - held = room per asset class,
   sell calls, sectors at or over their limit, old-positions warning, stocks over max (`GET /api/builder/header`). A planned buy of a stock the account does not
   own is listed with that account's holds ("planned buy"); a planned name with no row shows as a "No call" line.

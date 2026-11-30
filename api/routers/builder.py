@@ -436,7 +436,8 @@ def get_account_header(date: Optional[str] = Query(None)):
                           "held": float(t.get("value") or 0) - float(t.get("cash") or 0),
                           "cash_plan": next((x["plan"] for x in limits if x.get("key") == "Cash"), None),
                           # held = today's holdings; the lines' own "now" already has the planned sells taken off
-                          "assets": [{"cls": x["key"], "plan": x["plan"], "held": t["now"]["cls"].get(x["key"], 0.0)} for x in limits
+                          "assets": [{"cls": x["key"], "plan": x["plan"], "held": t["now"]["cls"].get(x["key"], 0.0),
+                                      "planned": x.get("used") or 0.0} for x in limits      # planned = buys still to do
                                      if x.get("kind") == "cls" and x.get("key") != "Cash"],
                           "sectors": [{"name": x["key"], "left": x["left"]} for x in limits
                                       if x.get("kind") == "sector" and x["left"] < 1]}

@@ -133,6 +133,8 @@
     lab.style.cssText = 'justify-content:flex-start;gap:4px';   // 2026-11-17, user: the value sits right after the colon, one space, not pushed to the right edge
     lab.innerHTML = 'Acct Value: <b id="amount" style="color:var(--text-1)" title="The account value the plan is worked out on."></b>';
     $('acctType').after(lab);
+    // /builder?account=F-M (the PLAN link on Actionable) opens on that account; an unknown name falls back to the default
+    S.acct = new URLSearchParams(window.location.search).get('account') || S.acct;
     await reloadAll(true);
   }
 
