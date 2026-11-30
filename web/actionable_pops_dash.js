@@ -7,7 +7,7 @@
  * The rows and settings it reads are fetched once from the same /api endpoints the Actionable screen uses. */
 (function () {
   'use strict';
-  var POPS_URL = '/static/actionable_pops.js?v=20261125f';
+  var POPS_URL = '/static/actionable_pops.js?v=20261130a';
   var api = null, loading = null, rows = {};
   var popState = {
     date: null, anchorDate: null, rows: [], allRows: [], filters: { trade_mode: false, act_only: false },
@@ -59,6 +59,7 @@ function _rsiColor(v) { if (v == null) return ''; var n = Number(v);
       n = Number(settings.vlm_rvol_avoid_threshold); popState.vlmRvolAvoidThreshold = isFinite(n) ? n : 1.5;
       n = Number(settings.conviction_proven_edge_min); popState.convictionProvenEdgeMin = isFinite(n) ? n : 0.5;
       popState.unprovenSellMode = settings.unproven_sell_mode || 'annotate';
+      n = Number(settings.premature_drop_up_pct); popState.prematureDropUpPct = isFinite(n) ? n : 4;
       (sc || []).forEach(function (x) { popState.scorecard[x.rule_id] = x; });
       popState.sourceScorecard = srcSc || {};
       (fsc || []).forEach(function (x) { popState.factorScorecard[x.factor + '|' + x.bucket] = x; });

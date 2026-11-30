@@ -9184,8 +9184,13 @@ DELETE FROM ref_settings WHERE setting_name IN
 -- premature_drop_up_pct: green "premature drop" pill when price is this far UP
 -- since a source dropped the symbol (was hard-coded 5).
 INSERT INTO ref_settings (setting_name, setting_value, description) VALUES
-    ('ps_drop_sell_pct',     '4', 'PS drop: SELL ALL if price is this % below its close on the PS snapshot date'),
-    ('premature_drop_up_pct', '4', 'Premature-drop pill when price is up more than this % since the source dropped the symbol')
+    ('ps_drop_sell_pct',     '3', 'PS drop: SELL ALL if price is this % below its close on the PS snapshot date'),
+    ('premature_drop_up_pct', '3', 'Premature-drop pill when price is up more than this % since the source dropped the symbol')
+ON CONFLICT (setting_name) DO NOTHING;
+
+-- 2026-11-30: information-only note after a real-time Sell stops counting (held stocks).
+INSERT INTO ref_settings (setting_name, setting_value, description) VALUES
+    ('rta_sell_note_days', '0', 'Trading days a held stock keeps its real-time Sell note; 0 = no limit')
 ON CONFLICT (setting_name) DO NOTHING;
 
 -- =====================================================

@@ -851,9 +851,9 @@ time in `derive_actionable.py` (every derive) via `_derive_common._ps_drop_verdi
 default **HOLD** (PS steps aside; Technical and the other sources decide). It stays
 **REMOVE** only if ANY of: RR outlook is not bullish (any label containing "bull"); price is
 below the Trade line (`drv_technicals.a_trade_value`); or price is >= `ref_settings.ps_drop_sell_pct`
-(default 4) below its close on the PS snapshot date. Missing RR or price keeps REMOVE.
+(3 since 2026-11-30, was 4) below its close on the PS snapshot date. Missing RR or price keeps REMOVE.
 Not-held PS drops are unchanged. The green "premature drop" pill threshold is
-`ref_settings.premature_drop_up_pct` (default 4, was hard-coded 5). The PS drop row only
+`ref_settings.premature_drop_up_pct` (3 since 2026-11-30, was 4). The PS drop row only
 lives until the next weekly PS snapshot. Tests: `tests/test_ps_drop_verdicts.py`.
 
 ## Per-account sizes (TASK_151)
@@ -878,7 +878,20 @@ rule's own threshold and the current price).
 An SSS REDUCE (pct_delta below zero, or falling week over week) no longer competes for `consolidated_action` or counts as sell evidence. It stays in `drv_actionable.source_actions` with `warning_only: true`, shows under the Action column's warning symbol and in the Action popup (`web/actionable_pops.js::_signalReasons`), and the Why card lists it as "Warning only, not counted". An SSS "dropped from list" REMOVE is unchanged. Code: `etl/derive_actionable.py` (`src_all` vs `src_actions`).
 
 ### Flagged drop softens SELL ALL to HOLD (2026-10-20)
-A held stock whose winning source dropped it (REMOVE -> SELL ALL) becomes HOLD when that drop is flagged `drop_conflict` (price up more than `ref_settings.premature_drop_up_pct`, default 4%, since the drop, or a fresh 3-day up-streak while up overall). A breached stop is never softened. Only the Final Call changes: `source_actions`, Technical and the Why card (which explains it) stay visible. Code: the "soften SELL ALL" block after the premature-drop enrichment in `etl/derive_actionable.py`.
+A held stock whose winning source dropped it (REMOVE -> SELL ALL) becomes HOLD when that drop is flagged `drop_conflict` (price up more than `ref_settings.premature_drop_up_pct`, default 3% since 2026-11-30, since the drop, or a fresh 3-day up-streak while up overall). A breached stop is never softened. Only the Final Call changes: `source_actions`, Technical and the Why card (which explains it) stay visible. Code: the "soften SELL ALL" block after the premature-drop enrichment in `etl/derive_actionable.py`.
+
+### Remembered HOLD, Technical's sell, and sell notes (2026-11-30)
+Builds on the section above. Code: `etl/sell_hold.py`, applied by the soften block in `etl/derive_actionable.py`. Tests: `tests/test_sell_hold.py`.
+
+- **List drops (every source except RTA).** Held, winning source says REMOVE: once any EARLIER day (or today) had `drop_conflict` for that same source + drop date, the row stays HOLD. Memory is read from earlier `drv_actionable` rows (120 days), so an intraday pass that is later undone on the same day is not remembered.
+- **Technical sell** (`drv_tn_td_bb_rr` action SS / STM / SA) while that HOLD applies shows Technical's own size and amount. When Technical stops saying sell, HOLD returns.
+- **SELL ALL stands** on a breached stop, or when the price is `ref_settings.ps_drop_sell_pct` (3%) or more below the drop price; that fall also clears the memory until a new pass. Selling the stock clears it too.
+- **RTA unchanged:** HOLD only on a day the test passes. No memory, no Technical overlay.
+- **RTA price base:** the HOLD test and the note measure from the price quoted in the alert (`hist_rta.price`), falling back to the saved TOS price when the alert has none. List drops still use the TOS price on the drop date.
+- A Signal Strength change alert counts for 5 days; its memory ends with it. Another list's drop can then win, with its own memory.
+- **Notes** (`why_card.notes`, information only, never scored; shown in the Action warning symbol and the Why card). Held stocks only:
+  - Removed from Signal Strength (latest `hist_sss_change` is a removal, not back on a newer full list), no time limit, while the removal is no longer counted in the call.
+  - Real-time **Sell** (not Sell-SOME) after it stops counting, with no time limit (`ref_settings.rta_sell_note_days` = 0; a number limits it to that many trading days); cleared by a later Buy or a sale.
 
 ### Technical SELL TO MIN changes (2026-10-20, after a back-test May-Oct 2026)
 - A falling Bollinger band is a warning only: it no longer makes a Technical sell (back-test: fires on about a quarter of stocks, no edge). `etl/derive.py` Pass 2 now lets the range-position path decide; the Why card's Technical line carries `warn`, shown in the grid warning symbol and popup (`_signalReasons`).

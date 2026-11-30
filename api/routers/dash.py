@@ -390,7 +390,8 @@ def get_actionable_settings():
             " WHERE setting_name IN ('conviction_proven_edge_min',"
             " 'trade_mode_weak_buy_sources',"
             " 'rsi_overbought', 'rsi_oversold', 'vlm_rvol_avoid_threshold',"
-            " 'source_order_mode', 'unproven_sell_mode', 'range_trr_zone_pct', 'range_lrr_zone_pct')"
+            " 'source_order_mode', 'unproven_sell_mode', 'range_trr_zone_pct', 'range_lrr_zone_pct',"
+            " 'premature_drop_up_pct')"
         )).fetchall()
     settings = {r[0]: r[1] for r in rows}
     return {
@@ -411,6 +412,8 @@ def get_actionable_settings():
         "range_trr_zone_pct": float(settings.get("range_trr_zone_pct", 0.20)),
         # 2026-10-22: bottom fraction of the range that counts as "at LRR" (popup "LRR · low" pill).
         "range_lrr_zone_pct": float(settings.get("range_lrr_zone_pct", 0.25)),
+        # 2026-11-30: gain since a list drop that flags it (drop-marker hover text).
+        "premature_drop_up_pct": float(settings.get("premature_drop_up_pct", 4)),
     }
 
 

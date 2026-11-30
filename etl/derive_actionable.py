@@ -15,8 +15,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from etl.account_sizing import account_trade, stock_suppression
-from etl._derive_common import position_ceiling, _ps_drop_verdicts
+from etl._derive_common import position_ceiling, _ps_drop_verdicts, _setting_num
 from etl.size_class import size_class, STOCKS
+from etl import sell_hold
 
 log = logging.getLogger("etl.derive_actionable")
 
@@ -1107,6 +1108,7 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
 
     rows_written = 0
     batch: list[dict] = []
+    accts_by_sym: dict[str, list] = {}   # per-account sizes, for the sell overlay's ordering amount
     for sym, src_actions in by_sym.items():
         # 2026-10-20, user: an SSS "weight fell" REDUCE is a WARNING only -- it no longer competes for the consolidated action
         # or counts as sell evidence. It stays in source_actions (flag warning_only) so the grid and popup can show it.
@@ -1350,6 +1352,7 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
         if category and _acct_sizer is not None:
             _accts = [{"held": float(x["held"]), "min": float(x["mn"]), "max": float(x["mx"]),
                        "unit": float(x["un"])} for x in _acct_sizer(sym, category)]
+        accts_by_sym[sym] = _accts
 
         # ─── Position-aware suppression ───
         # Marks the row with a suppressed_reason; the action itself is preserved so the user can see what the
@@ -1641,13 +1644,19 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
         for r in rows:
             _price_at_drop[(r[0], r[1].isoformat())] = float(r[2])
 
-    if _price_at_drop:
+    # 2026-11-30, user: a real-time alert is measured from the price quoted in the alert (saved price if it has none).
+    _alert_px = sell_hold.alert_prices(session, [
+        (b["sym"], a["snapshot_date"]) for b in batch for a in json.loads(b["srca"] or "[]")
+        if a.get("source") == "RTA" and a.get("action") == "REMOVE" and a.get("snapshot_date")])
+
+    if _price_at_drop or _alert_px:
         for b in batch:
             srca_list = json.loads(b["srca"] or "[]")
             changed = False
             for a in srca_list:
                 if a.get("action") == "REMOVE" and a.get("snapshot_date"):
-                    px_drop = _price_at_drop.get((b["sym"], a["snapshot_date"]))
+                    _key = (b["sym"], a["snapshot_date"])
+                    px_drop = (a.get("source") == "RTA" and _alert_px.get(_key)) or _price_at_drop.get(_key)
                     px_now = _last_price.get(b["sym"])
                     if px_drop and px_now:
                         pct = (px_now - px_drop) / px_drop * 100
@@ -1668,31 +1677,56 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
             if changed:
                 b["srca"] = json.dumps(srca_list)
 
-    # ─── 2026-10-20, user: soften SELL ALL to HOLD when the drop is flagged ───
-    # A held stock whose winning source dropped it (REMOVE) would be SELL ALL; if that drop is flagged (up more than
-    # premature_drop_up_pct since the drop, or a fresh 3-day up-streak while up overall) the exit is softened to HOLD.
-    # A breached stop is a separate sell signal and is never softened. Sources/Technical stay visible; only the Final Call changes.
+    # ─── Soften SELL ALL on a list drop (2026-10-20; remembered HOLD + Technical's sell 2026-11-30) ───
+    # etl/sell_hold.py holds the rule. A breached stop is never softened. Sources/Technical stay visible; only the
+    # Final Call changes. Real-time alerts keep the same-day-only softening.
+    _fall_pct = _setting_num(session, "ps_drop_sell_pct", 4.0)
+    _history = sell_hold.load_history(session, as_of_date, [b["sym"] for b in batch if b["held"]])
     for b in batch:
-        if not (b["held"] and b["ca"] == "REMOVE" and b["f_code"] == "SA" and not b["stop_breached"]):
+        if not (b["held"] and b["ca"] == "REMOVE" and b["f_code"] == "SA"):
             continue
         _w = next((a for a in json.loads(b["srca"] or "[]")
-                   if a.get("source") == b["ws"] and a.get("action") == "REMOVE" and a.get("drop_conflict")), None)
+                   if a.get("source") == b["ws"] and a.get("action") == "REMOVE"), None)
         if not _w:
             continue
-        _lbl, _code, _side = _action_display("HOLD")
-        _amt = float(b["curr"] or 0.0)   # ordering only: what is held
-        b.update({"f_action": _lbl, "f_code": _code, "f_side": _side, "f_strength": 0, "f_confidence": "gate",
-                  "f_feasible": True, "f_priority": -1e6 + _amt})   # 2026-10-21: "gate"/feasible so the grid shows a HOLD badge, not a dash
+        _since = sell_hold.flag_in_force(sell_hold.drop_history(
+            _history.get(b["sym"], []), b["ws"], _w.get("snapshot_date")), _fall_pct)
+        _out = sell_hold.decide(b["ws"], bool(_w.get("drop_conflict")), _w.get("pct_since_drop"), _since,
+                                rr_action_map.get(b["sym"]), b["stop_breached"], _fall_pct)
+        if not _out:
+            continue
+        _code, _why = _out
+        _lbl, _code, _side = _action_display(_code)
+        if _code == "HOLD":
+            # 2026-10-21: "gate"/feasible so the grid shows a HOLD badge, not a dash. Ordering only: what is held.
+            _conf, _prio = "gate", -1e6 + float(b["curr"] or 0.0)
+        else:
+            _amt = max((account_trade(_code, b["ca"], x["held"], x["min"], x["max"], x["unit"])[1]
+                        for x in accts_by_sym.get(b["sym"], [])), default=0.0)
+            _conf, _prio = "high", buysell_seq.get(_code, -1.0) * 1e6 + _amt
+            b["supp"] = None
+        b.update({"f_action": _lbl, "f_code": _code, "f_side": _side, "f_strength": _FC_SCALE.get(_code, 0),
+                  "f_confidence": _conf, "f_feasible": True, "f_priority": _prio})
         try:
             _c = json.loads(b["why_card"]) if b.get("why_card") else None
             if _c:
-                _c.update({"verdict": _lbl, "side": _side,
-                           "result": f"{_w.get('source')} dropped it, but the price is up {_w.get('pct_since_drop')}% since the drop "
-                                     "(or rising 3 days in a row) - the sell may have been premature, so SELL ALL is softened to HOLD.",
-                           "flip": [f"SELL ALL comes back if the gain since the drop falls to {_drop_up_pct:g}% or less (and there is no 3-day up-streak), or on a stop breach"]})
+                _result, _flip = sell_hold.card_text(_why, b["ws"], _lbl, _w.get("pct_since_drop"), _since,
+                                                     _fall_pct, _drop_up_pct)
+                _c.update({"verdict": _lbl, "side": _side, "result": _result, "flip": _flip})
                 b["why_card"] = json.dumps(_c)
         except Exception:
             log.warning("why_card soften patch failed for %s", b["sym"], exc_info=True)
+
+    # ─── Information-only sell notes on held stocks (2026-11-30); never change the Final Call ───
+    _notes = sell_hold.build_notes(
+        session, as_of_date, position_ceiling(session, as_of_date),
+        {b["sym"]: json.loads(b["srca"] or "[]") for b in batch if b["held"]}, _last_price,
+        int(_setting_num(session, "rta_sell_note_days", 0)))
+    for b in batch:
+        if b["sym"] in _notes and b.get("why_card"):
+            _c = json.loads(b["why_card"])
+            _c["notes"] = _notes[b["sym"]]
+            b["why_card"] = json.dumps(_c)
 
     # Single executemany — previous version did one INSERT per symbol.
     if batch:

@@ -3448,6 +3448,8 @@
           if (!isFinite(uvPopState.convictionProvenEdgeMin)) uvPopState.convictionProvenEdgeMin = 0.5;
           uvPopState.rsiOverbought = Number(settings.rsi_overbought);
           if (!isFinite(uvPopState.rsiOverbought)) uvPopState.rsiOverbought = 70;
+          uvPopState.prematureDropUpPct = Number(settings.premature_drop_up_pct);
+          if (!isFinite(uvPopState.prematureDropUpPct)) uvPopState.prematureDropUpPct = 4;
           uvPopState.rsiOversold = Number(settings.rsi_oversold);
           if (!isFinite(uvPopState.rsiOversold)) uvPopState.rsiOversold = 30;
           uvPopState.vlmRvolAvoidThreshold = Number(settings.vlm_rvol_avoid_threshold);
@@ -3559,7 +3561,8 @@
     const sign = pct >= 0 ? '+' : '';
     const flagged = s.drop_conflict === true;
     const cls = pct >= 0 ? 'hit-rate-pill-high' : 'hit-rate-pill-neg';
-    const title = `${sign}${pct.toFixed(1)}% since dropped` + (flagged ? (s.up_streak_3d ? ' — up 3 days running' : ' — up >5% since') : '');
+    const upPct = uvPopState.prematureDropUpPct != null ? uvPopState.prematureDropUpPct : 4;
+    const title = `${sign}${pct.toFixed(1)}% since dropped` + (flagged ? (s.up_streak_3d ? ' — up 3 days running' : ` — up more than ${upPct}% since`) : '');
     const bolt = flagged
       ? _conflictBoltHtml(`Dropped but up ${sign}${pct.toFixed(1)}% since — may have been premature`)
       : '';

@@ -156,7 +156,7 @@ function _conflictBoltHtml(title) {
 // (hit-rate-pill-high) if price is up since the drop, light red
 // (hit-rate-pill-neg) if it's down, no more grey either way. The magenta
 // conflict bolt is layered on top when drop_conflict is true -- a single
-// flag computed etl-side as EITHER the cumulative move clearing +5% OR a
+// flag computed etl-side as EITHER the cumulative move clearing ref_settings premature_drop_up_pct OR a
 // fresh 3-day up-streak (up_streak_3d, same 4-date window
 // _compute_stop_signal already uses) -- either one alone is reason to flag.
 // Shared by _srcReasonsHtml (grid Sources column) and _actpopDriverBullets
@@ -168,7 +168,8 @@ function _dropPctPillHtml(s) {
   const sign = pct >= 0 ? '+' : '';
   const flagged = s.drop_conflict === true;
   const cls = pct >= 0 ? 'hit-rate-pill-high' : 'hit-rate-pill-neg';
-  const title = `${sign}${pct.toFixed(1)}% since dropped` + (flagged ? (s.up_streak_3d ? ' — up 3 days running' : ' — up >5% since') : '');
+  const upPct = state.prematureDropUpPct != null ? state.prematureDropUpPct : 4;
+  const title = `${sign}${pct.toFixed(1)}% since dropped` + (flagged ? (s.up_streak_3d ? ' — up 3 days running' : ` — up more than ${upPct}% since`) : '');
   const bolt = flagged
     ? _conflictBoltHtml(`Dropped but up ${sign}${pct.toFixed(1)}% since — may have been premature`)
     : '';
@@ -915,6 +916,8 @@ function _signalReasons(row, side) {
   if (typeof _wc === 'string') { try { _wc = JSON.parse(_wc); } catch (_) { _wc = null; } }
   const _tech = _wc && Array.isArray(_wc.steps) ? _wc.steps.find(x => x.key === 'technical') : null;
   for (const l of ((_tech && _tech.lines) || [])) if (l.warn) out.warn.unshift(l.text);
+  // 2026-11-30, user: information-only sell notes (why_card.notes); same side rule as "SSS weight fell". Never scored.
+  for (const n of ((_wc && _wc.notes) || [])) (isSell ? out.buy : out.warn).unshift('Note: ' + n);
   return out;
 }
 
@@ -1037,7 +1040,7 @@ function _sourcesPts(row) {
 // as a score term: each line +1 / -1, net capped at +-3. Lines already scored elsewhere (RSI, IV spike, high
 // volume on an up day, price at TRR) and the Rules (edge) lines (not decided yet) are left out so nothing
 // counts twice.
-const _SUPPORT_SCORED_ELSEWHERE = [/^RSI /, /^IV spiked/, /^VLM:/, /^Caution: price at TRR/, /^Rule /, /^Sell rule /];
+const _SUPPORT_SCORED_ELSEWHERE = [/^Note: /, /^RSI /, /^IV spiked/, /^VLM:/, /^Caution: price at TRR/, /^Rule /, /^Sell rule /];
 function _supportOpposeLines(row) {
   const sig = _signalReasons(row, 'buy');
   const keep = s => !_SUPPORT_SCORED_ELSEWHERE.some(re => re.test(s));
@@ -2149,8 +2152,10 @@ function _actpopTugHtml(row, side) {
   const neutral = side !== 'buy' && side !== 'sell';
   const sig = _signalReasons(row, side);
   const isRuleText = neutral ? (() => false) : (s => /^Rule \S+ fired|^Sell rule \S+/.test(s));
-  const supportSignals = sig.buy.filter(s => !isRuleText(s));
-  let opposeSignals = sig.warn.filter(s => !isRuleText(s));
+  // 2026-11-30: sell notes are listed in the Why card above, so they are not repeated or tallied here.
+  const skip = s => isRuleText(s) || /^Note: /.test(s);
+  const supportSignals = sig.buy.filter(s => !skip(s));
+  let opposeSignals = sig.warn.filter(s => !skip(s));
 
   // Premature-drop conflict (2026-08-20): a flagged REMOVE entry
   // (drop_conflict -- see _dropPctPillHtml) argues against a SELL call —
@@ -2567,8 +2572,9 @@ function _actpopWhyCardHtml(row) {
     return `<div class="wc-step wc-${escapeHtml(st.tone || 'neutral')}"><span class="wc-n">!</span>`
       + `<div class="wc-body"><div class="wc-head"><b>${escapeHtml(st.title)}</b> <span class="wc-text">${escapeHtml(st.text)}</span></div>${lines}</div></div>`;
   }).join('');
-  const flip = (c.flip || []).length
-    ? `<div class="wc-flip"><b>What would change it:</b><ul>${c.flip.map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ul></div>` : '';
+  const flip = ((c.flip || []).length
+    ? `<div class="wc-flip"><b>What would change it:</b><ul>${c.flip.map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ul></div>` : '')
+    + (c.notes || []).map(n => `<div class="wc-line wc-warnline">${escapeHtml(n)}</div>`).join('');
   // the result sentence is the card header (colored by the verdict side)
   const sum = _actpopSummaryLineHtml(row, c);
   if (sum) {

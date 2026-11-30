@@ -1414,6 +1414,8 @@ async function loadSources() {
         state.rangeTrrZone = Number(settings.range_trr_zone_pct);
         if (!isFinite(state.rangeTrrZone) || state.rangeTrrZone <= 0) state.rangeTrrZone = 0.20;
         state.rangeLrrZone = Number(settings.range_lrr_zone_pct);
+        state.prematureDropUpPct = Number(settings.premature_drop_up_pct);
+        if (!isFinite(state.prematureDropUpPct)) state.prematureDropUpPct = 4;
         if (!isFinite(state.rangeLrrZone) || state.rangeLrrZone <= 0) state.rangeLrrZone = 0.25;
         state.vlmRvolAvoidThreshold = Number(settings.vlm_rvol_avoid_threshold);
         if (!isFinite(state.vlmRvolAvoidThreshold)) state.vlmRvolAvoidThreshold = 1.5;
