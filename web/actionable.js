@@ -13,9 +13,7 @@ const TOGGLEABLE_COLS = [
   { id: 'live',      label: 'LIVE' },
   { id: 'plan',      label: 'Plan' },
   { id: 'apl',       label: 'Planned $ (acct)' },
-  { id: 'ah',        label: 'Held $ (acct)' },
-  { id: 'amax',      label: 'Stk Room $ (acct)' },
-  { id: 'abkt',      label: 'Room Left $ (acct)' },
+  { id: 'amax',      label: 'Can Buy $ (acct)' },
   { id: 'rr',        label: 'RR' },
   { id: 'vlm',       label: 'Vlm' },
   { id: 'iv',        label: 'IV' },
@@ -87,6 +85,8 @@ const state = {
   },
   secOpen: {},               // 2026-11-29: section open/closed choices, by group key
   unrated: [],               // holdings with no row (e.g. mutual funds), from /api/actionable/unrated
+  acctHeader: {},            // per account: cash, plan limits and planned trades, from /api/builder/header
+  acctChange: {},            // per account: today's change in $, from /api/portfolio/summary
   actionRows: [],            // Sells and buys + real New adds (Focus mode)
   current: null,
   sourceMethods: {},   // source_code -> base_weight_method (Metric-column sort)
@@ -2002,7 +2002,7 @@ function matchesBaseFilters(r) {
     const accts = r.held_accounts ? r.held_accounts.split(',').map(a => a.trim()) : [];
     if (!accts.includes(state.filters.account)) {
       // stocks no account holds yet stay visible (listed under New adds)
-      if (r.held_accounts) return false;
+      if (r.held_accounts && !_plannedBuy(r.tos_symbol)) return false;
     }
   }
   if (state.filters.my_only && !_isMySymbol(r)) return false;
@@ -2102,7 +2102,7 @@ function applyClientFilter(opts) {
     if (state.filters.asset_class && r._assetClass !== state.filters.asset_class) return false;
     // 2026-10-03 (user): Fixed Income is hidden by default. It shows when the Asset Class filter
     // (or its chip) is set to Fixed Income, when you search a symbol, or when you hold it.
-    if (!state.filters.asset_class && r._assetClass === 'Fixed Income' && !r.held_today
+    if (!state.filters.asset_class && r._assetClass === 'Fixed Income' && !r.held_today && !_plannedBuy(r.tos_symbol)
         && !state.filters.symbol_search
         && !(state.filters.symbols_multi && state.filters.symbols_multi.length)) return false;
     if (state.filters.sector && (r.sector || 'Unclassified') !== state.filters.sector) return false;
@@ -2131,6 +2131,7 @@ function _passesElseRules(r) {
   const f = state.filters;
   if (f.act_only || f.plan_only || f.watchlist_only) return true;     // these pick their own rows
   if (ActLayout.heldAccounts(r).length || ActLayout.isNewAdd(r, { qualifies: _isTradeModeQualifyingBuyLoose })) return true;
+  if (_plannedBuy(r.tos_symbol)) return true;
   if (!f.show_hidden && _hiddenReason(r)) return false;
   if (f.actionable_only) {
     const a = _chipAction(r);
@@ -2155,10 +2156,19 @@ function _unratedShown() {
 
 function _layoutSections(rows) {
   const f = state.filters;
+  // planned buys per account; a planned name with no row (e.g. a mutual fund not owned) gets a plain line
+  const planned = {}, unrated = _unratedShown().slice();
+  const rated = new Set(state.allRows.map(r => r.tos_symbol));
+  for (const [a, h] of Object.entries(state.acctHeader || {})) {
+    planned[a] = (h.lines || []).filter(l => l.side === 'BUY').map(l => l.sym);
+    for (const s of planned[a]) {
+      if (!rated.has(s) && !state.unrated.some(u => u.account === a && u.symbol === s)) unrated.push({ account: a, symbol: s, value: 0 });
+    }
+  }
   return ActLayout.build(rows, {
     codeOf: r => finalCall(r).code, qualifies: _isTradeModeQualifyingBuyLoose, picked: _pickedAccountShort(),
     show: { sell: f.chk_sell, buy: f.chk_buy, neu: f.chk_new, hold: f.chk_hold },
-    entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: _unratedShown(),
+    entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: unrated, planned: planned,
   });
 }
 
@@ -3980,6 +3990,7 @@ state.live = { data: null, bySym: {}, act: new Set(), showAll: false, panelOpen:
 // 2026-11-20: the picked account's own numbers per stock (Builder plan maths): what it holds, the most this stock can still be bought (Stk Room $), the room left
 // in its buckets (Room Left $) and the planned buy still to do. Information only. Columns are hidden until an account is picked in the Acct box.
 state.acctRoom = { short: '', data: null };
+state.acctRoomAll = {};   // 2026-11-29: every account's acct-room data (a grid row shows its own account's figures)
 state.planAll = {}; state.planAllBuyers = new Set();      // no-account mode: every account's plan lines by stock
 function _pickedAccountShort() {
   if (!state.filters.account) return '';
@@ -3990,7 +4001,79 @@ function _pickedAccountShort() {
 function _roomAccountShort() {
   return _pickedAccountShort();       // 2026-11-20, user: the plan columns belong to an account, so they show only when one is picked
 }
+async function _fetchAcctHeader() {
+  try { state.acctHeader = await fetchJson('/api/builder/header' + (state.date ? '?date=' + encodeURIComponent(state.date) : '')); }
+  catch (e) { console.warn('account header unavailable:', e); state.acctHeader = {}; }
+  try {
+    const d = await fetchJson('/api/portfolio/summary' + (state.date ? '?date=' + encodeURIComponent(state.date) : ''));
+    state.acctChange = Object.fromEntries((d.by_account || []).map(a => [a.account_tag || a.account, a.value_change_dollar]));
+  } catch (e) { console.warn('account change unavailable:', e); state.acctChange = {}; }
+}
+// Is there a planned buy of this stock in `acct` (default: the picked account, else any account)?
+function _plannedBuy(sym, acct) {
+  const only = acct || _pickedAccountShort();
+  return Object.entries(state.acctHeader || {}).some(([a, h]) => (!only || a === only)
+    && (h.lines || []).some(l => l.side === 'BUY' && l.sym === sym));
+}
+// An account's header line (2026-11-29, user): today's change, held, cash (planned cash and what is left to invest),
+// plan - held = room per asset class, then sell calls, full sectors, an old-positions warning and stocks over their max.
+// Whole numbers only; what does not fit is cut off and listed on hover. Returns [{text, red, green}] ([] = nothing known).
+function _hdrRound(v) { const n = Number(v) || 0; return Math.abs(n) >= 1000 ? Math.round(n / 1000) * 1000 : Math.round(n); }
+function _hdrUsd(v) {
+  const n = _hdrRound(v), a = Math.abs(n);
+  return (n < 0 ? '-$' : '$') + (a >= 1000 ? Math.round(a / 1000) + 'K' : a);
+}
+// Stock names in the line follow the grid (`order` = this account's symbols as listed on screen; others go last).
+function _acctHeaderParts(account, order) {
+  const at = sym => { const i = (order || []).indexOf(sym); return i < 0 ? 1e9 : i; };
+  const inGridOrder = (a, b) => at(a[0]) - at(b[0]) || a[0].localeCompare(b[0]);
+  const h = (state.acctHeader || {})[account];
+  if (!h) return [];
+  const parts = [], active = h.state === 'active';
+  let cash = 'Cash ' + _hdrUsd(h.cash);
+  if (active && h.cash_plan != null) {
+    cash += ` (plan ${_hdrUsd(h.cash_plan)}, Inv ${_hdrUsd(_hdrRound(h.cash) - _hdrRound(h.cash_plan))})`;
+  }
+  const change = (state.acctChange || {})[account];
+  if (change != null) parts.push({ text: 'Today ' + (change >= 0 ? '+' : '') + _hdrUsd(change), red: change < 0, green: change > 0 });
+  if (h.held != null) parts.push({ text: 'Held ' + _hdrUsd(h.held) });
+  parts.push({ text: cash });
+  if (!active) parts.push({ text: h.state === 'draft' ? 'Plan not active (draft only)' : 'No plan' });
+  const names = { Equities: 'Stocks', 'Fixed Income': 'Bonds' };
+  for (const x of (active && h.assets) || []) {
+    const room = _hdrRound(x.plan) - _hdrRound(x.held);       // from the rounded figures, so the line adds up
+    parts.push({ text: `${names[x.cls] || x.cls} ${_hdrUsd(x.plan)} - ${_hdrUsd(x.held)} = ${_hdrUsd(room)}`, red: room < 0 });
+  }
+  const sells = [], over = [];
+  let sellTotal = 0;
+  for (const r of state.allRows) {
+    const z = (r.account_sizes || []).find(a => a.name === account);
+    if (!z) continue;
+    if (z.over && z.held > z.max) over.push([r.tos_symbol, z.held - z.max]);
+    if (!r.is_cash_like && Number(z.sell) > 0 && finalCall(r).side === 'sell'
+        && ActLayout.heldAccounts(r).includes(account)) { sells.push([r.tos_symbol]); sellTotal += Number(z.sell); }
+  }
+  if (sells.length) parts.push({ text: `Sell calls ${_hdrUsd(sellTotal)} (${sells.sort(inGridOrder).map(x => x[0]).join(', ')})` });
+  for (const x of (active && h.sectors) || []) {
+    parts.push({ text: `${x.name} ` + (x.left <= -1 ? 'over by ' + _hdrUsd(-x.left) : 'full'), red: x.left <= -1 });
+  }
+  if (h.stale) parts.push({ text: '⚠ Positions out of date', red: true });
+  if (over.length) {
+    parts.push({ text: 'Over max: ' + over.sort(inGridOrder).map(([sym, v]) => `${sym} ${_hdrUsd(v)}`).join(', ') });
+  }
+  return parts;
+}
+function _acctHeaderHtml(account, order) {
+  const parts = _acctHeaderParts(account, order);
+  if (!parts.length) return '';
+  const tip = escapeHtml(parts.map(x => '• ' + x.text).join('\n'));
+  const html = parts.map(x => `<span${x.red || x.green ? ` style="color:${x.red ? '#b91c1c' : '#15803d'};"` : ''}>${escapeHtml(x.text)}</span>`)
+    .join('<span style="color:#94a3b8;"> &nbsp;|&nbsp; </span>');
+  return `<span title="${tip}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`
+    + `font-size:9.5px;font-weight:500;color:#334155;margin-left:14px;">${html}</span>`;
+}
 async function _fetchAcctRoom() {
+  await _fetchAcctHeader();
   const sn = _roomAccountShort();
   state.acctRoom = { short: sn, data: null };
   state.planAll = {}; state.planAllBuyers = new Set();
@@ -4007,10 +4090,21 @@ async function _fetchAcctRoom() {
       }
     } catch (e) { console.warn('plan to-do (all accounts) unavailable:', e); }
   }
+  const all = {};
+  await Promise.all(Object.entries(state.acctHeader || {})
+    .filter(([, h]) => h.state === 'active' || Number(h.held) > 0)
+    .map(async ([a]) => {
+      if (a === sn && state.acctRoom.data) { all[a] = state.acctRoom.data; return; }
+      try { all[a] = await fetchJson('/api/builder/acct-room?account=' + encodeURIComponent(a) + (state.date ? '&date=' + encodeURIComponent(state.date) : '')); }
+      catch (e) { console.warn('account room unavailable for ' + a + ':', e); }
+    }));
+  state.acctRoomAll = all;
   const rows = (state.acctRoom.data && state.acctRoom.data.rows) || {};
   for (const r of (state.allRows || [])) {
     const x = rows[r.tos_symbol] || {};
-    r._a_held = x.held != null ? x.held : -1; r._a_max = x.stock != null ? x.stock : -1; r._a_bkt = x.bucket != null ? x.bucket : -1;
+    const each = sn ? [x] : Object.values(all).map(d => (d.rows || {})[r.tos_symbol] || {});
+    const top = k => each.reduce((m, v) => (v[k] != null && v[k] > m ? v[k] : m), -1);
+    r._a_max = each.reduce((m, v) => Math.max(m, _canBuy(v) ?? -1), -1);
     _setRowAmt(r, sn);       // 2026-11-25: the amount follows the picked account (none picked = no amount)
     _setAcctAmt(r, x, sn);
     if (sn) {
@@ -4072,38 +4166,71 @@ function _gridActHtml(r) {
 function _applyAcctColsVisibility() {
   let st = document.getElementById('acctColsStyle');
   if (!st) { st = document.createElement('style'); st.id = 'acctColsStyle'; document.head.appendChild(st); }
-  // 2026-11-23, user: with no account the Planned $ column (all accounts) and the My plan chip stay; Held / Max / Bucket are per-account, so they wait for a pick
-  st.textContent = state.acctRoom.short ? '' : '[data-col="plan"],[data-col="ah"],[data-col="amax"],[data-col="abkt"]{display:none !important;}';
+  // 2026-11-29, user: Can Buy / Planned show for each row's account; the Plan tag column is left out
+  // (and no Held $ column: POS$ already starts with that account's amount)
+  st.textContent = '[data-col="plan"]{display:none !important;}';
+}
+// One account's number for a stock, for sorting inside that account's group.
+function _acctSortValue(account, sym, key) {
+  const x = ((((state.acctRoomAll || {})[account] || {}).rows) || {})[sym] || {};
+  if (key === '_a_plan') return x.planned_sell > 0 ? -x.planned_sell : (x.planned != null ? x.planned : 0);
+  const v = _canBuy(x);
+  return v != null ? v : -1;
+}
+// What can still be bought of a stock in an account: the smaller of its own limit and its group's (null = neither known).
+function _canBuy(x) {
+  const v = [x && x.stock, x && x.bucket].filter(n => n != null);
+  return v.length ? Math.min(...v) : null;
+}
+// 2026-11-29, user: the "Can Buy $" cell -- This stock (its own maximum less what is held) over its tightest group (cash, asset class, sector
+// and other plan limits, after the other planned buys). The smaller one is big: green when you can buy, amber at $0.
+function _canBuyHtml(x) {
+  const can = _canBuy(x);
+  if (can == null) return '<span style="color:#9ca3af">-</span>';
+  const limitIs = x.stock === can ? 'stock' : 'group';
+  const group = x.bucket_binding ? _acctWhy(x.bucket_binding) : '';
+  const tip = ['You can still buy ' + _planUsd(can),
+    'Stock: ' + (x.stock == null ? 'no per-stock limit' : _planUsd(x.stock) + ' to its own maximum'),
+    'Group: ' + (x.bucket == null ? 'no group limit' : _planUsd(x.bucket) + ' left' + (x.bucket_binding ? ' (tightest: ' + x.bucket_binding + ')' : '')),
+    'Holding you back: ' + (limitIs === 'stock' ? "the stock's own maximum" : (group || 'the group limit'))];
+  if (x.planned > 0) tip.push('Includes the planned buy of ' + _planUsd(x.planned));
+  // the name is small on both lines; only the limiting number is big
+  const row = (key, label, v) => {
+    const mine = key === limitIs;
+    const num = v == null ? 'no limit' : _planUsd(v);
+    return `<div style="font-size:9px;color:#9ca3af;">${escapeHtml(label)} `
+      + (mine ? `<span style="font-weight:700;font-size:12px;color:${can > 0 ? '#15803d' : '#b45309'};">${escapeHtml(num)}</span>`
+              : escapeHtml(num)) + '</div>';
+  };
+  return `<div style="white-space:nowrap;line-height:1.35;" title="${escapeHtml(tip.map(t => '• ' + t).join('\n'))}">`
+    + row('stock', 'This stock', x.stock) + row('group', _groupName(x.bucket_binding), x.bucket) + '</div>';
+}
+// The short name of a stock's tightest group limit.
+function _groupName(b) {
+  const short = { Equities: 'Stocks', 'Fixed Income': 'Bonds', 'Cash to spend': 'Cash' };
+  return short[b] || String(b || '').replace(/ favored \(Bull\)/, '') || 'Group';
 }
 function _acctWhy(b) { return b === 'Cash to spend' ? 'no cash' : (b === "The stock's own Max" ? 'own max' : String(b || '').replace(/ favored \(Bull\)/, '') + ' full'); }
 function _acctCellHtml(r, kind) {
-  if (!state.acctRoom.short) {       // no account picked: Planned $ lists every account's plan line for this stock
-    if (kind !== 'apl') return '';
+  const acct = r._ctxAcct || state.acctRoom.short;     // the row's own account, else the picked one
+  const dash = '<span style="color:#9ca3af">-</span>';
+  if (!acct) {       // a New adds row with no account picked: only Planned $ has something to say (every account's lines)
+    if (kind !== 'apl') return dash;
     const ls = (state.planAll && state.planAll[r.tos_symbol]) || [];
     if (!ls.length) return '<span style="color:#9ca3af">-</span>';
     return ls.map(l => '<div style="white-space:nowrap;"><span style="color:#9ca3af;font-size:9px">' + escapeHtml(l.account) + '</span> <span style="color:' + (l.side === 'BUY' ? '#2f6b45' : '#9e3636') + '" title="' + escapeHtml(l.account + ' plan: ' + (l.side === 'BUY' ? 'buy' : 'sell') + ' ' + _planUsd(l.amount)) + '">' + (l.side === 'BUY' ? 'Buy ' : 'Sell ') + _planUsd(l.amount) + '</span></div>').join('');
   }
-  const d = state.acctRoom && state.acctRoom.data;
-  if (!d) return '<span style="color:#9ca3af">-</span>';
+  const d = (state.acctRoomAll || {})[acct];
+  if (!d) return dash;
   const x = (d.rows || {})[r.tos_symbol];
-  const dash = '<span style="color:#9ca3af">-</span>';
   if (!x) return dash;
-  if (kind === 'ah') return x.held ? '<span title="' + escapeHtml(_planUsd(x.held) + ' held in this account' + (x.held_pct != null ? ' (' + x.held_pct.toFixed(1) + '% of the account)' : '')) + '">' + _planUsd(x.held) + '</span>' : dash;
   if (d.state === 'none') return dash;
-  if (kind === 'amax') {
-    if (x.stock == null) return dash;
-    return x.stock > 0 ? '<span title="Most you can still buy of this one stock in this account">' + _planUsd(x.stock) + '</span>' : '<span style="color:#b45309" title="This stock is at its own Max in this account">$0</span> <span style="color:#9ca3af;font-size:9px">at max</span>';
-  }
-  if (kind === 'abkt') {
-    if (x.bucket == null) return dash;
-    const tip = escapeHtml('Room left in its buckets: ' + _planUsd(x.bucket) + '. Tightest: ' + (x.bucket_binding || '-') + '.');
-    return x.bucket > 0 ? '<span title="' + tip + '">' + _planUsd(x.bucket) + '</span>' : '<span style="color:#b45309" title="' + tip + '">$0</span> <span style="color:#9ca3af;font-size:9px">' + escapeHtml(_acctWhy(x.bucket_binding)) + '</span>';
-  }
+  if (kind === 'amax') return _canBuyHtml(x);
   if (kind === 'apl') {
     const sym = escapeHtml(r.tos_symbol);
     const done = (v, word) => v > 0 ? ' <span style="color:#9ca3af;font-size:9px" title="Marked Done today for ' + _planUsd(v) + ' (' + word + '); it clears when the positions file shows it">done ' + _planUsd(v) + '</span>' : '';
     const doneTxt = done(x.done_buy, 'bought') + done(x.done_sell, 'sold');
-    const undo = (x.done_buy > 0 || x.done_sell > 0) ? ' <a href="#" data-planundo="' + sym + '" style="font-size:9px;color:#9ca3af" title="Remove today\'s Done amounts for this stock">undo</a>' : '';
+    const undo = acct === state.acctRoom.short && (x.done_buy > 0 || x.done_sell > 0) ? ' <a href="#" data-planundo="' + sym + '" style="font-size:9px;color:#9ca3af" title="Remove today\'s Done amounts for this stock">undo</a>' : '';
     if (x.planned_sell > 0) return '<span style="color:#9e3636" title="The plan sells this much of this stock (its share of the sale planned for its asset class)">Sell ' + _planUsd(x.planned_sell) + '</span>' + doneTxt + undo;
     if (x.planned != null && x.planned > 0) return '<span style="color:#2f6b45" title="Planned buy still to do in this account\'s active plan' + (x.planned_group ? ' (a buy-one-of group)' : '') + '">Buy ' + _planUsd(x.planned) + '</span>' + doneTxt + undo;
     return doneTxt ? doneTxt.trim() + undo : dash;
@@ -5020,16 +5147,30 @@ function renderGrid() {
     if (sections.length === 0) emptyEl.innerHTML = _emptyStateHtml();
   }
   state.actionRows = ActLayout.rowsIn(sections, ['act', 'new'], i => !i.other);
+  if (['_a_max', '_a_plan'].includes(state.sort.key)) {
+    const rank = i => (i.side === 'sell' ? 0 : 1);        // sells stay above buys
+    for (const g of sections.filter(x => x.key !== 'new').flatMap(x => x.groups)) {
+      const val = i => _acctSortValue(g.title, i.row.tos_symbol, state.sort.key);
+      g.items.sort((p, q) => rank(p) - rank(q) || (val(p) - val(q)) * state.sort.dir);
+    }
+  }
 
   // Cached so copySymbols() can copy exactly what's on screen right now.
-  const visible = new Set();
+  const visible = new Set(), summed = new Set();
   for (const sec of sections) {
     for (const g of sec.groups) {
       const open = _groupOpen(g.key, sec.key);
-      tb.appendChild(_groupRowEl(g, sec.key, open));
+      let summary = '';
+      if (sec.key !== 'new' && !summed.has(g.title)) {
+        const order = sections.filter(x => x.key !== 'new').flatMap(x => x.groups).filter(x => x.title === g.title)
+          .flatMap(x => x.items.map(i => i.row.tos_symbol));
+        summary = _acctHeaderHtml(g.title, order); summed.add(g.title);
+      }
+      tb.appendChild(_groupRowEl(g, sec.key, open, summary));
       if (!open) continue;
       for (const item of g.items) {
-        tb.appendChild(_buildRowEl(item.row, { section: sec.key, account: item.account, warn: item.warn, other: item.other }));
+        tb.appendChild(_buildRowEl(item.row, { section: sec.key, account: item.account, warn: item.warn, other: item.other,
+          planned: item.planned }));
         visible.add(item.row);
       }
       for (const u of g.unrated) tb.appendChild(_unratedRowEl(u));
@@ -5065,7 +5206,7 @@ function _bandRowEl(html, cssText) {
 }
 
 // Clickable header of one account (or of New adds) with its counts.
-function _groupRowEl(g, section, open) {
+function _groupRowEl(g, section, open, summary) {
   const count = side => g.items.filter(i => i.side === side).length;
   let counts;
   if (section === 'act') {
@@ -5077,8 +5218,11 @@ function _groupRowEl(g, section, open) {
     counts = String(g.items.length + g.unrated.length);
   }
   const tr = _bandRowEl(
-    `<span style="display:inline-block;width:14px;">${open ? '&#9660;' : '&#9654;'}</span>`
-    + `${escapeHtml(g.title)}${section === 'hold' ? ' holds' : ''} <span style="font-weight:400;color:#64748b;">(${counts})</span>`,
+    // width:0 + min-width:100% keeps a long header line from widening the table
+    `<div style="display:flex;align-items:center;width:0;min-width:100%;"><span style="flex:none;">`
+    + `<span style="display:inline-block;width:14px;">${open ? '&#9660;' : '&#9654;'}</span>`
+    + `${escapeHtml(g.title)}${section === 'hold' ? ' holds' : ''} <span style="font-weight:400;color:#64748b;">(${counts})</span></span>`
+    + (summary || '') + '</div>',
     'padding:5px 10px;font-size:11px;font-weight:700;color:#1e293b;cursor:pointer;background:#f1f5f9;'
     + 'border-bottom:1px solid #e2e8f0;');
   tr.dataset.group = g.key;
@@ -5088,8 +5232,12 @@ function _groupRowEl(g, section, open) {
 
 // A holding the dashboard does not rate (no row in /api/actionable), e.g. a mutual fund.
 function _unratedRowEl(u) {
-  return _bandRowEl(`<strong>${escapeHtml(u.symbol)}</strong> &nbsp; ${_amtK(u.value)} held &nbsp; `
-    + '<span style="color:#94a3b8;">No call</span>', 'padding:5px 24px;font-size:11px;color:#475569;');
+  const plan = (((state.acctHeader || {})[u.account] || {}).lines || []).filter(l => l.sym === u.symbol)
+    .map(l => (l.side === 'BUY' ? 'Planned buy $' : 'Planned sell $') + _amtK(l.amount)).join(' · ');
+  return _bandRowEl(`<strong>${escapeHtml(u.symbol)}</strong> &nbsp; ${u.value ? _amtK(u.value) + ' held' : 'not owned'} &nbsp; `
+    + '<span style="color:#94a3b8;">No call</span>'
+    + (plan ? ` &nbsp; <span style="color:#2f6b45;font-weight:600;">${escapeHtml(plan)}</span>` : ''),
+    'padding:5px 24px;font-size:11px;color:#475569;');
 }
 
 // Td/Tn diagonal-arrow chip — same convention as the macro rail at the
@@ -5257,7 +5405,11 @@ function _rowEl(r, ctx) {
     let posStr = Number(r.current_position_dollar) ? _amtK(r.current_position_dollar) : '';
     // 2026-10-23, user: with an account picked in the Acct dropdown the POS cell reads "that account's $ (total $)", e.g. "$4k ($10k)".
     const _selAmt = _posSelectedAmt(r);
-    if (_selAmt != null) posStr = `${_posAcctAmt(_selAmt)} (${_posAcctAmt(Number(r.current_position_dollar) || 0)})`;
+    // 2026-11-29, user: the total in brackets only when more than one account holds the stock
+    if (_selAmt != null) {
+      posStr = _posAcctAmt(_selAmt);
+      if (ActLayout.heldAccounts(r).length > 1) posStr += ` (${_posAcctAmt(Number(r.current_position_dollar) || 0)})`;
+    }
     const _hReason = _hiddenReason(r);
     tr.innerHTML = `
       <td data-col="bulk" style="padding:4px 4px; text-align:center; line-height:1.5;">
@@ -5308,11 +5460,12 @@ function _rowEl(r, ctx) {
           ${_actionTagHtml(r)}
           ${warnHtml}
           ${otherHtml}
+          ${ctx && ctx.planned ? '<div style="font-size:9px;color:#2f6b45;white-space:nowrap;" title="The Builder plan buys this; the account does not own it yet">planned buy</div>' : ''}
         </div>
       </td>
       <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}</div></td>
       <td data-col="amt" class="num">
-        <div style="font-size:11px; color:#475569;" ${r.held_accounts ? `title="${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).title : 'Held in: ' + _heldAccountsDisplay(r.held_accounts))}"` : ''}>${posStr || '<span style="color:#cbd5e1;">—</span>'}${r.held_accounts ? `<div style="font-size:8px;line-height:1.2;color:#94a3b8;white-space:normal;">${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).line : _heldAccountsDisplay(r.held_accounts))}</div>` : ''}</div>
+        <div style="font-size:11px; color:#475569;" ${r.held_accounts ? `title="${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).title : 'Held in: ' + _heldAccountsDisplay(r.held_accounts))}"` : ''}>${posStr || '<span style="color:#cbd5e1;">—</span>'}${r.held_accounts && !r._ctxAcct ? `<div style="font-size:8px;line-height:1.2;color:#94a3b8;white-space:normal;">${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).line : _heldAccountsDisplay(r.held_accounts))}</div>` : ''}</div>
         ${_gridActHtml(r)}
         ${(() => { const _at = _atTargetScope(r); return _at ? `<div style="font-size:9px;color:#64748b;font-weight:600;white-space:nowrap;" title="${escapeHtml('At target (' + _at.scope + '):\n\u2022 ' + _at.lines.join('\n\u2022 '))}">At target \u00b7 ${escapeHtml(_at.scope)}</div>` : ''; })()}
         ${r.stop_signal ? (
@@ -5330,10 +5483,8 @@ function _rowEl(r, ctx) {
       <td data-col="pvv" style="padding:4px 6px; text-align:center; white-space:nowrap;">${_pvvCellHtml(r)}</td>
       <td data-col="live" style="padding:4px 6px; text-align:center; white-space:nowrap;">${_liveCellHtml(r)}</td>
       <td data-col="plan" style="padding:4px 6px; text-align:left;">${_planPillsHtml(r)}</td>
-      <td data-col="apl" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'apl')}</td>
-      <td data-col="ah" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'ah')}</td>
       <td data-col="amax" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'amax')}</td>
-      <td data-col="abkt" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'abkt')}</td>
+      <td data-col="apl" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'apl')}</td>
       <td data-col="rr" style="padding:6px 4px;">${rrBarHtml}</td>
       <td data-col="vlm" class="num rvol-cell" data-sym="${escapeHtml(r.tos_symbol)}" data-volpop style="cursor:default;">
         <div style="line-height:16px;">${typeof rvolDot === 'function' ? rvolDot(r.rvol, r.rvol_prior) : ''}</div>

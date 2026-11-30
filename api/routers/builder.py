@@ -5,6 +5,7 @@ missing builder tables and says so under `problems` instead of failing.
 """
 from __future__ import annotations
 
+import logging
 from typing import Optional
 
 from fastapi import APIRouter, Body, HTTPException, Query
@@ -19,6 +20,7 @@ from etl.derive_model_portfolio import (
 )
 
 router = APIRouter()
+log = logging.getLogger("api.builder")
 
 
 def _stale(d) -> bool:
@@ -394,6 +396,54 @@ def get_todo_all(account: Optional[str] = Query(None), date: Optional[str] = Que
                 lines.append({"account": a, "side": "BUY", "sym": sym, "amount": amt, "members": b.get("members") or [],
                               "call": (b.get("calls") or {}).get(sym), "result": b.get("result"), "why": b.get("why") or ""})
     return {"as_of": d.isoformat(), "lines": lines, "skipped": skipped}
+
+
+def _plan_lines(t: dict) -> list:
+    """The buys and sells still to do in one account's To do page: [{side, sym, amount, ...}]."""
+    lines = []
+    for n in t.get("sells") or []:
+        for h in n.get("holdings") or []:
+            if float(h.get("sell") or 0) > 0:
+                lines.append({"side": "SELL", "sym": h["sym"], "amount": float(h["sell"])})
+    for b in t.get("buys") or []:
+        amt = float(b.get("allowed") or b.get("amount") or 0)
+        if amt > 0:
+            sym = b.get("buy_member") or b.get("count_sym") or (b.get("members") or [""])[0]
+            lines.append({"side": "BUY", "sym": sym, "amount": amt})
+    return lines
+
+
+@router.get("/api/builder/header")
+def get_account_header(date: Optional[str] = Query(None)):
+    """Actionable account header lines: per account its cash, and for an account with an active plan the planned trades
+    still to do, plan vs held by asset class, planned cash, and sectors at or over their limit. Read only."""
+    d = _resolve_date(date)
+    out: dict = {}
+    with session_scope() as s:
+        names = [r[0] for r in s.execute(text(
+            "SELECT DISTINCT COALESCE(short_name, account_number) FROM ref_accounts WHERE is_active")).fetchall()]
+        states = ps.account_states(s)
+        for a in sorted(names):
+            try:
+                if states.get(a) != "active":
+                    snap = ps.snapshot(s, d, a, [])       # value = holdings + cash
+                    out[a] = {"state": states.get(a, "none"), "cash": snap["cash"], "lines": [],
+                              "held": float(snap["value"] or 0) - float(snap["cash"] or 0)}
+                    continue
+                t = ps.todo_page(s, d, a)
+                limits = [x for x in t.get("lines") or [] if (x.get("plan_pct") or 0) > 0]
+                out[a] = {"state": "active", "cash": t.get("cash"), "lines": _plan_lines(t), "stale": bool(t.get("stale")),
+                          "held": float(t.get("value") or 0) - float(t.get("cash") or 0),
+                          "cash_plan": next((x["plan"] for x in limits if x.get("key") == "Cash"), None),
+                          # held = today's holdings; the lines' own "now" already has the planned sells taken off
+                          "assets": [{"cls": x["key"], "plan": x["plan"], "held": t["now"]["cls"].get(x["key"], 0.0)} for x in limits
+                                     if x.get("kind") == "cls" and x.get("key") != "Cash"],
+                          "sectors": [{"name": x["key"], "left": x["left"]} for x in limits
+                                      if x.get("kind") == "sector" and x["left"] < 1]}
+            except Exception as e:      # one broken account must not hide the others
+                log.warning("account header %s: %s", a, e)
+                s.rollback()
+    return out
 
 
 @router.get("/api/builder/acct-room")

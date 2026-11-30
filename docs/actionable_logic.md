@@ -1027,6 +1027,13 @@ uses the same order):
 - "⚠ Today" marks a row where the Today's-actions line for that account differs from the Final Call. The Final Call leads.
 - Holdings and New adds always show. **Hidden** and **Actionable** narrow only the "not a new add" rows.
 - The **Held** button is gone: unticking **New** shows exactly what you own.
+- Each account's first header line (`_acctHeaderParts`; whole numbers, overflow cut off and listed on hover): today's change, held $ (holdings without cash), cash
+  (with an active plan: planned cash and Inv = cash - planned; else "No plan" / "draft only"), plan - held = room per asset class,
+  sell calls, sectors at or over their limit, old-positions warning, stocks over max (`GET /api/builder/header`). A planned buy of a stock the account does not
+  own is listed with that account's holds ("planned buy"); a planned name with no row shows as a "No call" line.
+- **Can Buy $** (two lines: "This stock" and the tightest group by name; the smaller number big) and **Planned $** show on every row for that row's account (only with an active plan; New adds
+  rows show them only with an account picked). The Plan tag column is hidden. There is no Held $ column: **POS$**
+  starts with that account's amount (total in brackets only when more than one account holds it; the split is on hover).
 - Done rows stay in place, dimmed. The column sort applies inside each group.
 - The Trade buy tests stay in code: New adds, sort priority, the win-% badge, Today's actions and the email use them.
 

@@ -47,17 +47,22 @@
   }
 
   /* rows: already filtered and sorted. o: {codeOf(r), qualifies(r), picked: account short name or '',
-   * show: {sell, buy, neu, hold} (a part shows unless its flag is false), entries: todaysEntries(), unrated: [{account, symbol, value}]}.
+   * planned: {account: [symbols with a planned buy]}, show: {sell, buy, neu, hold} (a part shows unless false), entries: todaysEntries(), unrated: [{account, symbol, value}]}.
    * Returns [{key, groups: [{key, title, items: [{row, account, warn, side, other}], unrated: []}]}]. */
   function build(rows, o) {
     const show = k => (o.show || {})[k] !== false;
     const top = {}, holds = {}, adds = [], rest = [];
     const bucket = (map, acct) => map[acct] || (map[acct] = []);
+    const planned = o.planned || {};
     for (const r of rows) {
       const accts = heldAccounts(r);
+      // a planned buy of a stock the account does not own is listed with that account's holds
+      const buying = Object.keys(planned).filter(a => planned[a].includes(r.tos_symbol) && !accts.includes(a)
+        && (!o.picked || a === o.picked));
+      for (const a of buying) bucket(holds, a).push({ row: r, account: a, warn: null, side: 'hold', planned: true });
       if (!accts.length) {
         if (isNewAdd(r, o)) adds.push({ row: r, account: '', warn: null, side: 'buy' });
-        else rest.push({ row: r, account: '', warn: null, side: '', other: true });
+        else if (!buying.length) rest.push({ row: r, account: '', warn: null, side: '', other: true });
         continue;
       }
       const code = String(o.codeOf(r) || '').toUpperCase();
