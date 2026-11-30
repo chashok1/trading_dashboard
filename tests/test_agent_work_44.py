@@ -127,11 +127,6 @@ def test_conviction_ctrl_present():
     assert 'id="convictionCtrl"' in HTML, "convictionCtrl missing from actionable.html."
 
 
-def test_positions_toggle_present():
-    """heldOnly toggle must still be present."""
-    assert 'id="heldOnly"' in HTML, "heldOnly toggle missing from actionable.html."
-
-
 def test_source_filter_present():
     """sourceFilter dropdown must still be present."""
     assert 'id="sourceFilter"' in HTML, "sourceFilter missing from actionable.html."

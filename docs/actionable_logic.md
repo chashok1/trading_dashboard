@@ -1026,6 +1026,7 @@ uses the same order):
 - A stock held in two accounts has a row under each; AMT$ and the "at target" test follow that account.
 - "⚠ Today" marks a row where the Today's-actions line for that account differs from the Final Call. The Final Call leads.
 - Holdings and New adds always show. **Hidden** and **Actionable** narrow only the "not a new add" rows.
+- The **Held** button is gone: unticking **New** shows exactly what you own.
 - Done rows stay in place, dimmed. The column sort applies inside each group.
 - The Trade buy tests stay in code: New adds, sort priority, the win-% badge, Today's actions and the email use them.
 

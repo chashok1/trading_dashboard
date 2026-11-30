@@ -57,7 +57,6 @@ const state = {
     chk_buy: true,
     chk_new: true,
     chk_hold: true,
-    held_only: false,
     side: '',            // 2026-10-19: '' | 'long' | 'short' -- the picked Source's own side (see _srcSide)
     show_hidden: false,  // when true, reveals suppressed/$0/no-action/acted/unheld-remove rows
     watch_only: false,   // 2026-09-14: filter to rows with an active ref_watch entry (r.watch_id) --
@@ -1990,7 +1989,7 @@ function _sourceHitRateBadge(r) {
 // counts can reflect every other active filter.
 // All active filters combine with AND.
 function matchesBaseFilters(r) {
-  // 2026-10-03: My is a plain narrowing filter (applied below, next to Held / watch).
+  // 2026-10-03: My is a plain narrowing filter (applied below, next to watch).
   // TASK_153: the "Act (N)" chip picks its own rows (the stocks in Today's actions).
   if (state.filters.act_only && !_liveActSet().has(r.tos_symbol)) return false;
   if (state.filters.plan_only && !_planSet().has(r.tos_symbol)) return false;     // 2026-11-14 My plan chip
@@ -2005,9 +2004,6 @@ function matchesBaseFilters(r) {
       // stocks no account holds yet stay visible (listed under New adds)
       if (r.held_accounts) return false;
     }
-  }
-  if (state.filters.held_only) {
-    if (!r.held_today) return false;
   }
   if (state.filters.my_only && !_isMySymbol(r)) return false;
   if (state.filters.watch_only) {
@@ -2547,14 +2543,13 @@ const _BTN_TIPS = {
   showHidden: ['Hidden', ['Adds the other stocks left out under New adds', 'Done, Skipped, Snoozed, no-action and $0-buy rows']],
   actionableOnlyBtn: ['Actionable', ['Narrows the other stocks under New adds to ones with something to act on', 'Your holdings and the New adds always show']],
   watchlistOnlyBtn: ['WL (waiting list)', ['Unheld buy ideas waiting for better entry timing', 'Technical not yet ready (not BS/BM)', 'Never includes positions you hold']],
-  heldOnly: ['Held', ['Only symbols you own', 'Narrows whatever view is on']],
   myOnlyBtn: ['My', ['Only symbols on your tracked list', 'Narrows whatever view is on', 'Use the + button to edit the list']],
   watchOnlyBtn: ['Watching', ['Only symbols you set an alert on (bell)', 'Narrows whatever view is on']],
 };
 function _refreshToolbarTips() {
   const f = state.filters;
   const on = { showHidden: f.show_hidden, actionableOnlyBtn: f.actionable_only, watchlistOnlyBtn: f.watchlist_only,
-    heldOnly: f.held_only, myOnlyBtn: f.my_only, watchOnlyBtn: f.watch_only };
+    myOnlyBtn: f.my_only, watchOnlyBtn: f.watch_only };
   const ignored = {};
   for (const id in _BTN_TIPS) {
     const b = $(id); if (!b) continue;
@@ -2582,11 +2577,6 @@ const _VIEW_CHECKS = { chkSell: 'chk_sell', chkBuy: 'chk_buy', chkNew: 'chk_new'
 function syncFilterUi() {
   // Sync all UI elements to current state.filters
   const f = state.filters;
-  const heldOnly = $('heldOnly');
-  if (heldOnly) {
-    heldOnly.classList.toggle('active', !!f.held_only);
-    _refreshToolbarTips();
-  }
   const watchOnly = $('watchOnlyBtn');
   if (watchOnly) {
     watchOnly.classList.toggle('active', !!f.watch_only);
@@ -2620,7 +2610,6 @@ function syncFilterUi() {
 // one of the lookup filters is actively set to a non-empty value.
 function _resetToggleFiltersForLookup() {
   const f = state.filters;
-  f.held_only = false;
   f.show_hidden = true;
   f.actionable_only = false;
   f.watch_only = false;
@@ -2650,7 +2639,7 @@ function _updateColFilterChip() {
 
 function clearAllFilters() {
   const f = state.filters;
-  f.action = ''; f.source = ''; f.side = ''; f.account = ''; f.chk_sell = true; f.chk_buy = true; f.chk_new = true; f.chk_hold = true; f.held_only = false;
+  f.action = ''; f.source = ''; f.side = ''; f.account = ''; f.chk_sell = true; f.chk_buy = true; f.chk_new = true; f.chk_hold = true;
   f.show_hidden = false; f.actionable_only = true; f.watch_only = false;
   f.symbol_search = ''; f.conviction = 'any';
   f.bull_prob_min = 0;
@@ -7267,12 +7256,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const c = $(id);
     if (c) c.addEventListener('change', (e) => { state.filters[key] = e.target.checked; applyClientFilter(); });
   }
-  $('heldOnly').addEventListener('click', () => {
-    state.filters.held_only = !state.filters.held_only;
-    $('heldOnly').classList.toggle('active', state.filters.held_only);
-    _refreshToolbarTips();
-    applyClientFilter();
-  });
   $('showHidden').addEventListener('click', () => {
     const f = state.filters;
     f.show_hidden = !f.show_hidden;
@@ -7289,7 +7272,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     _refreshToolbarTips();
     applyClientFilter();
   });
-  // Quad filter -- multi-select toggle group (unlike heldOnly/showHidden
+  // Quad filter -- multi-select toggle group (unlike My/showHidden
   // above, which are independent booleans on DIFFERENT buttons; Q1-Q4
   // here share ONE array, state.filters.quads). "Quad" clears the whole
   // selection. See matchesBaseFilters' own AND-semantics comment. User:
@@ -7330,7 +7313,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       applyClientFilter();
     });
   }
-  // "My" button -- since 2026-10-03 a plain narrowing filter (like Held / watch): keeps only
+  // "My" button -- since 2026-10-03 a plain narrowing filter (like watch): keeps only
   // ref_my_stocks symbols from whatever the other buttons show. Client-side only.
   const myOnlyBtn = $('myOnlyBtn');
   if (myOnlyBtn) {
