@@ -654,15 +654,46 @@
   // from the CURRENT _railSort state at render time since this markup is
   // rebuilt from scratch on every renderRail() call, unlike the static
   // per-area header buttons in index.html.
+  // 2026-11-30, user-directed: each account's header shows today's profit / loss beside the copy button -- the same "Today's change"
+  // as the dashboard's Today figure (/api/portfolio/summary value_change_dollar: account value change, deposits / withdrawals left out).
+  var _acctPl = {}, _acctPlSeq = 0;
+  async function _loadAcctPl(dateEl) {
+    var seq = ++_acctPlSeq;
+    _acctPl = {};
+    try {
+      var qs = 'latest_prices=true' + (dateEl && dateEl.value ? '&date=' + encodeURIComponent(dateEl.value) : '');
+      var res = await fetch('/api/portfolio/summary?' + qs);
+      if (!res.ok) throw new Error(res.status);
+      var sum = {}, missing = {};
+      ((await res.json()).by_account || []).forEach(function (a) {
+        var tag = a.account_tag || a.account;
+        if (a.value_change_dollar == null) missing[tag] = true; else sum[tag] = (sum[tag] || 0) + Number(a.value_change_dollar);
+      });
+      if (seq !== _acctPlSeq) return;   // a newer date was picked meanwhile
+      Object.keys(missing).forEach(function (t) { delete sum[t]; });
+      _acctPl = sum;
+      if (_lastAreasData) renderRail(_lastAreasData);
+    } catch (e) { /* the header simply shows no figure */ }
+  }
+  function _acctPlHtml(shortName) {
+    var v = _acctPl[shortName];
+    if (v == null || !isFinite(v)) return '';
+    var k = Math.round(v / 100) / 10, cls = k > 0 ? ' up' : k < 0 ? ' dn' : '';
+    var tip = [esc(shortName) + " today's change", '• Change in account value', '• Deposits and withdrawals left out'].join('&#10;');
+    return '<span class="msr-acct-pl' + cls + '" title="' + tip + '">' + (k > 0 ? '+' : k < 0 ? '-' : '') + Math.abs(k).toFixed(1) + 'K</span>';
+  }
+
   function _accountGroupSepHtml(shortName, areaKey) {
     var mode = _rs(areaKey + ':' + shortName);
+    var cols = _perfOn || _volOn || _rngOn || _extOn;   // clickable column headers shown: they do the sorting (2026-11-30, user)
     // 2026-10-20, user-directed: each group (each account / each Signal Strength sector ...) gets its own copy button for just ITS symbols.
     return '<div class="msr-group-sep">' + esc(shortName) +
       '<button type="button" class="msr-copy-btn" data-area="' + esc(areaKey) + '" data-group="' + esc(shortName) +
       '" title="Copy all symbols in ' + esc(shortName) + '">&#10697;</button>' +
-      '<button class="msr-sort-btn" data-area="' + esc(areaKey) + '" data-group="' + esc(shortName) +
-      '" title="' + esc(_SORT_TITLE[mode]) + '">' + _SORT_GLYPH[mode] + '</button>' +
-      ((_perfOn || _volOn || _rngOn || _extOn) ?'<span class="msr-colhdr">' + _periodHeader({ area_key: areaKey }, true, shortName) + '</span>' : '') + '</div>';
+      (areaKey === 'accounts' ? _acctPlHtml(shortName) : '') +
+      (cols ? '<span class="msr-colhdr">' + _periodHeader({ area_key: areaKey }, true, shortName) + '</span>'
+            : '<button class="msr-sort-btn" data-area="' + esc(areaKey) + '" data-group="' + esc(shortName) +
+              '" title="' + esc(_SORT_TITLE[mode]) + '">' + _SORT_GLYPH[mode] + '</button>') + '</div>';
   }
 
   // 2026-10-15 -- MTD% / QTD% / YTD% after the +change chip, Major Markets + Sectors only.
@@ -1862,6 +1893,7 @@
     try {
       _loadExtMap();   // pre-market / after-hours prices for the 'Ext' radio (display only)
       _loadVolMap();   // options-vol numbers for the 'Vol' radio (re-renders the rails itself when they land and Vol is on)
+      _loadAcctPl(dateEl);   // today's profit / loss on each account header (re-renders the rails when it lands)
       var resp = await fetch('/api/macro-areas' + dateParam);
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       var data = await resp.json();
