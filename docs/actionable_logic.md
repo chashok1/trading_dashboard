@@ -880,6 +880,9 @@ An SSS REDUCE (pct_delta below zero, or falling week over week) no longer compet
 ### Flagged drop softens SELL ALL to HOLD (2026-10-20)
 A held stock whose winning source dropped it (REMOVE -> SELL ALL) becomes HOLD when that drop is flagged `drop_conflict` (price up more than `ref_settings.premature_drop_up_pct`, default 3% since 2026-11-30, since the drop, or a fresh 3-day up-streak while up overall). A breached stop is never softened. Only the Final Call changes: `source_actions`, Technical and the Why card (which explains it) stay visible. Code: the "soften SELL ALL" block after the premature-drop enrichment in `etl/derive_actionable.py`.
 
+### Reason line under HOLD (2026-11-30)
+Every HOLD badge (and the dash on a held stock) carries a short reason in the Action column, with the inputs on hover: `web/actionable.js::_holdReason`. It replaces greying "at target" rows and the "At target" label; those rows stay listed. Keep it in step with the HOLD branches of `_compute_final_call`.
+
 ### Remembered HOLD, Technical's sell, and sell notes (2026-11-30)
 Builds on the section above. Code: `etl/sell_hold.py`, applied by the soften block in `etl/derive_actionable.py`. Tests: `tests/test_sell_hold.py`.
 

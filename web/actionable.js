@@ -2894,7 +2894,7 @@ function _hasPositiveEdge(row) {
 // to silence redundant *buy* noise (ALREADY ESTABLISHED/AT CEILING) or a
 // stale $0 buy target. Confirmed cases: ILMN, TXG, OIH.
 // 2026-10-19, user-directed: a held stock whose buy signal is only suppressed because the position already meets
-// the floor / ceiling is shown dimmed with "Held, at target" instead of being hidden.
+// the floor / ceiling stays listed instead of being hidden (2026-11-30: no longer greyed; see _holdReason).
 // 2026-10-23, user-directed: "at target" is judged per ACCOUNT when one is picked in
 // the Acct dropdown (that account's own floor/max from r.account_sizes), else it means
 // every account is there (the server's suppressed_reason; nothing is added).
@@ -2918,6 +2918,43 @@ function _atTargetScope(r) {
     return {scope: 'every account', lines: [r.suppressed_reason, 'judged account by account']};
   return null;
 }
+// 2026-11-30, user: a short reason under every HOLD badge (replaces greying "at target" rows and the small "At target" label).
+// Mirrors the HOLD branches of etl/derive_actionable.py::_compute_final_call; a held REMOVE that shows HOLD is the softened list drop.
+// Returns '' when the row is not a HOLD (or an unheld stock with no call at all).
+function _holdReason(r) {
+  const fc = finalCall(r);
+  const noCall = !fc.feasible || fc.confidence === 'none';
+  if (noCall) return r.held_today ? 'No signal' : '';
+  if (fc.side !== 'neutral') return '';
+  const ca = String(r.consolidated_action || '').toUpperCase();
+  const tech = String(r.rr_action || '').toUpperCase();
+  const techSell = ['SS', 'STM', 'SO', 'REDUCE', 'SA', 'REMOVE'].includes(tech);
+  if (!ca || ca === 'NONE') return 'No signal';
+  if (ca === 'REMOVE' || ca === 'SA') return r.held_today ? 'Sell on hold · price held up' : 'Not held';
+  if (['INCREASE', 'ADD', 'BS', 'BM', 'BMN'].includes(ca)) {
+    if (!r.held_today && techSell) return 'Technical says sell · not held';
+    if (_atTargetScope(r)) return (ca === 'INCREASE') ? 'At maximum' : 'No Technical signal · at minimum';
+    return 'Waiting for Technical';
+  }
+  if (!r.held_today) return 'Not held';
+  if (['REDUCE', 'SS', 'STM'].includes(ca)) return 'Sell not confirmed';
+  return 'Lists say hold';
+}
+
+function _holdReasonHtml(r) {
+  const why = _holdReason(r);
+  if (!why) return '';
+  let card = r.why_card;
+  if (typeof card === 'string') { try { card = JSON.parse(card); } catch (_) { card = null; } }
+  const at = _atTargetScope(r);
+  const tech = String(r.rr_action || '').toUpperCase();
+  const lines = [
+    r.consolidated_action ? 'Lists: ' + r.consolidated_action + (r.winning_source ? ' (' + r.winning_source + ')' : '') : 'Lists: no signal',
+    'Technical: ' + (tech ? (actionDisplay(tech).label || tech) : 'no signal'),
+  ].concat(at ? at.lines : [], card && card.result ? [card.result] : []);
+  return `<div class="hold-why" title="${escapeHtml(why + '\n• ' + lines.join('\n• '))}">${escapeHtml(why)}</div>`;
+}
+
 function _heldAtTarget(r) { return !!_atTargetScope(r); }
 // All-accounts buy-suppression that doesn't apply to the picked account: keep the row live.
 function _acctNotAtTarget(r) {
@@ -5344,7 +5381,6 @@ function _rowEl(r, ctx) {
     // parked row already sits in its own band, so no dim there (user, 2026-10-01).
     if (r._actionInfo) { tr.classList.add('row-actioned-today'); tr.style.opacity = '0.6'; }
     if (r.stop_breached) tr.classList.add('row-stop-breach');
-    if (_heldAtTarget(r)) { tr.classList.add('row-at-target'); if (!tr.style.opacity) tr.style.opacity = '0.55'; }
     if (r.conviction_hold && r.conviction_direction === 'AVOID' && r._fc_side === 'buy') {
       tr.classList.add('row-lt-avoid-conflict');
     } else if (r.conviction_hold && r.conviction_direction !== 'AVOID' && r._fc_side === 'sell') {
@@ -5514,11 +5550,10 @@ function _rowEl(r, ctx) {
           ${ctx && ctx.planned ? '<div style="font-size:9px;color:#2f6b45;white-space:nowrap;" title="The Builder plan buys this; the account does not own it yet">planned buy</div>' : ''}
         </div>
       </td>
-      <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}</div></td>
+      <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}</div>${_holdReasonHtml(r)}</td>
       <td data-col="amt" class="num">
         <div style="font-size:11px; color:#475569;" ${r.held_accounts ? `title="${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).title : 'Held in: ' + _heldAccountsDisplay(r.held_accounts))}"` : ''}>${posStr || '<span style="color:#cbd5e1;">—</span>'}${r.held_accounts && !r._ctxAcct ? `<div style="font-size:8px;line-height:1.2;color:#94a3b8;white-space:normal;">${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).line : _heldAccountsDisplay(r.held_accounts))}</div>` : ''}</div>
         ${_gridActHtml(r)}
-        ${(() => { const _at = _atTargetScope(r); return _at ? `<div style="font-size:9px;color:#64748b;font-weight:600;white-space:nowrap;" title="${escapeHtml('At target (' + _at.scope + '):\n\u2022 ' + _at.lines.join('\n\u2022 '))}">At target \u00b7 ${escapeHtml(_at.scope)}</div>` : ''; })()}
         ${r.stop_signal ? (
           // 2026-08-12: color by the SIGN of stop_signal itself (TD STM/TN SA
           // = sell = red, TD BM/TD BMN = buy = green), not r.stop_breached --
