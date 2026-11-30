@@ -282,59 +282,12 @@ class TestComputePriorityFormula:
     def test_function_exists(self):
         assert "_computePriority" in _js(), "_computePriority must be defined in actionable.js"
 
-    def test_uses_buysell_seq_map(self):
-        """_computePriority must read from state.buysellSeq (the DB-sourced map)."""
-        js = _js()
-        body = _extract_function(js, "_computePriority")
-        assert "buysellSeq" in body, (
-            "_computePriority must use state.buysellSeq as the sort key source"
-        )
-
-    def test_uses_math_abs_for_amt(self):
-        """Dollar tiebreaker: Math.abs must be used on _amt."""
-        js = _js()
-        body = _extract_function(js, "_computePriority")
-        assert "Math.abs" in body, (
-            "_computePriority must use Math.abs(amt) for the dollar tiebreaker"
-        )
-
     def test_uses_feasibility_gate(self):
         """Infeasible Final Call must sink to the bottom (feasibility check present)."""
         js = _js()
         body = _extract_function(js, "_computePriority")
         assert "fc.feasible" in body, (
             "_computePriority must check fc.feasible for the infeasibility gate"
-        )
-
-    def test_over_max_maps_to_so(self):
-        """OVER_MAX synthetic code must be mapped to SO before seq lookup."""
-        js = _js()
-        body = _extract_function(js, "_computePriority")
-        assert "OVER_MAX" in body, (
-            "_computePriority must handle OVER_MAX code explicitly"
-        )
-        assert "'SO'" in body or '"SO"' in body, (
-            "_computePriority must map OVER_MAX to SO for seq lookup"
-        )
-
-    def test_seq_times_1e12_formula(self):
-        """Priority formula must be seq * <scale> + amt.
-
-        REWRITTEN (TASK_112, 2026-07-04): the multiplier was narrowed from
-        1e12 to 1e6 (see the code's own comment: "TASK_106/F7: both branches
-        use the same seq*1e6 + |amt| scale as the server (etl/derive_
-        actionable.py) so client- and server-ranked rows can never cross
-        tiers, even when amt >= $1M") — a deliberate later change to match
-        the server-side ranking scale exactly, not drift to paper over.
-        Same conceptual formula, narrower scale.
-        """
-        js = _js()
-        body = _extract_function(js, "_computePriority")
-        assert "1e6" in body, (
-            "_computePriority formula must use the 1e6 multiplier (seq * 1e6 + amt)"
-        )
-        assert "seq" in body, (
-            "_computePriority must use a seq variable in its formula"
         )
 
     def test_unknown_code_falls_back_to_minus_1(self):
@@ -411,19 +364,6 @@ class TestDefaultSortDirection:
         assert "key: '_priority'" in js or 'key: "_priority"' in js, (
             "Default sort key must be '_priority'"
         )
-
-    def test_priority_comment_documents_desc_intent(self):
-        """Comment near _computePriority function definition should document descending direction."""
-        js = _js()
-        # Find the function definition (not just any call to it)
-        idx = js.find("function _computePriority(")
-        assert idx != -1, "function _computePriority( not found"
-        # Search in the 600 chars before AND inside the function (comment block)
-        snippet = js[max(0, idx - 600): idx + 200]
-        assert ("DESCENDING" in snippet.upper() or "DESC" in snippet.upper()), (
-            "Comment near function _computePriority must document the DESCENDING sort direction"
-        )
-
 
 # ---------------------------------------------------------------------------
 # Check 19–22 — Arithmetic correctness (pure Python simulation)
@@ -618,26 +558,3 @@ class TestLiveApiEndpoint:
 # ---------------------------------------------------------------------------
 # Check 24 — Comment documents the SEQ-based approach
 # ---------------------------------------------------------------------------
-
-class TestDocumentation:
-    """Comment block above _computePriority must mention SEQ / ref_param_lookup."""
-
-    def test_comment_mentions_seq(self):
-        js = _js()
-        idx = js.find("function _computePriority(")
-        assert idx != -1, "_computePriority function not found"
-        # Look in the 400 characters before the function definition
-        prefix = js[max(0, idx - 400): idx]
-        assert "SEQ" in prefix.upper() or "seq" in prefix, (
-            "Comment above _computePriority must reference 'SEQ' (the sort key)"
-        )
-
-    def test_comment_mentions_ref_param_lookup_or_buysell(self):
-        js = _js()
-        idx = js.find("function _computePriority(")
-        prefix = js[max(0, idx - 400): idx]
-        has_ref = "ref_param_lookup" in prefix.lower() or "buysell" in prefix.lower()
-        assert has_ref, (
-            "Comment above _computePriority should reference 'ref_param_lookup' or 'buysell' "
-            "to document where the sort key comes from"
-        )

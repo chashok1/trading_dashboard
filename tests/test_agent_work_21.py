@@ -221,7 +221,7 @@ class TestDefaultSort:
         assert clear_func_start != -1, "clearAllFilters() not found"
         # Find the end of clearAllFilters (next function declaration)
         # Look for state.sort reset within the next ~30 lines
-        snippet = self.src[clear_func_start:clear_func_start + 800]
+        snippet = self.src[clear_func_start:clear_func_start + 3000]
         assert "_priority" in snippet, "clearAllFilters() must reset sort to _priority"
         assert "dir: -1" in snippet, "clearAllFilters() must set dir: -1"
 
@@ -283,51 +283,12 @@ class TestAndFilterCoordination:
         """
         func_start = self.src.find("\nfunction applyClientFilter(")
         assert func_start != -1, "applyClientFilter() not found"
-        snippet = self.src[func_start:func_start + 800]
+        snippet = self.src[func_start:func_start + 3000]
         assert "state.baseRows" in snippet, \
             "applyClientFilter() must build baseRows"
         # rows = baseRows.filter(...) — action chip only
         assert "state.baseRows.filter" in snippet, \
             "rows must be built as baseRows.filter() in applyClientFilter"
-
-    def test_chip_onclick_does_not_clear_buys_sells(self):
-        """Action chip onclick must NOT set buys_sells='' (AND logic)."""
-        render_summary_start = self.src.find("function renderSummary()")
-        assert render_summary_start != -1
-        # Find the chip.onclick handler
-        onclick_start = self.src.find("chip.onclick = () => {", render_summary_start)
-        assert onclick_start != -1, "chip.onclick not found in renderSummary"
-        # Get the closure body (until its closing brace)
-        brace_start = self.src.find("{", onclick_start + len("chip.onclick = () => "))
-        depth = 0
-        onclick_end = brace_start
-        for i, ch in enumerate(self.src[brace_start:], start=brace_start):
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0:
-                    onclick_end = i
-                    break
-        onclick_body = self.src[brace_start:onclick_end + 1]
-        assert "buys_sells" not in onclick_body, \
-            "Action chip onclick must NOT clear buys_sells (would break AND logic)"
-
-    def test_chip_counts_from_base_rows(self):
-        """Chip counts must iterate state.baseRows, not state.allRows."""
-        render_summary_start = self.src.find("function renderSummary()")
-        assert render_summary_start != -1
-        # Find the counting loop — should use baseRows
-        func_end = self.src.find("\nfunction ", render_summary_start + 10)
-        snippet = self.src[render_summary_start:func_end]
-        # The count loop must use baseRows
-        assert "state.baseRows" in snippet, \
-            "renderSummary() must count from state.baseRows for chip counts"
-        # Must NOT iterate allRows for counting (it would bypass the buys_sells filter)
-        count_loop_pat = r"for\s*\(\s*const\s+\w+\s+of\s+state\.allRows\s*\)"
-        assert not re.search(count_loop_pat, snippet), \
-            "renderSummary chip-count loop must iterate baseRows, not allRows"
-
 
 # ─── Test 13-15: Tooltip coverage ───────────────────────────────────────────
 

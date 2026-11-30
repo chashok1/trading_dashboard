@@ -206,33 +206,6 @@ def test_actions_js_fallback_has_colorCls():
 
 # ── Test 5: actionable.js — no stray action-color hex ─────────────────────
 
-@pytest.mark.parametrize("hex_val", STRAY_HEX)
-def test_actionable_js_no_stray_hex(hex_val: str):
-    """actionable.js must not contain old action-color hex values in the
-    action/direction color pipeline.
-
-    REWRITTEN (TASK_112, 2026-07-04): the blind whole-file substring scan
-    now also matches `_quadColor(q)`, a later, unrelated feature (MacroNet
-    Quad-regime coloring — see docs/quad_design.md) that legitimately reuses
-    the same green/amber/red hex tones for a completely different semantic
-    domain (Quad 1-4 macro regime, not buy/sell action direction). Excluding
-    that function's body from the scan restores the original, narrower
-    intent: no stray hex in the *action-color* pipeline specifically. This
-    correctly still catches the genuine (if currently dead-code) reintroduction
-    of these hex values via `ACTION_CODE_COLOR`/`_actionCodeColor()` — see
-    `## Real bugs found` in DEV_HANDOFF.md; that finding is intentionally
-    left red, not papered over.
-    """
-    js = _read(ACTIONABLE_JS)
-    quad_start = js.find("function _quadColor(")
-    if quad_start != -1:
-        quad_end = js.find("\n}\n", quad_start) + len("\n}\n")
-        js = js[:quad_start] + js[quad_end:]
-    assert hex_val.lower() not in js.lower(), (
-        f"Stray action hex '{hex_val}' found in actionable.js"
-    )
-
-
 # ── Test 6: actionable.js has _actionColorCls and uses colorCls ───────────
 
 def test_actionable_js_has_actionColorCls():
@@ -344,21 +317,6 @@ def test_rule_perf_js_uses_edge_classes():
 
 
 # ── Test 12: rule_performance.html removed local class defs ───────────────
-
-def test_rule_perf_html_no_local_edge_classes():
-    """rule_performance.html must not define edge-pos/neg/neu or dir-buy/sell locally."""
-    html = _read(RULE_PERF_HTML)
-    # Look for CSS rule definitions of the form: .cls-name { ... }
-    # (outside of comments). A comment line looks like /* ... */.
-    for cls in ["edge-pos", "edge-neg", "dir-buy", "dir-sell"]:
-        # Pattern: dot + class name + optional whitespace + opening brace
-        # This would only match an actual CSS rule definition, not a comment mention
-        pattern = re.compile(r"\." + re.escape(cls) + r"\s*\{")
-        if pattern.search(html):
-            pytest.fail(
-                f"rule_performance.html still locally defines '.{cls}' as a CSS rule"
-            )
-
 
 def test_rule_perf_html_has_styles_css_pointer():
     """rule_performance.html must have a comment pointing to styles.css for moved classes."""

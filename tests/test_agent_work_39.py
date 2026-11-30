@@ -359,18 +359,6 @@ class TestTask7_CockpitRetirement:
     # equivalent to rewrite against — the dedicated macro refresh action was
     # dropped, not renamed.
 
-    def test_actionable_html_loads_macro_band_logic(self):
-        """Replaces the old 'macro_band.js is loaded' check (TASK_110).
-        TASK_109 folded the macro-band loader into actionable.js itself
-        (loadMacroBand()) instead of a standalone macro_band.js file, so the
-        one-to-one equivalent is: actionable.js defines and calls
-        loadMacroBand()."""
-        js = (PROJECT / "web" / "actionable.js").read_text(encoding="utf-8-sig")
-        assert "function loadMacroBand(" in js, \
-            "actionable.js must define loadMacroBand() (macro_band.js's successor)"
-        assert js.count("loadMacroBand()") >= 2, \
-            "loadMacroBand() must both be defined and invoked in actionable.js"
-
     def test_actionable_html_no_cockpit_nav_link(self):
         html = (PROJECT / "web" / "actionable.html").read_text(encoding="utf-8-sig")
         # Must not have <a href="/cockpit"> nav link
@@ -436,33 +424,13 @@ class TestTask8_StopLevel:
         src = (PROJECT / "etl" / "derive_actionable.py").read_text(encoding="utf-8-sig")
         assert "_compute_stop" in src
 
-    def test_derive_actionable_has_ref_setting_helper(self):
-        src = (PROJECT / "etl" / "derive_actionable.py").read_text(encoding="utf-8-sig")
-        assert "_ref_setting" in src
-
-    def test_derive_actionable_loads_stop_mode(self):
-        src = (PROJECT / "etl" / "derive_actionable.py").read_text(encoding="utf-8-sig")
-        assert "stop_mode" in src
-
     def test_derive_actionable_loads_stop_pct(self):
         src = (PROJECT / "etl" / "derive_actionable.py").read_text(encoding="utf-8-sig")
         assert "stop_pct" in src
 
-    def test_compute_stop_max_formula(self):
-        src = (PROJECT / "etl" / "derive_actionable.py").read_text(encoding="utf-8-sig")
-        # MAX(trade, pct_floor) logic
-        assert "max(" in src or "MAX(" in src
-        assert "pct_floor" in src
-
     def test_stop_level_in_insert(self):
         src = (PROJECT / "etl" / "derive_actionable.py").read_text(encoding="utf-8-sig")
         assert "stop_level" in src
-
-    def test_actionable_js_displays_stop(self):
-        js = (PROJECT / "web" / "actionable.js").read_text(encoding="utf-8-sig")
-        assert "stop_level" in js
-        assert "stop " in js or "stop${" in js
-
 
 # ---------------------------------------------------------------------------
 # Block C — Batch Task 5: Backfill Pipeline

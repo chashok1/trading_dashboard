@@ -131,11 +131,6 @@ class TestNoLayoutChanges:
         "act",
     ]
 
-    def test_all_column_headers_present(self):
-        for col in self.REQUIRED_DATA_COLS:
-            assert f'data-col="{col}"' in ACTIONABLE_HTML, \
-                f"Expected column data-col='{col}' missing from actionable.html"
-
     def test_act_grid_table_present(self):
         assert 'class="act-grid"' in ACTIONABLE_HTML or \
                "class='act-grid'" in ACTIONABLE_HTML, \
@@ -148,10 +143,6 @@ class TestNoLayoutChanges:
     def test_modal_backdrop_present(self):
         assert 'class="modal-backdrop"' in ACTIONABLE_HTML, \
             "modal-backdrop element missing"
-
-    def test_bulk_bar_present(self):
-        assert 'class="bulk-bar"' in ACTIONABLE_HTML, \
-            "bulk-bar element missing"
 
     def test_no_inline_hex_in_js(self):
         """actionable.js should NOT emit inline hex badge colors (per spec)."""

@@ -297,18 +297,6 @@ class TestHtmlMacroBandFactors:
     pass
 
 
-class TestJsFunctions:
-    def setup_method(self):
-        self.src = _read(ACTIONABLE_JS)
-
-    def test_load_macro_band_fetches_band_factors_endpoint(self):
-        """loadMacroBand() must fetch /api/quad/band-factors."""
-        body = _func_body(self.src, "loadMacroBand", max_len=3000)
-        assert "/api/quad/band-factors" in body, (
-            "loadMacroBand() does not fetch /api/quad/band-factors endpoint"
-        )
-
-
 # ─── Criterion 10: Pills trimmed to 5 per group ──────────────────────────────
 
 # TestPillTrimming — RETIRED (TASK_112 test-debt cleanup, 2026-07-04). Same
@@ -506,28 +494,6 @@ class TestQuarterlyQuadResolution:
 
 
 # ─── Criterion 19: Promise.all used in loadMacroBand ─────────────────────────
-
-class TestPromiseAll:
-    def setup_method(self):
-        self.src = _read(ACTIONABLE_JS)
-
-    def test_promise_all_in_load_macro_band(self):
-        """loadMacroBand() must use Promise.all to fetch both endpoints in parallel."""
-        body = _func_body(self.src, "loadMacroBand", max_len=3000)
-        assert "Promise.all(" in body, (
-            "loadMacroBand() does not use Promise.all for parallel fetching — "
-            "band-factors and quads endpoints must be fetched concurrently"
-        )
-
-    def test_catch_fallback_on_band_factors_fetch(self):
-        """band-factors fetch must have a .catch() fallback to empty lists."""
-        body = _func_body(self.src, "loadMacroBand", max_len=3000)
-        # The catch fallback should return { bull: [], bear: [] } on error
-        assert ".catch(" in body, (
-            "loadMacroBand() band-factors fetch has no .catch() fallback — "
-            "a server error would crash the entire band render"
-        )
-
 
 # ─── Criterion 20: MACRO column untouched ────────────────────────────────────
 

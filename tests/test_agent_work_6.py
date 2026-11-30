@@ -632,16 +632,6 @@ class TestVolumeSpikeExcelParity:
 # DEV_HANDOFF status
 # ===========================================================================
 
-class TestDevHandoffStatus:
-
-    def test_check39_handoff_ends_all_done(self, handoff_src):
-        """Check 39 — DEV_HANDOFF.md last non-blank line is ALL_DONE."""
-        lines = [l.strip() for l in handoff_src.splitlines() if l.strip()]
-        assert lines, "DEV_HANDOFF.md is empty"
-        assert lines[-1] == "ALL_DONE", (
-            f"DEV_HANDOFF.md last line is '{lines[-1]}', expected 'ALL_DONE'"
-        )
-
     # test_check40_handoff_references_agent_work_6 — RETIRED (TASK_112
     # test-debt cleanup, 2026-07-04). DEV_HANDOFF.md is a rolling file,
     # overwritten fresh by every task's developer pass — pinning it to

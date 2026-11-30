@@ -341,7 +341,7 @@ class TestNoRawHistTdPriceInApi:
                 )
                 if col_match:
                     cols = col_match.group(1).lower()
-                    if "last_price" in cols:
+                    if "last_price" in cols and "export_date" not in cols:
                         violations.append(
                             f"{path.name}: last_price in SELECT...FROM hist_td SQL"
                         )
@@ -774,16 +774,6 @@ class TestSyntheticBarSourceField:
 # ---------------------------------------------------------------------------
 # P. DEV_HANDOFF.md exists and contains ALL_DONE
 # ---------------------------------------------------------------------------
-
-class TestDevHandoff:
-    """DEV_HANDOFF.md must exist and signal completion."""
-
-    def test_handoff_exists(self):
-        assert (PROJECT_ROOT / "DEV_HANDOFF.md").exists(), "DEV_HANDOFF.md not found"
-
-    def test_handoff_all_done(self):
-        content = (PROJECT_ROOT / "DEV_HANDOFF.md").read_text(encoding="utf-8")
-        assert "ALL_DONE" in content, "DEV_HANDOFF.md does not contain ALL_DONE"
 
     # test_handoff_mentions_task_47 / test_handoff_mentions_task_48 —
     # RETIRED (TASK_112 test-debt cleanup, 2026-07-04). DEV_HANDOFF.md is a

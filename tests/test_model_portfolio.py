@@ -294,7 +294,7 @@ def test_vs_account_never_suggests_selling_what_the_model_skips():
     r = eng.vs_account(model, hold, set(), "TAXABLE")
     rows = {x["sym"]: x for x in r["rows"]}
     assert rows["NVDA"]["trade"] == "Held, not in model" and rows["NVDA"]["gap"] is None
-    assert rows["XLK"]["trade"].startswith("Sell 20 sh")
+    assert rows["XLK"]["trade"].startswith("Sell $")
     assert r["tax"]["gain"] > 0
     kept_rows = {x["sym"]: x for x in eng.vs_account(model, hold, {"XLK"}, "IRA")["rows"]}
     assert kept_rows["XLK"]["trade"] == "Kept"

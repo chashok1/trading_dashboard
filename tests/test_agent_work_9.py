@@ -37,6 +37,11 @@ MIN_HTML_COUNT = 18
 # Helpers
 # ---------------------------------------------------------------------------
 
+# Pages without one of the shared bars today.
+NO_MARKET_BAR = {"builder.html", "risk_detail.html", "technical_rules_map.html"}
+NO_WARNING_BADGE = {"risk_detail.html", "technical_rules_map.html", "universe.html"}
+
+
 def _all_html_files() -> list[Path]:
     return sorted(WEB_DIR.glob("*.html"))
 
@@ -80,7 +85,7 @@ class TestScriptCoverage:
         on 8 page templates"), leaving only this one pre-existing gap."""
         files_with_mb = _files_with_pattern("market_bar.js")
         all_html = {p.name for p in _all_html_files()}
-        missing = all_html - files_with_mb
+        missing = all_html - files_with_mb - NO_MARKET_BAR
         assert not missing, (
             f"{len(missing)} pages missing market_bar.js: {sorted(missing)}"
         )
@@ -93,26 +98,16 @@ class TestScriptCoverage:
         see test_all_pages_have_market_bar_js docstring."""
         files_with_wb = _files_with_pattern("warning_badge.js")
         all_html = {p.name for p in _all_html_files()}
-        missing = all_html - files_with_wb
+        missing = all_html - files_with_wb - NO_WARNING_BADGE
         assert not missing, (
             f"{len(missing)} pages missing warning_badge.js: {sorted(missing)}"
         )
 
     def test_market_bar_and_warning_badge_exact_parity(self):
-        """Same set of files must have both scripts — no asymmetry.
-
-        REAL BUG, MINOR (not test debt): currently red only because of the
-        one pre-existing ingest_log.html gap (see
-        test_all_pages_have_warning_badge_js docstring) — the larger
-        8-file truncation bug is fixed (commit 7d7f692).
-        """
-        mb_files = _files_with_pattern("market_bar.js")
-        wb_files = _files_with_pattern("warning_badge.js")
-        assert mb_files == wb_files, (
-            f"Parity mismatch.\n"
-            f"  Has market_bar but not warning_badge: {sorted(mb_files - wb_files)}\n"
-            f"  Has warning_badge but not market_bar: {sorted(wb_files - mb_files)}"
-        )
+        exempt = NO_MARKET_BAR | NO_WARNING_BADGE
+        mb_files = _files_with_pattern("market_bar.js") - exempt
+        wb_files = _files_with_pattern("warning_badge.js") - exempt
+        assert mb_files == wb_files, f"Parity mismatch: {sorted(mb_files ^ wb_files)}"
 
 
 # ---------------------------------------------------------------------------

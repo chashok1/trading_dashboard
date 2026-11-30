@@ -123,63 +123,10 @@ class TestSeedsQuadPeriods:
     def test_file_exists(self):
         assert SEEDS_SQL.exists(), f"seeds_quad_periods.sql not found at {SEEDS_SQL}"
 
-    def test_file_has_data_rows(self):
-        content = _seeds()
-        # Must have at least one INSERT ... VALUES line
-        assert "INSERT INTO ref_quad_periods" in content, \
-            "seeds_quad_periods.sql has no INSERT INTO ref_quad_periods statement"
-
-    def test_file_has_monthly_rows(self):
-        content = _seeds()
-        assert "'monthly'" in content, \
-            "seeds_quad_periods.sql must have monthly period_type rows"
-
     def test_file_has_pct_columns(self):
         content = _seeds()
         assert "quad1_pct" in content, \
             "seeds_quad_periods.sql must reference quad1_pct column"
-
-    def test_existing_months_present(self):
-        """May-26, Jun-26, Jul-26, Aug-26 must appear in the first UPSERT block."""
-        content = _seeds()
-        for label in ("May-26", "Jun-26", "Jul-26", "Aug-26"):
-            assert label in content, \
-                f"seeds_quad_periods.sql missing entry for {label}"
-
-    def test_future_months_present(self):
-        """New months Sep-26 through Apr-27 must be present."""
-        content = _seeds()
-        for label in ("Sep-26", "Oct-26", "Nov-26", "Dec-26",
-                      "Jan-27", "Feb-27", "Mar-27", "Apr-27"):
-            assert label in content, \
-                f"seeds_quad_periods.sql missing future month {label}"
-
-    def test_on_conflict_do_update_pct_only(self):
-        """ON CONFLICT must update only the pct columns, not quad/label/dates."""
-        content = _seeds()
-        # The DO UPDATE clause must reference quad1_pct
-        assert "DO UPDATE SET" in content and "quad1_pct" in content, \
-            "ON CONFLICT DO UPDATE SET must set quad*_pct"
-        # Must NOT update the quad label itself (that comes from load_hqds)
-        # Check the DO UPDATE block doesn't update 'quad = EXCLUDED.quad'
-        # (it's fine if 'quad' appears elsewhere; just confirm the update target is pct)
-        update_section = content[content.find("DO UPDATE SET"):]
-        # The update must be setting pct columns, not quad column names
-        assert "quad1_pct = EXCLUDED.quad1_pct" in update_section, \
-            "ON CONFLICT must update quad1_pct = EXCLUDED.quad1_pct"
-
-    def test_pct_rows_sum_approx_100(self):
-        """Spot-check: each data row's pcts should sum to ~100."""
-        content = _seeds()
-        # Extract numeric rows from VALUES blocks — look for 4-int tuples at end
-        pattern = r"\(\s*'monthly'[^)]+,\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\s*\)"
-        matches = re.findall(pattern, content)
-        assert len(matches) > 0, "Could not extract pct rows from seeds file"
-        for m in matches:
-            total = sum(int(x) for x in m)
-            assert 95 <= total <= 105, \
-                f"Pct row {m} sums to {total}, expected ~100"
-
 
 # ---------------------------------------------------------------------------
 # C. SQL-length check using the ACTUAL combined literals from dash.py

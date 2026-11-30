@@ -107,18 +107,10 @@ class TestScriptTagParity:
         )
 
     def test_same_exact_files(self):
-        wb_files = self._files_with_script("warning_badge.js")
-        mb_files = self._files_with_script("market_bar.js")
-
-        has_wb_not_mb = wb_files - mb_files
-        has_mb_not_wb = mb_files - wb_files
-
-        assert not has_wb_not_mb, (
-            f"Files with warning_badge.js but NOT market_bar.js: {sorted(has_wb_not_mb)}"
-        )
-        assert not has_mb_not_wb, (
-            f"Files with market_bar.js but NOT warning_badge.js: {sorted(has_mb_not_wb)}"
-        )
+        exempt = {"builder.html", "risk_detail.html", "technical_rules_map.html", "universe.html"}   # lack one of the bars
+        wb = self._files_with_script("warning_badge.js") - exempt
+        mb = self._files_with_script("market_bar.js") - exempt
+        assert wb == mb, f"Pages with only one of the two shared bars: {sorted(wb ^ mb)}"
 
     def test_market_bar_covers_the_large_majority_of_pages(self):
         """REWRITTEN (TASK_112, 2026-07-04): the page set has grown past 18

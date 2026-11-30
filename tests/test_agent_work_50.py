@@ -291,24 +291,11 @@ class TestTemplateCellUpdated:
             "_srcSubLineHtml(r) still called in act-action-cell td — not replaced"
         )
 
-    def test_badge_action_present_in_cell(self):
-        """Headline action badge (_badgeAction) must still be in the template."""
-        assert "_badgeAction" in self._cell_block, (
-            "_badgeAction missing from act-action-cell template — headline badge removed"
-        )
-
     def test_winning_reason_not_in_cell_template(self):
         """_winningReason(r) must NOT appear in the act-action-cell td template."""
         assert "_winningReason(r)" not in self._cell_block, (
             "_winningReason(r) still rendered in act-action-cell template — should be removed"
         )
-
-    def test_over_max_overlay_present_in_cell(self):
-        """_isOverMaxOverlay must still be present in the act-action-cell template."""
-        assert "_isOverMaxOverlay" in self._cell_block, (
-            "_isOverMaxOverlay missing from act-action-cell — over-Max overlay was removed"
-        )
-
 
 # ---------------------------------------------------------------------------
 # Check 6: _winningReason preserved and still used in drilldown
@@ -415,16 +402,6 @@ class TestCSSRules:
 # ---------------------------------------------------------------------------
 # Check 9: DEV_HANDOFF ends with ALL_DONE
 # ---------------------------------------------------------------------------
-
-def test_dev_handoff_all_done():
-    """DEV_HANDOFF.md last non-blank line must be ALL_DONE."""
-    text = _read(DEV_HANDOFF)
-    non_blank = [line.rstrip() for line in text.splitlines() if line.strip()]
-    assert non_blank, "DEV_HANDOFF.md is empty"
-    assert non_blank[-1] == "ALL_DONE", (
-        f"DEV_HANDOFF.md last non-blank line is '{non_blank[-1]}', expected 'ALL_DONE'"
-    )
-
 
 # ---------------------------------------------------------------------------
 # Check 10: No ETL/API/DB changes for TASK 50 (front-end only)

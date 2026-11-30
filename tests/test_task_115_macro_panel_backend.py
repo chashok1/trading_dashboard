@@ -189,12 +189,8 @@ class TestMemberCountsMatchTable:
         expected = {r["area_key"]: r["n"] for r in rows}
 
         data = _get_macro_areas()
-        for area in data["areas"]:
-            key = area["area_key"]
-            if key in ("rr_other", "accounts", "sss_signal"):   # built live, not ref_macro_area rows
-                continue
-            assert key in expected, f"Area {key!r} in response but not in ref_macro_area"
-            assert len(area["members"]) == expected[key], (
-                f"Area {key!r}: expected {expected[key]} members, "
-                f"got {len(area['members'])}"
-            )
+        # some areas are built from other tables (accounts, themes, lists); every ref_macro_area area must match
+        got = {a["area_key"]: len(a["members"]) for a in data["areas"]}
+        for key, n in expected.items():
+            assert key in got, f"Area {key!r} from ref_macro_area missing in response"
+            assert got[key] == n, f"Area {key!r}: expected {n} members, got {got[key]}"

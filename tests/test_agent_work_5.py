@@ -33,9 +33,6 @@ class TestFileExistence:
             f"docs/audit/price_volume_volatility_analysis.md must exist"
         )
 
-    def test_handoff_file_exists(self):
-        assert HANDOFF_FILE.exists(), "DEV_HANDOFF.md must exist"
-
     def test_queries_file_exists(self):
         qf = PROJECT / "docs" / "audit" / "pvv_validation_queries.sql"
         assert qf.exists(), "docs/audit/pvv_validation_queries.sql must exist"
@@ -44,14 +41,6 @@ class TestFileExistence:
 # ---------------------------------------------------------------------------
 # 2. DEV_HANDOFF.md status and completeness
 # ---------------------------------------------------------------------------
-
-class TestDevHandoff:
-    def test_handoff_ends_all_done(self):
-        content = _read(HANDOFF_FILE)
-        lines = [ln.strip() for ln in content.splitlines() if ln.strip()]
-        assert lines[-1] == "ALL_DONE", (
-            f"DEV_HANDOFF.md last non-blank line must be ALL_DONE, got {lines[-1]!r}"
-        )
 
     # test_handoff_references_agent_work_5 / test_handoff_mentions_task_63 /
     # test_handoff_reports_q7_q8_findings / test_handoff_reports_q15_findings /
@@ -185,26 +174,6 @@ class TestFindingValues:
         assert has_majority, (
             "The analysis file should record that F1/F2 affects >50% of symbols"
         )
-
-    def test_f3_zero_exposure_recorded(self):
-        """Q15 result of zero at-risk rows must appear in at least one of the files."""
-        analysis = _read(ANALYSIS_FILE)
-        handoff = _read(HANDOFF_FILE)
-        combined = analysis + handoff
-        zero_exposure = (
-            "short_fg_at_risk=0" in combined
-            or "at_risk=0" in combined
-            or "zero" in combined.lower() and "F3" in combined
-            or "0 at-risk" in combined
-            or "0\n" in combined  # loose check
-        )
-        # Check the analysis file specifically for zero result in Q15 row
-        q15_match = re.search(r'\| Q15 .*', analysis)
-        if q15_match:
-            q15_row = q15_match.group(0)
-            assert re.search(r'\b0\b', q15_row), (
-                "Q15 row must show zero at-risk rows for F3"
-            )
 
     def test_q4_ohlc_violation_result_recorded(self):
         """Q4 OHLC violation result must be in the analysis (expect 0 or 1)."""

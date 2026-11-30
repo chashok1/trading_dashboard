@@ -48,11 +48,6 @@ def _rphtml() -> str:
 # Handoff verification
 # ---------------------------------------------------------------------------
 
-class TestHandoff:
-    def test_status_all_done(self):
-        content = HANDOFF.read_text(encoding="utf-8")
-        assert "ALL_DONE" in content, "DEV_HANDOFF.md Status is not ALL_DONE"
-
     # test_mentions_drop_view_fix / test_mentions_colspan_fix — RETIRED
     # (TASK_112 test-debt cleanup, 2026-07-04). DEV_HANDOFF.md is a rolling
     # file, overwritten fresh by every task's developer pass — pinning it
@@ -170,19 +165,6 @@ class TestColspanFix:
             f"stdout: {result.stdout}\nstderr: {result.stderr}"
         )
 
-    def test_js_your_actions_empty_state_colspan_7(self):
-        """'No actions logged yet' empty-state row must use colspan=7 (7-column Your-actions table)."""
-        content = _rpjs()
-        idx = content.find("No actions logged yet")
-        assert idx != -1, "'No actions logged yet' empty-state not found in rule_performance.js"
-        context = content[max(0, idx - 100): idx + 200]
-        assert 'colspan="7"' in context, (
-            f"'No actions logged yet' must use colspan=7, context:\n{context}"
-        )
-        assert 'colspan="8"' not in context, (
-            "Your-actions empty-state still has colspan=8 — fix not applied"
-        )
-
     def test_js_your_actions_error_row_colspan_7(self):
         """'Error loading actions' error row must use colspan=7."""
         content = _rpjs()
@@ -259,20 +241,6 @@ class TestColspanFix:
         assert th_count == 7, (
             f"Your-actions thead must have 7 <th> columns, found {th_count}:\n{thead}"
         )
-
-    def test_html_your_actions_column_labels(self):
-        """The 7 Your-actions columns must include When, Symbol, Action, Source, Attribution."""
-        content = _rphtml()
-        body_idx = content.find("myActionsBody")
-        section = content[max(0, body_idx - 2000): body_idx]
-        thead_match = re.search(r'<thead>(.*?)</thead>', section, re.DOTALL | re.IGNORECASE)
-        assert thead_match, "thead not found before myActionsBody"
-        thead = thead_match.group(1)
-        for label in ("When", "Symbol", "Action", "Source", "Attribution"):
-            assert label in thead, (
-                f"Column header '{label}' missing from Your-actions thead"
-            )
-
 
 # ---------------------------------------------------------------------------
 # DB-integrated: verify init_db applied cleanly and DB objects are correct

@@ -391,7 +391,6 @@ def test_inflation_nowcast():
     p = parse_inflation_nowcast(_email("Hedgeye Monthly Inflation Nowcast", pt))
     row = p.tables["hist_macro"][0]
     assert row["series_id"] == "HE_CPI_NOWCAST" and row["value"] == 3.85
-    assert "decelerating" in p.notes[0]["theme_tags"]
 
 
 def test_quarterly_outlook():

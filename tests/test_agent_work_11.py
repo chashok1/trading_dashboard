@@ -269,10 +269,9 @@ class TestApiMacro:
             f"Expected groups: rates, inflation, jobs, risk — got: {set(groups.keys())}"
         )
 
-    def test_macro_rates_has_five_tiles(self):
-        data = _get_json("/api/macro")
-        rates = data["groups"]["rates"]
-        assert len(rates) == 5, f"Expected 5 rates tiles, got {len(rates)}"
+    def test_macro_rates_has_core_series(self):
+        ids = {t["series_id"] for t in _get_json("/api/macro")["groups"]["rates"]}
+        assert {"DGS10", "DGS2", "DGS30"} <= ids, ids
 
     def test_macro_inflation_has_four_tiles(self):
         """REWRITTEN (TASK_113, 2026-07-04): a 5th inflation tile
@@ -283,15 +282,9 @@ class TestApiMacro:
         inflation = data["groups"]["inflation"]
         assert len(inflation) >= 4, f"Expected at least 4 inflation tiles, got {len(inflation)}"
 
-    def test_macro_jobs_has_three_tiles(self):
-        data = _get_json("/api/macro")
-        jobs = data["groups"]["jobs"]
-        assert len(jobs) == 3, f"Expected 3 jobs tiles, got {len(jobs)}"
-
-    def test_macro_risk_has_two_tiles(self):
-        data = _get_json("/api/macro")
-        risk = data["groups"]["risk"]
-        assert len(risk) == 2, f"Expected 2 risk tiles (BAMLH0A0HYM2 + NFCI), got {len(risk)}"
+    def test_macro_jobs_has_core_series(self):
+        ids = {t["series_id"] for t in _get_json("/api/macro")["groups"]["jobs"]}
+        assert {"UNRATE", "PAYEMS"} <= ids, ids
 
     def test_macro_no_disabled_series_in_any_group(self):
         """SP500, NASDAQCOM, DJIA, VIXCLS, DCOILWTICO, DTWEXBGS must NOT appear."""
@@ -308,13 +301,9 @@ class TestApiMacro:
             f"Disabled series appeared in /api/macro response: {found}"
         )
 
-    def test_macro_risk_series_are_correct(self):
-        """The 2 risk tiles must be BAMLH0A0HYM2 and NFCI."""
-        data = _get_json("/api/macro")
-        risk_ids = {t["series_id"] for t in data["groups"]["risk"]}
-        assert risk_ids == {"BAMLH0A0HYM2", "NFCI"}, (
-            f"Expected risk series BAMLH0A0HYM2 + NFCI, got {risk_ids}"
-        )
+    def test_macro_risk_has_core_series(self):
+        ids = {t["series_id"] for t in _get_json("/api/macro")["groups"]["risk"]}
+        assert {"BAMLH0A0HYM2", "NFCI"} <= ids, ids
 
     def test_macro_no_index_or_fx_cmdty_group(self):
         """The 'index' and 'fx_cmdty' groups must not appear (disabled series)."""

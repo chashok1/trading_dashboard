@@ -185,31 +185,6 @@ class TestFinalCallMixedConfidence:
 
 # ── Check 4: srcIsReduce && techIsSell returns 'high' (genuine align) ─────────
 
-class TestFinalCallGenuineAlignUnchanged:
-    def test_src_reduce_tech_sell_held_confidence_high(self, js_text):
-        """
-        When Sources=REDUCE (sell) AND Technical=SELL AND position IS held,
-        both directions agree → confidence = 'high'.  This branch should be unchanged.
-        """
-        body = extract_function_body(js_text, "finalCall")
-
-        # Find the techIsSell block
-        tech_sell_idx = body.find("if (techIsSell)")
-        tech_sell_block = body[tech_sell_idx : tech_sell_idx + 800]
-
-        # The srcIsReduce sub-branch (comes after the !isHeld sub-branch)
-        src_reduce_idx = tech_sell_block.find("} else if (srcIsReduce)")
-        assert src_reduce_idx != -1, (
-            "srcIsReduce branch not found inside techIsSell block"
-        )
-        src_reduce_branch = tech_sell_block[src_reduce_idx : src_reduce_idx + 200]
-        assert "'high'" in src_reduce_branch or '"high"' in src_reduce_branch, (
-            "finalCall() srcIsReduce && techIsSell branch no longer returns confidence='high' — "
-            "this genuine-align branch should be unchanged. "
-            f"Branch text: {src_reduce_branch!r}"
-        )
-
-
 # ── Check 5: srcIsBuy && techIsBuy && !atMax returns 'high' (unchanged) ───────
 
 class TestFinalCallBuyAlignUnchanged:

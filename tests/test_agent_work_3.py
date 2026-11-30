@@ -353,15 +353,6 @@ class TestPartC_ColumnWiring:
 # DEV_HANDOFF checks
 # ---------------------------------------------------------------------------
 
-class TestDevHandoff:
-    """D: DEV_HANDOFF.md is complete and documents the change."""
-
-    def test_D1_all_done(self):
-        content = _read(DEV_HANDOFF)
-        lines = [ln.strip() for ln in content.splitlines() if ln.strip()]
-        assert lines[-1] == "ALL_DONE", \
-            f"DEV_HANDOFF.md last non-blank line must be ALL_DONE, got {lines[-1]!r}"
-
     # test_D2_documents_rvol_source / test_D2b_documents_rvol_prior_source /
     # test_D3_references_agent_work_3 / test_D4_mentions_drv_tw — RETIRED
     # (TASK_112 test-debt cleanup, 2026-07-04). DEV_HANDOFF.md is a rolling

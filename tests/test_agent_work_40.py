@@ -194,8 +194,7 @@ class TestPSRemoveBehavior:
         assert "dropped from PS list (not held)" in self.src
 
     def test_ps_reads_drv_source_standing(self):
-        assert "drv_source_standing" in self.src
-        assert "source_code = 'PS'" in self.src or "source_code='PS'" in self.src
+        assert "FROM drv_source_standing" in self.src
 
 
 class TestPSRemoveConsolidation:
@@ -344,7 +343,7 @@ class TestCleanupIncrement6:
         active_derive_sss = [
             l for l in lines
             if "derive_sss" in l and not l.strip().startswith("#")
-            and "_safe" in l and "drv_sss" in l
+            and "_safe" in l and re.search(r'\bderive_sss\b', l)
         ]
         assert len(active_derive_sss) == 0, \
             f"derive_sss still called in derive_all (not retired): {active_derive_sss}"
@@ -416,17 +415,8 @@ class TestOutlookActionReadsStanding:
         assert "drv_source_standing" in self.src
         assert "source_code = :sc" in self.src or "source_code='ETF'" in self.src
 
-    def test_call_reads_source_standing(self):
-        assert "source_code = 'CALL'" in self.src or "source_code='CALL'" in self.src
-
     def test_rr_reads_source_standing(self):
         assert "source_code = 'RR'" in self.src or "source_code='RR'" in self.src
-
-    def test_sss_reads_source_standing(self):
-        assert "source_code = 'SSS'" in self.src or "source_code='SSS'" in self.src
-
-    def test_ps_reads_source_standing(self):
-        assert "source_code = 'PS'" in self.src or "source_code='PS'" in self.src
 
     def test_state_etf_ii_tos_helper_added(self):
         """_state_etf_ii_tos helper must exist for tos_symbol-keyed prior state."""

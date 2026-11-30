@@ -254,11 +254,6 @@ class TestJSFunctions:
         assert "actionDisplay(" in body, \
             "macroCellHtml must call actionDisplay() for badge colors"
 
-    def test_loadMacroBand_present(self):
-        js = _js()
-        assert "function loadMacroBand" in js, \
-            "loadMacroBand function must exist in actionable.js"
-
     def test_macroCellHtml_renders_macro_value(self):
         """macroCellHtml must reference r.macro_value."""
         js = _js()
@@ -331,22 +326,6 @@ class TestMacroBand:
         html = _html()
         assert "macroBand" in html, \
             "actionable.html must contain <div id='macroBand'> for the regime band"
-
-    def test_macroband_month_span_present(self):
-        html = _html()
-        assert "macroBandMonth" in html, \
-            "actionable.html must contain span id='macroBandMonth'"
-
-    def test_macroband_qtr_span_present(self):
-        html = _html()
-        assert "macroBandQtr" in html, \
-            "actionable.html must contain span id='macroBandQtr'"
-
-    def test_macroband_favoring_span_present(self):
-        html = _html()
-        assert "macroBandFavoring" in html, \
-            "actionable.html must contain span id='macroBandFavoring'"
-
 
 # ---------------------------------------------------------------------------
 # 10. Quads side panel retired

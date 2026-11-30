@@ -454,16 +454,6 @@ class TestTask59Cleanup:
 # DEV_HANDOFF status check
 # ─────────────────────────────────────────────────────────────────────────────
 
-class TestHandoffStatus:
-    def test_dev_handoff_is_all_done(self):
-        hf = PROJECT / "DEV_HANDOFF.md"
-        assert hf.exists(), "DEV_HANDOFF.md must exist"
-        content = _read(hf)
-        lines = [ln.strip() for ln in content.splitlines() if ln.strip()]
-        assert lines[-1] == "ALL_DONE", (
-            f"DEV_HANDOFF.md last non-blank line must be ALL_DONE, got {lines[-1]!r}"
-        )
-
     # test_dev_handoff_covers_task_53_through_59 — RETIRED (TASK_110 test
     # cleanup). DEV_HANDOFF.md is a rolling file, overwritten fresh by every
     # task's developer pass (per docs/agent_handoff_workflow.md), so an

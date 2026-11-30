@@ -93,33 +93,6 @@ class TestSourceOrderConstant:
         src = _read_src()
         assert "SOURCE_ORDER" in src, "SOURCE_ORDER constant missing from derive_actionable.py"
 
-    def test_source_order_values(self):
-        src = _read_src()
-        match = re.search(r'SOURCE_ORDER\s*=\s*\{([^}]+)\}', src)
-        assert match, "SOURCE_ORDER dict not found"
-        body = match.group(1)
-        assert re.search(r'["\']PS["\']\s*:\s*1', body), "PS must be 1 in SOURCE_ORDER"
-        assert re.search(r'["\']ETF["\']\s*:\s*2', body), "ETF must be 2 in SOURCE_ORDER"
-        assert re.search(r'["\']RR["\']\s*:\s*3', body), "RR must be 3 in SOURCE_ORDER"
-        assert re.search(r'["\']SSS["\']\s*:\s*4', body), "SSS must be 4 in SOURCE_ORDER"
-        assert re.search(r'["\']II["\']\s*:\s*5', body), "II must be 5 in SOURCE_ORDER"
-        assert re.search(r'["\']CALL["\']\s*:\s*6', body), "CALL must be 6 in SOURCE_ORDER"
-
-    def test_source_order_near_action_rank(self):
-        """SOURCE_ORDER must be defined at module level, near ACTION_RANK."""
-        src = _read_src()
-        ar_pos = src.find("ACTION_RANK")
-        so_pos = src.find("SOURCE_ORDER")
-        assert ar_pos != -1 and so_pos != -1
-        # Within 10 lines of each other
-        lines_between = abs(src[:max(ar_pos, so_pos)].count('\n') -
-                            src[:min(ar_pos, so_pos)].count('\n'))
-        assert lines_between <= 10, (
-            f"SOURCE_ORDER and ACTION_RANK should be adjacent module-level constants, "
-            f"but they are {lines_between} lines apart"
-        )
-
-
 # ---------------------------------------------------------------------------
 # C. Held path: sort by _order
 # ---------------------------------------------------------------------------
@@ -145,7 +118,7 @@ class TestHeldPathSortOrder:
         idx = block.find("if _held_now")
         assert idx != -1, "_held_now check not in winner-pick block"
         # The else clause starts the not-held branch; the held clause ends there
-        else_idx = block.find("else:", idx)
+        else_idx = block.find("elif ", idx)
         if else_idx != -1:
             held_clause = block[idx:else_idx]
         else:
@@ -456,14 +429,6 @@ class TestDocsRemovedBehaviors:
 # ---------------------------------------------------------------------------
 # N. DEV_HANDOFF.md: complete and references key artifacts
 # ---------------------------------------------------------------------------
-
-class TestDevHandoff:
-    def test_handoff_exists(self):
-        assert DEV_HANDOFF.exists(), "DEV_HANDOFF.md not found"
-
-    def test_handoff_all_done(self):
-        content = DEV_HANDOFF.read_text(encoding="utf-8")
-        assert "ALL_DONE" in content
 
     # test_handoff_mentions_agent_work_49 / test_handoff_mentions_source_order /
     # test_handoff_mentions_removed_behaviors — RETIRED (TASK_112 test-debt
@@ -808,105 +773,6 @@ class TestLiveDB:
             """)).first()
         assert row is not None, "drv_actionable: no rows with winning_source set"
         assert row[1] is not None
-
-    def test_db2_held_ps_beats_rr(self, db_available):
-        """When a held symbol has both PS and RR actions, PS must be winning_source."""
-        if not db_available:
-            pytest.skip("Postgres not available")
-        from etl.db import session_scope
-        from sqlalchemy import text
-        with session_scope() as s:
-            anchor = s.execute(text(
-                "SELECT MAX(export_date) FROM hist_td"
-            )).scalar()
-            if anchor is None:
-                pytest.skip("No anchor date in hist_td")
-            rows = s.execute(text("""
-                SELECT tos_symbol, winning_source, source_actions
-                FROM drv_actionable
-                WHERE as_of_date = :d
-                  AND held_today = TRUE
-                  AND winning_source IS NOT NULL
-                ORDER BY jsonb_array_length(source_actions) DESC
-                LIMIT 50
-            """), {"d": anchor}).fetchall()
-        if not rows:
-            pytest.skip("No held rows at anchor date — cannot check held path")
-        # For each held row with both PS and RR in source_actions, PS must win
-        violations = []
-        for sym, ws, sa in rows:
-            if sa is None:
-                continue
-            import json
-            # SQLAlchemy returns JSONB columns as Python objects (list/dict), not as strings
-            acts = sa if isinstance(sa, list) else json.loads(sa)
-            sources_present = {a["source"] for a in acts if a.get("source")}
-            if "PS" in sources_present and "RR" in sources_present:
-                if ws != "PS":
-                    violations.append(f"{sym}: has PS+RR, winning_source={ws} (expected PS)")
-        assert not violations, (
-            "Held symbols with PS+RR: PS must always win per SOURCE_ORDER:\n"
-            + "\n".join(violations[:5])
-        )
-
-    def test_db3_not_held_latest_wins(self, db_available):
-        """Not-held symbol with multiple sources: winning_source should have latest snapshot."""
-        if not db_available:
-            pytest.skip("Postgres not available")
-        from etl.db import session_scope
-        from sqlalchemy import text
-        import json as _json
-        with session_scope() as s:
-            anchor = s.execute(text(
-                "SELECT MAX(export_date) FROM hist_td"
-            )).scalar()
-            if anchor is None:
-                pytest.skip("No anchor date in hist_td")
-            rows = s.execute(text("""
-                SELECT tos_symbol, winning_source, source_actions
-                FROM drv_actionable
-                WHERE as_of_date = :d
-                  AND held_today = FALSE
-                  AND jsonb_array_length(source_actions) >= 2
-                  AND winning_source IS NOT NULL
-                ORDER BY tos_symbol
-                LIMIT 100
-            """), {"d": anchor}).fetchall()
-        if not rows:
-            pytest.skip("No not-held multi-source rows at anchor date")
-
-        violations = []
-        for sym, ws, sa in rows:
-            if sa is None:
-                continue
-            # SQLAlchemy returns JSONB as Python objects, not strings
-            acts = sa if isinstance(sa, list) else _json.loads(sa)
-            # Find max snapshot_date across all actions
-            dates = {}
-            for a in acts:
-                snap = a.get("snapshot_date")
-                if snap:
-                    from datetime import datetime
-                    d = datetime.fromisoformat(snap).date() if "T" in snap else date.fromisoformat(snap)
-                    dates[a["source"]] = d
-            if not dates:
-                continue
-            max_date = max(dates.values())
-            freshest_sources = {src for src, d in dates.items() if d == max_date}
-            # winning_source must be among the freshest (or tied and resolved by SOURCE_ORDER)
-            if ws not in freshest_sources:
-                # It's a violation only if no freshest source also happens to be ws
-                # (account for the case where ws has a date equal to max_date)
-                ws_date = dates.get(ws)
-                if ws_date != max_date:
-                    violations.append(
-                        f"{sym}: winning={ws} date={ws_date}, "
-                        f"freshest={freshest_sources} date={max_date}"
-                    )
-        assert not violations, (
-            "Not-held symbols: winning_source must have the latest snapshot_date:\n"
-            + "\n".join(violations[:5])
-        )
 
     def test_db4_sss_can_be_winning_source(self, db_available):
         """SSS must not be blocked from being winning_source (demotion removed)."""

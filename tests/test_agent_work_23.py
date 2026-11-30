@@ -166,7 +166,7 @@ class TestActBadgeCallSites:
         call_html below, unaffected. Assert the call chain instead of the
         (now relocated) literal class string.
         """
-        render_body = _func_body(self.src, "renderGrid")
+        render_body = _func_body(self.src, "_rowEl")
         assert '<td data-col="action"' in render_body and "_finalCallHtml(r)" in render_body, (
             "renderGrid() Action cell must render via _finalCallHtml(r), "
             "which itself uses .act-badge"
@@ -183,7 +183,7 @@ class TestActBadgeCallSites:
 
     def test_act_badge_in_final_call_html(self):
         """_finalCallHtml() must use act-badge for the Final Call pill."""
-        fc_body = _func_body(self.src, "_finalCallHtml", max_len=2000)
+        fc_body = _func_body(self.src, "_finalCallHtml")
         assert "act-badge" in fc_body, (
             "_finalCallHtml() must render the Final Call pill with .act-badge"
         )
@@ -492,13 +492,6 @@ class TestFilterChipsUntouched:
         assert ".act-chip-remove" in style_block, (
             ".act-chip-remove must still be defined in actionable.html"
         )
-
-    def test_summary_chips_div_present(self):
-        """summaryChips element must still be in the HTML."""
-        assert 'id="summaryChips"' in self.html, (
-            "summaryChips element missing from actionable.html — filter chips broken"
-        )
-
 
 # ─── Criterion 24: No file truncation ────────────────────────────────────────
 

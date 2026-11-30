@@ -571,26 +571,6 @@ class TestJavaScript:
 # NO RULE LOGIC CHANGED
 # ===========================================================================
 
-class TestNoRuleLogicChanged:
-
-    def test_check51_derive_outlook_action_unchanged(self):
-        """Check 51 — derive_outlook_action.py not mentioned in DEV_HANDOFF as changed."""
-        # The handoff states 'all changes are read-only over drv_rule_outcome'.
-        # We verify the file is not in the changed-files list of the handoff.
-        handoff = _read(DEV_HANDOFF)
-        assert "derive_outlook_action" not in handoff, (
-            "derive_outlook_action.py listed in DEV_HANDOFF changed files — "
-            "should be read-only task"
-        )
-
-    def test_check52_derive_actionable_unchanged(self):
-        """Check 52 — derive_actionable.py not mentioned in DEV_HANDOFF as changed."""
-        handoff = _read(DEV_HANDOFF)
-        assert "derive_actionable" not in handoff, (
-            "derive_actionable.py listed in DEV_HANDOFF changed files — "
-            "should be read-only task"
-        )
-
     # test_check51b_four_files_only — RETIRED (TASK_112 test-debt cleanup,
     # 2026-07-04). DEV_HANDOFF.md is a rolling file, overwritten fresh by
     # every task's developer pass — pinning it to AGENT_WORK_7's specific
@@ -601,17 +581,3 @@ class TestNoRuleLogicChanged:
 # ===========================================================================
 # DEV_HANDOFF STATUS
 # ===========================================================================
-
-class TestDevHandoffStatus:
-
-    # test_check53_handoff_references_agent_work_7 — RETIRED (TASK_112
-    # test-debt cleanup, 2026-07-04). Same rolling-file content-pin pattern
-    # as test_check51b_four_files_only above. Cat A.
-
-    def test_check54_handoff_status_all_done(self, handoff_src):
-        """Check 54 — DEV_HANDOFF.md ends with Status: ALL_DONE."""
-        lines = [ln.strip() for ln in handoff_src.splitlines() if ln.strip()]
-        assert lines, "DEV_HANDOFF.md is empty"
-        assert lines[-1] == "ALL_DONE", (
-            f"DEV_HANDOFF.md last non-blank line is '{lines[-1]}', expected 'ALL_DONE'"
-        )

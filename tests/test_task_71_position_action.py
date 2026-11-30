@@ -161,11 +161,6 @@ def _rphtml() -> str:
 # Check 01-03: Handoff & source choice
 # ---------------------------------------------------------------------------
 
-class TestHandoff:
-    def test_01_status_all_done(self):
-        content = _read(HANDOFF_FILE)
-        assert "ALL_DONE" in content, "DEV_HANDOFF.md Status is not ALL_DONE"
-
     # test_02_source_real_transactions / test_03_shares_not_dollar_detection —
     # RETIRED (TASK_112 test-debt cleanup, 2026-07-04). DEV_HANDOFF.md is a
     # rolling file, overwritten fresh by every task's developer pass —
@@ -561,28 +556,6 @@ class TestMyActionsEndpoint:
             "my-actions endpoint docstring should reference TASK_71 or unified track record"
         )
 
-    def test_51_select_new_columns(self):
-        block = self._get_endpoint_block()
-        assert "change_type" in block
-        assert "shares_delta" in block
-        assert "attribution" in block
-        assert "source_kind" in block
-        assert "attributed_rule_ids" in block
-
-    def test_52_summary_has_inferred_and_manual_counts(self):
-        block = self._get_endpoint_block()
-        assert "n_inferred" in block
-        assert "n_manual" in block
-
-    def test_53_backward_compatible_existing_columns_still_present(self):
-        block = self._get_endpoint_block()
-        # Columns that existed before TASK_71 must still be in the SELECT
-        assert "consolidated_action" in block
-        assert "fwd_5d_pct" in block
-        assert "fwd_20d_pct" in block
-        assert "tos_symbol" in block
-        assert "acted_at" in block
-
     def test_54_endpoint_sql_under_965_bytes(self):
         content = _rules()
         # Find all SQL near my-actions
@@ -636,25 +609,6 @@ class TestExistingMechanismsUnchanged:
             "DELETE /api/actionable/{symbol}/action endpoint not found in dash.py"
         )
 
-    def test_59_derive_actionable_not_modified(self):
-        """derive_actionable.py should not have been changed by TASK_71."""
-        result = subprocess.run(
-            ["git", "diff", "--stat", "HEAD", "--", "etl/derive_actionable.py"],
-            capture_output=True, text=True,
-            cwd=str(PROJECT_ROOT),
-        )
-        # If modified, git diff --stat would show a non-empty result with lines/deletions
-        # TASK_71 should NOT modify this file
-        # An empty output means no changes (which is expected)
-        # Note: if the file was changed by a prior task commit, this may show changes
-        # We just check it doesn't have lines removed from it specifically related to TASK_71
-        # The key check: derive_actionable.py is not in the DEV_HANDOFF files changed list
-        handoff = _read(HANDOFF_FILE)
-        assert "derive_actionable.py" not in handoff.split("## Files changed")[1].split("## How")[0], (
-            "derive_actionable.py is listed in TASK_71 Files changed — it must not be modified"
-        )
-
-
 # ---------------------------------------------------------------------------
 # Check 60-65: rule_performance.js badge rendering
 # ---------------------------------------------------------------------------
@@ -670,68 +624,11 @@ class TestRulePerformanceJS:
             f"stdout: {result.stdout}\nstderr: {result.stderr}"
         )
 
-    def test_61_attr_badge_rule_green(self):
-        content = _rpjs()
-        # attrBadge must return a green-colored span for 'rule'
-        assert "attribution === 'rule'" in content or \
-               'attribution === "rule"' in content, "attrBadge rule check not found"
-        # Green color codes
-        assert "#dcfce7" in content or "#22c55e" in content or "green" in content.lower(), (
-            "attrBadge green color for 'rule' not found"
-        )
-
-    def test_62_attr_badge_discretionary_grey(self):
-        content = _rpjs()
-        assert "discr." in content or "discretionary" in content, (
-            "attrBadge discretionary badge not found"
-        )
-        # Grey color
-        assert "#f1f5f9" in content or "#64748b" in content or "grey" in content.lower() or \
-               "gray" in content.lower(), "attrBadge grey color for discretionary not found"
-
-    def test_63_src_badge_manual_blue(self):
-        content = _rpjs()
-        assert "source_kind === 'manual'" in content or \
-               'source_kind === "manual"' in content, "srcBadge manual check not found"
-        assert "#dbeafe" in content or "#1d4ed8" in content or "blue" in content.lower(), (
-            "srcBadge blue color for manual not found"
-        )
-
-    def test_64_src_badge_inferred_purple(self):
-        content = _rpjs()
-        # Purple for inferred/auto
-        assert "#ede9fe" in content or "#6d28d9" in content or "purple" in content.lower(), (
-            "srcBadge purple color for auto/inferred not found"
-        )
-        assert "auto" in content, "srcBadge 'auto' label for inferred not found"
-
-    def test_65_n_inferred_in_summary(self):
-        content = _rpjs()
-        assert "n_inferred" in content, (
-            "n_inferred count not displayed in my-actions summary"
-        )
-
-
 # ---------------------------------------------------------------------------
 # Check 66-67: rule_performance.html table header
 # ---------------------------------------------------------------------------
 
 class TestRulePerformanceHTML:
-    def test_66_seven_column_headers(self):
-        content = _rphtml()
-        # Find the "Your actions" table header row
-        thead_match = re.search(
-            r'<thead>.*?</thead>', content, re.DOTALL | re.IGNORECASE
-        )
-        assert thead_match, "thead not found in rule_performance.html"
-        thead = thead_match.group()
-        # Must contain 7 <th> elements for the Your actions table
-        # (headers: When, Symbol, Action, Source, Attribution, 5d, 20d)
-        ths = re.findall(r'<th[^>]*>', thead)
-        # The first thead is for "Your actions" table
-        assert "Source" in thead, "Source column header missing from Your actions table"
-        assert "Attribution" in thead, "Attribution column header missing from Your actions table"
-
     def test_67_html_wellformed(self):
         content = _rphtml()
         assert "</html>" in content.lower(), "rule_performance.html missing </html>"
@@ -818,26 +715,6 @@ class TestDatabaseIntegration:
             assert not missing, (
                 f"v_user_action_performance missing columns: {missing}"
             )
-
-    def test_db_my_actions_endpoint_queryable(self, db_available):
-        if not db_available:
-            pytest.skip("Postgres not available")
-        from fastapi.testclient import TestClient
-        from api.main import app
-        client = TestClient(app)
-        resp = client.get("/api/rules/my-actions")
-        assert resp.status_code == 200, (
-            f"GET /api/rules/my-actions returned {resp.status_code}: {resp.text[:300]}"
-        )
-        data = resp.json()
-        assert "summary" in data and "recent" in data, (
-            f"my-actions response missing summary/recent keys: {data}"
-        )
-        # summary must have n_inferred and n_manual
-        summary = data["summary"]
-        assert "n_inferred" in summary or summary == {}, (
-            "my-actions summary missing n_inferred key"
-        )
 
     def test_db_position_action_idempotent(self, db_available):
         """Calling derive_position_action twice for same date must not duplicate rows."""

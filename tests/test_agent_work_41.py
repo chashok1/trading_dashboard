@@ -41,11 +41,7 @@ class TestDrvSssRemovedFromSchema:
     """baseline.sql must not define drv_sss as a table."""
 
     def test_no_create_table_drv_sss(self):
-        """CREATE TABLE drv_sss must be absent from baseline.sql."""
-        assert "CREATE TABLE IF NOT EXISTS drv_sss" not in SQL_BASELINE, \
-            "drv_sss still defined as CREATE TABLE in baseline.sql"
-        assert "CREATE TABLE drv_sss" not in SQL_BASELINE, \
-            "drv_sss still defined as CREATE TABLE in baseline.sql"
+        assert not re.search(r"CREATE TABLE (IF NOT EXISTS )?drv_sss\b", SQL_BASELINE), "drv_sss still created in baseline.sql"
 
     def test_drop_migration_present(self):
         """A DO-block migration that drops drv_sss must be present in baseline.sql."""
@@ -119,17 +115,11 @@ class TestDerivePySssRetired:
             f"derive_sss still imported from derive_v2: {import_line}"
 
     def test_derive_all_has_no_active_sss_call(self):
-        """No active (non-comment) call to derive_sss in derive_all body."""
-        # Find derive_all body
-        derive_all_start = self.src.find("def derive_all(")
-        assert derive_all_start >= 0
-        body = self.src[derive_all_start:]
-        active_calls = [
-            l for l in body.splitlines()
-            if "derive_sss" in l and not l.strip().startswith("#")
-        ]
-        assert len(active_calls) == 0, \
-            f"Active derive_sss call(s) found in derive_all: {active_calls}"
+        start = self.src.find("def derive_all(")
+        assert start >= 0
+        active = [l for l in self.src[start:].splitlines()
+                  if re.search(r"\bderive_sss\b", l) and not l.strip().startswith("#")]
+        assert not active, f"Active derive_sss call(s) found in derive_all: {active}"
 
     def test_dead_cte_sh_uses_null_casts(self):
         """_derive_ma_impl dead CTE 'sh' must use NULL::NUMERIC (not drv_sss JOIN)."""

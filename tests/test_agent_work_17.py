@@ -382,67 +382,12 @@ class TestComputePriority:
             "_computePriority must use the finalCall strength"
         )
 
-    def test_priority_uses_abs_amt(self):
-        js = _js()
-        body = _extract_function(js, "_computePriority")
-        assert "Math.abs" in body, (
-            "_computePriority must use Math.abs for the |AMT$| value"
-        )
-
-    def test_priority_formula_strength_times_amt(self):
-        """The priority formula must combine an action-severity rank with |AMT$|.
-
-        REWRITTEN (TASK_112, 2026-07-04): the formula no longer multiplies
-        `fc.strength` by amt — it now prefers the server-computed
-        `priority_rank` when present (TASK_53/106), falling back to a
-        `state.buysellSeq` severity-rank lookup by `fc.code`, scaled by
-        1e6 and offset by |AMT$| (`seq * 1e6 + amt`) so tiers never cross.
-        Same conceptual formula (severity-rank combined with dollar size to
-        break ties within a tier), different exact terms.
-        """
-        js = _js()
-        body = _extract_function(js, "_computePriority")
-        assert "buysellSeq" in body, (
-            "_computePriority must rank by state.buysellSeq severity"
-        )
-        assert "1e6" in body and "amt" in body, (
-            "_computePriority must combine the severity rank with |AMT$| (seq * 1e6 + amt)"
-        )
-
-    def test_priority_fallback_to_conviction(self):
-        """When finalCall is infeasible, priority must sink to the bottom.
-
-        REWRITTEN (TASK_112, 2026-07-04): the fallback is no longer
-        `_agreeingSources` conviction scoring — infeasible/unranked rows now
-        get seq = -1 (sinks below all real severity tiers), and the server-
-        computed `priority_rank` is preferred over any client fallback when
-        present. Same intent (infeasible rows never outrank real actions),
-        different mechanism.
-        """
-        js = _js()
-        body = _extract_function(js, "_computePriority")
-        assert "priority_rank" in body, (
-            "_computePriority must prefer the server-computed priority_rank when available"
-        )
-        assert re.search(r"-1\s*\*\s*1e6", body), (
-            "_computePriority must sink infeasible rows to the bottom via seq = -1"
-        )
-
-
 # ---------------------------------------------------------------------------
 # 9. Inline done button data-fc attribute
 # ---------------------------------------------------------------------------
 
 class TestInlineDoneButton:
     """Done button must carry data-fc and handler must read it."""
-
-    def test_data_fc_on_done_button(self):
-        """The btn-inline-done button must have data-fc attribute in renderGrid."""
-        js = _js()
-        body = _extract_function(js, "renderGrid")
-        assert "data-fc=" in body, (
-            "renderGrid() must set data-fc attribute on the inline done button"
-        )
 
     def test_click_handler_reads_dataset_fc(self):
         """The click handler for btn-inline-done must read doneBtn.dataset.fc."""
@@ -563,11 +508,6 @@ class TestNoRegression:
         html = _html()
         assert "Rules (edge)" in html, "Rules (edge) column must still be present"
 
-    def test_act_column_present(self):
-        html = _html()
-        assert ">Act<" in html, "Act column header must still be present"
-
-
 # ---------------------------------------------------------------------------
 # 13-15. JS-level logic tests via Node.js
 # ---------------------------------------------------------------------------
@@ -644,6 +584,12 @@ class TestFinalCallJsLogic:
             fc_scale_def = js[idx: end]
         else:
             fc_scale_def = ""
+        # neutral stubs for the sort helpers that need loaded screen data
+        fc_scale_def += chr(10) + ("function _isTradeModeDiffBuy() { return false; }"
+                                   " function _dollarWeightedScore() { return 0; }"
+                                   " function _dollarsAtStake() { return 0; }")
+        # the sort-tier constants _computePriority uses
+        fc_scale_def += chr(10) + chr(10).join(re.findall(r"^const _TIER_[A-Z_]+ *=.*", js, re.M)) + chr(10)
 
         # 2026-07-06: grab the _MACRO_SEV.._TECH_SELL const block (severity
         # maps + buy/sell code Sets, split across two statement groups

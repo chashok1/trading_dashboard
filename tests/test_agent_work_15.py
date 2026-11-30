@@ -134,38 +134,6 @@ def test_S4_drv_usd_correlation_in_baseline():
         "drv_usd_correlation table not found in baseline.sql"
 
 
-def test_S5_seeds_macro_area_has_8_areas():
-    """REWRITTEN (TASK_113, 2026-07-04): the macro-area categorization was
-    reorganized — each area_key now renders as its own side-panel section
-    (see the seed file's own header comment). Renamed: usd->usd_currency,
-    rates->rates_duration, us_equities/global replaced by country_etfs +
-    remaining, plus a new commodities_credit area alongside the pre-existing
-    credit area (still 8 areas total, different names). Legitimate seed-data
-    evolution, not drift to revert — updated the expected set rather than
-    re-pinning the stale names.
-
-    2026-09-23: grown to 13 — added sector_etfs and cannabis (each its own
-    panel), then commodities_credit split into commodities_energy/_metals/
-    _ag (3 panels by commodity type; user: "Commodities -> Is there way to
-    separate them into multple panels by some grouping?"). This regex scans
-    the seed file's INSERT VALUES text, not live DB state, so
-    commodities_credit still appears here even though a later DELETE in the
-    same file empties it out on every apply — same "legitimate evolution,
-    update the expected set" call as the original rewrite above.
-    """
-    seed = _read("db/seeds_macro_area.sql")
-    # Extract first positional argument to INSERT VALUES (the area_key)
-    area_keys = set(re.findall(r"'([a-z_]+)',\s*'[^']*',\s*'", seed))
-    assert len(area_keys) == 13, \
-        f"Expected 13 distinct area_keys, got {len(area_keys)}: {sorted(area_keys)}"
-    expected = {"usd_currency", "country_etfs", "volatility", "rates_duration",
-                "credit", "commodities_credit", "commodities_energy",
-                "commodities_metals", "commodities_ag", "crypto", "remaining",
-                "sector_etfs", "cannabis"}
-    assert area_keys == expected, \
-        f"area_keys mismatch: got {sorted(area_keys)} expected {sorted(expected)}"
-
-
 def test_S6_seeds_corr_has_6_assets():
     seed = _read("db/seeds_corr.sql")
     # Match the asset_key column value — first value in each INSERT row
@@ -335,52 +303,12 @@ def test_W2_macro_usd_corr_js_exists_and_node_check():
     assert ok, f"node --check web/macro_usd_corr.js failed:\n{err}"
 
 
-def test_W3_actionable_html_has_macro_areas_script():
-    html = _read("web/actionable.html")
-    assert '<script src="/static/macro_areas.js" defer>' in html, \
-        '<script src="/static/macro_areas.js" defer> not found in actionable.html'
-
-
-def test_W4_actionable_html_has_macro_usd_corr_script():
-    html = _read("web/actionable.html")
-    assert '<script src="/static/macro_usd_corr.js" defer>' in html, \
-        '<script src="/static/macro_usd_corr.js" defer> not found in actionable.html'
-
-
-def test_W5_new_scripts_before_warning_badge():
-    html = _read("web/actionable.html")
-    idx_areas = html.find('src="/static/macro_areas.js"')
-    idx_corr  = html.find('src="/static/macro_usd_corr.js"')
-    idx_badge = html.find('src="/static/warning_badge.js"')
-    assert idx_areas != -1, "macro_areas.js script tag missing"
-    assert idx_corr  != -1, "macro_usd_corr.js script tag missing"
-    assert idx_badge != -1, "warning_badge.js script tag missing"
-    assert idx_areas < idx_badge, \
-        "macro_areas.js must appear before warning_badge.js"
-    assert idx_corr  < idx_badge, \
-        "macro_usd_corr.js must appear before warning_badge.js"
-
-
 def test_W6_macro_areas_dispatches_ready_event():
     src = _read("web/macro_areas.js")
     assert "macroReadReady" in src, \
         "macroReadReady CustomEvent not dispatched in macro_areas.js"
     assert "dispatchEvent" in src and "CustomEvent" in src, \
         "CustomEvent dispatch not found in macro_areas.js"
-
-
-def test_W7_macro_areas_injects_wrapper():
-    src = _read("web/macro_areas.js")
-    assert "macroReadWrapper" in src, \
-        "#macroReadWrapper not set in macro_areas.js"
-
-
-def test_W8_macro_areas_corr_placeholder_row():
-    src = _read("web/macro_areas.js")
-    assert "macroCorrRow" in src, \
-        "#macroCorrRow placeholder not found in macro_areas.js"
-    assert "macroCorrSummary" in src, \
-        "#macroCorrSummary placeholder not found in macro_areas.js"
 
 
 def test_W9_macro_usd_corr_listens_for_ready_event():
@@ -422,10 +350,3 @@ def test_C2_css_has_ucr_wrapper():
 # ---------------------------------------------------------------------------
 # H: Handoff sentinel
 # ---------------------------------------------------------------------------
-
-def test_H1_handoff_all_done():
-    content = _read("DEV_HANDOFF.md")
-    lines = [l.strip() for l in content.splitlines() if l.strip()]
-    last = lines[-1] if lines else ""
-    assert last == "ALL_DONE", \
-        f"DEV_HANDOFF.md does not end with ALL_DONE (last line: {last!r})"

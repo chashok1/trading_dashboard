@@ -108,7 +108,7 @@ class TestSrcReasonsHtml:
 
     def test_called_in_render_grid_sources_cell(self, js_text):
         """_srcReasonsHtml(r) must be called inside renderGrid()'s Sources cell."""
-        body = extract_function_body(js_text, "renderGrid")
+        body = extract_function_body(js_text, "_rowEl")
         assert "_srcReasonsHtml(r)" in body, (
             "_srcReasonsHtml(r) is not called in renderGrid() — "
             "the Sources cell reason lines will never render"
@@ -431,9 +431,9 @@ class TestActionsJsExports:
 
     def test_script_load_order_in_html(self, html_text):
         """HTML must load _common.js -> actions.js -> actionable.js in that order."""
-        pos_common     = html_text.find("_common.js")
-        pos_actions    = html_text.find("actions.js")
-        pos_actionable = html_text.find("actionable.js")
+        pos_common     = html_text.find('src="/static/_common.js')
+        pos_actions    = html_text.find('src="/static/actions.js')
+        pos_actionable = html_text.find('src="/static/actionable.js')
         assert pos_common != -1,     "_common.js not referenced in actionable.html"
         assert pos_actions != -1,    "actions.js not referenced in actionable.html"
         assert pos_actionable != -1, "actionable.js not referenced in actionable.html"

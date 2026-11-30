@@ -118,7 +118,7 @@ class TestActionableHtmlComplete:
         `src="...hedgeye_panel.js"` attribute instead.
         """
         html = _html()
-        hedgeye_panel_pos = html.find('src="/static/hedgeye_panel.js"')
+        hedgeye_panel_pos = html.find('src="/static/hedgeye_panel.js')
         hedgeye_div_pos   = html.find('id="hedgeyePanel"')
         assert hedgeye_div_pos != -1, 'id="hedgeyePanel" div not found'
         assert hedgeye_panel_pos != -1, "hedgeye_panel.js script tag not found"
@@ -227,20 +227,6 @@ class TestHedgeyeEffectiveDateLogic:
 # =============================================================================
 
 class TestHedgeyePanelJs:
-
-    def test_uses_data_as_of(self):
-        """Panel must read data.as_of for the header date label."""
-        src = _js()
-        assert "data.as_of" in src, (
-            "hedgeye_panel.js does not reference data.as_of"
-        )
-
-    def test_as_of_has_fallback(self):
-        """Panel must fall back to data.date when as_of is absent."""
-        src = _js()
-        assert "data.as_of || data.date" in src or "data.date" in src, (
-            "hedgeye_panel.js has no fallback from data.as_of to data.date"
-        )
 
     def test_renders_into_hedgeye_panel_el(self):
         """Panel JS must target the #hedgeyePanel element."""

@@ -198,41 +198,6 @@ def handoff_src() -> str:
 
 class TestExistingMechanismUnchanged:
 
-    def test_check01_derive_actionable_not_in_changed_files(self, handoff_src):
-        """Check 01 — derive_actionable.py not listed in Files changed section."""
-        # Extract the 'Files changed' section only
-        files_section = ""
-        in_section = False
-        for line in handoff_src.splitlines():
-            if line.strip().startswith("## Files changed"):
-                in_section = True
-                continue
-            if in_section and line.strip().startswith("## "):
-                break
-            if in_section:
-                files_section += line + "\n"
-        assert "derive_actionable.py" not in files_section, (
-            "derive_actionable.py appears in DEV_HANDOFF 'Files changed' — "
-            "must NOT be modified by TASK_70 (hard constraint)"
-        )
-
-    def test_check02_derive_bull_prob_not_in_changed_files(self, handoff_src):
-        """Check 02 — derive_bull_prob.py not listed in Files changed section."""
-        files_section = ""
-        in_section = False
-        for line in handoff_src.splitlines():
-            if line.strip().startswith("## Files changed"):
-                in_section = True
-                continue
-            if in_section and line.strip().startswith("## "):
-                break
-            if in_section:
-                files_section += line + "\n"
-        assert "derive_bull_prob.py" not in files_section, (
-            "derive_bull_prob.py appears in DEV_HANDOFF 'Files changed' — "
-            "must NOT be modified by TASK_70"
-        )
-
     def test_check04_no_deleted_lines_in_derive_bull_prob(self):
         """Check 04 — git diff shows ZERO deleted lines in etl/derive_bull_prob.py."""
         removed = _git_diff_lines(DERIVE_BULL_PROB, kind="-")
@@ -786,20 +751,6 @@ class TestActionableJs:
             "r.bull_prob not used in _finalCallCalHtml() tooltip (checked 1200 chars)"
         )
 
-    def test_check52_amber_vs_border_on_disagree(self, js_src):
-        """Check 52 — Amber left-border (#f59e0b) when FC sides disagree."""
-        idx = js_src.find("function _finalCallCalHtml(")
-        fn_block = js_src[idx:idx + 800]
-        assert "#f59e0b" in fn_block or "f59e0b" in fn_block, (
-            "Amber border color #f59e0b not found in _finalCallCalHtml() — "
-            "must highlight disagreement between Final Call and FC (cal)"
-        )
-        # Must compare sides
-        assert "final_side" in fn_block, (
-            "final_side comparison missing from _finalCallCalHtml() — "
-            "needed to detect disagreement"
-        )
-
     def test_check53_td_calls_final_call_cal_html(self, js_src):
         """Check 53 — New <td> in row template calls _finalCallCalHtml(r)."""
         assert "_finalCallCalHtml(r)" in js_src, (
@@ -910,22 +861,6 @@ class TestProbabilityBandMapping:
 # ===========================================================================
 # DEV_HANDOFF STATUS
 # ===========================================================================
-
-class TestDevHandoffStatus:
-
-    # test_check66_handoff_references_agent_work_8 — RETIRED (TASK_112
-    # test-debt cleanup, 2026-07-04). DEV_HANDOFF.md is a rolling file,
-    # overwritten fresh by every task's developer pass — pinning it to
-    # AGENT_WORK_8-specific content is permanently stale by design. Cat A
-    # per docs/audit/test_debt_review.md.
-
-    def test_check67_handoff_status_all_done(self, handoff_src):
-        """Check 67 — DEV_HANDOFF.md ends with Status: ALL_DONE."""
-        lines = [ln.strip() for ln in handoff_src.splitlines() if ln.strip()]
-        assert lines, "DEV_HANDOFF.md is empty"
-        assert lines[-1] == "ALL_DONE", (
-            f"DEV_HANDOFF.md last non-blank line is '{lines[-1]}', expected 'ALL_DONE'"
-        )
 
     # test_check68_handoff_lists_derive_cal / test_check70_handoff_lists_
     # rules_py / test_check71_handoff_lists_actionable_html /

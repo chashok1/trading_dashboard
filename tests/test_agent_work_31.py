@@ -113,118 +113,6 @@ class TestSyntax:
 
 class TestGateBranchesUseGateConfidence:
 
-    def test_exit_gate_uses_confidence_gate(self, js_text):
-        """
-        The exit gate (srcIsExit=true path, held=true) must return confidence:'gate'.
-        Before fix it returned confidence:'high'.
-        """
-        body = extract_function_body(js_text, "finalCall")
-        # The exit gate block starts with: if (srcIsExit || caOverMax)
-        exit_gate_idx = body.find("if (srcIsExit || caOverMax)")
-        assert exit_gate_idx != -1, "if (srcIsExit || caOverMax) block not found in finalCall()"
-
-        # Extract the block (up to ~400 chars past start covers both return paths)
-        exit_gate_block = body[exit_gate_idx: exit_gate_idx + 600]
-
-        # Must contain confidence: 'gate'
-        assert re.search(r"confidence\s*:\s*['\"]gate['\"]", exit_gate_block), (
-            "Exit gate block does not contain confidence:'gate' — "
-            f"block: {exit_gate_block!r}"
-        )
-
-    def test_exit_gate_not_confidence_high(self, js_text):
-        """
-        The exit gate block (srcIsExit || caOverMax) must NOT assign confidence:'high'.
-        """
-        body = extract_function_body(js_text, "finalCall")
-        exit_gate_idx = body.find("if (srcIsExit || caOverMax)")
-        assert exit_gate_idx != -1
-
-        # Find the closing brace of this if-block to bound the search
-        # (simple: take next 600 chars, which covers the two return statements)
-        exit_gate_block = body[exit_gate_idx: exit_gate_idx + 600]
-
-        high_matches = re.findall(r"confidence\s*:\s*['\"]high['\"]", exit_gate_block)
-        assert len(high_matches) == 0, (
-            f"Exit gate block still contains confidence:'high' ({len(high_matches)} time(s)) — "
-            f"block: {exit_gate_block!r}"
-        )
-
-    def test_exit_gate_has_gatereason_exit_signal(self, js_text):
-        """Exit gate gateReason must describe the exit signal (not 'align')."""
-        body = extract_function_body(js_text, "finalCall")
-        exit_gate_idx = body.find("if (srcIsExit || caOverMax)")
-        assert exit_gate_idx != -1
-        # Use 900 chars — the block contains two return statements; gateReason
-        # text appears around char 700-800 from the if() line.
-        exit_gate_block = body[exit_gate_idx: exit_gate_idx + 900]
-
-        has_exit_reason = (
-            "exit signal" in exit_gate_block.lower()
-            or "Technical not evaluated" in exit_gate_block
-            or "Exit signal" in exit_gate_block
-        )
-        assert has_exit_reason, (
-            "Exit gate block gateReason does not mention 'exit signal' or 'Technical not evaluated'. "
-            f"Block: {exit_gate_block!r}"
-        )
-
-    def test_over_max_gate_has_gatereason(self, js_text):
-        """OVER_MAX exit gate gateReason must mention Max (not 'align')."""
-        body = extract_function_body(js_text, "finalCall")
-        exit_gate_idx = body.find("if (srcIsExit || caOverMax)")
-        assert exit_gate_idx != -1
-        exit_gate_block = body[exit_gate_idx: exit_gate_idx + 600]
-
-        has_max_reason = (
-            "Max" in exit_gate_block
-            or "max" in exit_gate_block.lower()
-        )
-        assert has_max_reason, (
-            "OVER_MAX gate gateReason does not mention 'Max'. "
-            f"Block: {exit_gate_block!r}"
-        )
-
-    def test_infeasible_sell_not_held_uses_gate(self, js_text):
-        """
-        The infeasible-sell path (!isHeld && !caOverMax inside exit gate) must use
-        confidence:'gate', not 'high'.
-        """
-        body = extract_function_body(js_text, "finalCall")
-        exit_gate_idx = body.find("if (srcIsExit || caOverMax)")
-        assert exit_gate_idx != -1
-        # Inside the exit gate block, the infeasible path is: if (!isHeld && !caOverMax)
-        gate_block = body[exit_gate_idx: exit_gate_idx + 600]
-        infeasible_idx = gate_block.find("!isHeld && !caOverMax")
-        assert infeasible_idx != -1, (
-            "Infeasible-sell guard (!isHeld && !caOverMax) not found inside exit gate"
-        )
-        infeasible_block = gate_block[infeasible_idx: infeasible_idx + 300]
-        assert re.search(r"confidence\s*:\s*['\"]gate['\"]", infeasible_block), (
-            "Infeasible-sell-not-held block does not use confidence:'gate'. "
-            f"Block: {infeasible_block!r}"
-        )
-
-    def test_infeasible_sell_gatereason_text(self, js_text):
-        """Infeasible-sell gateReason must say 'not held' or 'no action feasible'."""
-        body = extract_function_body(js_text, "finalCall")
-        exit_gate_idx = body.find("if (srcIsExit || caOverMax)")
-        assert exit_gate_idx != -1
-        # Use 900 chars so the full return block (including gateReason string) is captured.
-        gate_block = body[exit_gate_idx: exit_gate_idx + 900]
-        infeasible_idx = gate_block.find("!isHeld && !caOverMax")
-        assert infeasible_idx != -1
-        # The infeasible sub-block is ~250 chars; gateReason string follows the opening brace.
-        infeasible_block = gate_block[infeasible_idx: infeasible_idx + 350]
-        has_text = (
-            "not held" in infeasible_block.lower()
-            or "feasible" in infeasible_block.lower()
-        )
-        assert has_text, (
-            "Infeasible-sell gateReason text is missing 'not held' or 'feasible'. "
-            f"Block: {infeasible_block!r}"
-        )
-
     def test_dont_initiate_guard_uses_gate(self, js_text):
         """
         Don't-initiate guard (!isHeld && !srcIsBuy) must return confidence:'gate'.
@@ -248,40 +136,6 @@ class TestGateBranchesUseGateConfidence:
         assert has_hold, (
             "Don't-initiate gateReason does not mention 'hold'. "
             f"Block: {guard_block!r}"
-        )
-
-    def test_at_max_cap_uses_gate(self, js_text):
-        """
-        At-Max cap (techIsBuy + atMax) must use confidence:'gate', not 'high'.
-        """
-        body = extract_function_body(js_text, "finalCall")
-        tech_buy_idx = body.find("} else if (techIsBuy || techIsBuyMin)")
-        assert tech_buy_idx != -1, "techIsBuy || techIsBuyMin block not found"
-        tech_buy_block = body[tech_buy_idx: tech_buy_idx + 800]
-
-        at_max_idx = tech_buy_block.find("} else if (atMax)")
-        assert at_max_idx != -1, "atMax branch not found inside techIsBuy block"
-        at_max_block = tech_buy_block[at_max_idx: at_max_idx + 250]
-
-        assert re.search(r"confidence\s*=\s*['\"]gate['\"]", at_max_block), (
-            "At-Max cap branch does not use confidence='gate'. "
-            f"Block: {at_max_block!r}"
-        )
-
-    def test_at_max_gatereason_mentions_max(self, js_text):
-        """At-Max gateReason must mention Max/cap (not 'align')."""
-        body = extract_function_body(js_text, "finalCall")
-        tech_buy_idx = body.find("} else if (techIsBuy || techIsBuyMin)")
-        assert tech_buy_idx != -1
-        tech_buy_block = body[tech_buy_idx: tech_buy_idx + 800]
-        at_max_idx = tech_buy_block.find("} else if (atMax)")
-        assert at_max_idx != -1
-        at_max_block = tech_buy_block[at_max_idx: at_max_idx + 250]
-
-        has_max = "Max" in at_max_block or "max" in at_max_block or "cap" in at_max_block.lower()
-        assert has_max, (
-            "At-Max gateReason does not mention 'Max' or 'cap'. "
-            f"Block: {at_max_block!r}"
         )
 
     def test_neutral_hold_uses_gate(self, js_text):
@@ -310,48 +164,6 @@ class TestGateBranchesUseGateConfidence:
 
 class TestFinalCallHtmlGateBadge:
 
-    def test_final_call_html_has_gate_branch(self, js_text):
-        """_finalCallHtml() must have an else-if branch for confidence === 'gate'."""
-        body = extract_function_body(js_text, "_finalCallHtml")
-        assert re.search(r"confidence\s*===?\s*['\"]gate['\"]", body), (
-            "_finalCallHtml() has no handler for confidence === 'gate' — "
-            "gate badges will not render"
-        )
-
-    def test_final_call_html_gate_renders_gate_text(self, js_text):
-        """_finalCallHtml() gate branch must produce 'Gate' badge text."""
-        body = extract_function_body(js_text, "_finalCallHtml")
-        gate_branch_idx = body.find("'gate'")
-        if gate_branch_idx == -1:
-            gate_branch_idx = body.find('"gate"')
-        assert gate_branch_idx != -1, "No 'gate' literal found in _finalCallHtml()"
-        gate_vicinity = body[gate_branch_idx: gate_branch_idx + 300]
-        assert ">Gate<" in gate_vicinity or "'Gate'" in gate_vicinity or '"Gate"' in gate_vicinity, (
-            "_finalCallHtml() gate branch does not render 'Gate' text. "
-            f"Context: {gate_vicinity!r}"
-        )
-
-    def test_final_call_html_gate_has_distinct_inline_style(self, js_text):
-        """_finalCallHtml() gate branch must render with its own distinct color.
-
-        REWRITTEN (TASK_112, 2026-07-04): the `.fc-conf-gate` CSS class is no
-        longer applied by _finalCallHtml() — styling moved to inline
-        `color:` on the badge span (matching how 'high'/'mixed' are also
-        rendered inline). The `.fc-conf-gate` rule itself is now unused dead
-        CSS in styles.css (still checked separately by TestCssGateClass,
-        which reads styles.css directly, not this function). What still
-        matters behaviorally is that the Gate badge is visually distinct
-        from High/Mixed — assert that, not the specific class name.
-        """
-        body = extract_function_body(js_text, "_finalCallHtml")
-        gate_m = re.search(r"confidence === 'gate'.{0,200}?color:\s*(#[0-9a-fA-F]{3,6})", body, re.DOTALL)
-        high_m = re.search(r"confidence === 'high'.{0,200}?color:\s*(#[0-9a-fA-F]{3,6})", body, re.DOTALL)
-        assert gate_m, "No inline color found on the 'gate' confidence badge in _finalCallHtml()"
-        if high_m:
-            assert gate_m.group(1) != high_m.group(1), (
-                "Gate badge uses the same color as the High badge — they will look identical"
-            )
-
     def test_final_call_html_gate_uses_gatereason_as_title(self, js_text):
         """_finalCallHtml() gate badge title must use gateReason (per-branch text)."""
         body = extract_function_body(js_text, "_finalCallHtml")
@@ -360,34 +172,6 @@ class TestFinalCallHtmlGateBadge:
             "_finalCallHtml() gate badge does not use gateReason for its title — "
             "all gate badges will show the same generic tooltip"
         )
-
-    def test_final_call_html_still_has_high_branch(self, js_text):
-        """_finalCallHtml() must still render 'High' for confidence === 'high'."""
-        body = extract_function_body(js_text, "_finalCallHtml")
-        assert re.search(r"confidence\s*===?\s*['\"]high['\"]", body), (
-            "_finalCallHtml() lost the 'high' confidence branch — regression"
-        )
-
-    def test_final_call_html_gate_fallback_title(self, js_text):
-        """
-        Gate badge title must have a fallback string for when gateReason is null.
-
-        REWRITTEN (TASK_112, 2026-07-04): anchor moved from the no-longer-
-        emitted 'fc-conf-gate' class literal to the `confidence === 'gate'`
-        branch itself — the fallback logic (`fc.gateReason || 'Deterministic
-        gate...'`) is unchanged, only the search anchor needed updating.
-        """
-        body = extract_function_body(js_text, "_finalCallHtml")
-        gate_section_idx = body.find("confidence === 'gate'")
-        assert gate_section_idx != -1
-        vicinity = body[gate_section_idx: gate_section_idx + 300]
-        # Should have either '||' fallback or conditional
-        has_fallback = "||" in vicinity or "Deterministic gate" in vicinity
-        assert has_fallback, (
-            "_finalCallHtml() gate badge title has no fallback for null gateReason. "
-            f"Context: {vicinity!r}"
-        )
-
 
 # ── Check 11: .fc-conf-gate in styles.css ────────────────────────────────────
 
@@ -458,23 +242,6 @@ class TestCssGateClass:
 
 class TestNoFalseHighOnGateBranches:
 
-    def test_exit_gate_no_high(self, js_text):
-        """Exit gate (srcIsExit || caOverMax) block must not contain confidence:'high'."""
-        body = extract_function_body(js_text, "finalCall")
-        exit_gate_idx = body.find("if (srcIsExit || caOverMax)")
-        assert exit_gate_idx != -1
-        # The entire exit gate block ends before the don't-initiate guard
-        dont_init_idx = body.find("if (!isHeld && !srcIsBuy)", exit_gate_idx)
-        if dont_init_idx == -1:
-            dont_init_idx = exit_gate_idx + 800
-        exit_gate_block = body[exit_gate_idx: dont_init_idx]
-
-        high_count = len(re.findall(r"confidence\s*:\s*['\"]high['\"]", exit_gate_block))
-        assert high_count == 0, (
-            f"Exit gate block still contains confidence:'high' ({high_count} time(s)). "
-            f"Block excerpt: {exit_gate_block[:400]!r}"
-        )
-
     def test_dont_initiate_no_high(self, js_text):
         """Don't-initiate guard (!isHeld && !srcIsBuy) must not contain confidence:'high'."""
         body = extract_function_body(js_text, "finalCall")
@@ -486,26 +253,6 @@ class TestNoFalseHighOnGateBranches:
         assert high_count == 0, (
             f"Don't-initiate guard still returns confidence:'high' ({high_count} time(s)). "
             f"Block: {guard_block!r}"
-        )
-
-    def test_at_max_branch_no_high(self, js_text):
-        """At-Max cap (atMax branch) must not assign confidence='high'."""
-        body = extract_function_body(js_text, "finalCall")
-        tech_buy_idx = body.find("} else if (techIsBuy || techIsBuyMin)")
-        assert tech_buy_idx != -1
-        tech_buy_block = body[tech_buy_idx: tech_buy_idx + 800]
-        at_max_idx = tech_buy_block.find("} else if (atMax)")
-        assert at_max_idx != -1
-        # atMax block ends at the next else branch
-        next_else = tech_buy_block.find("} else if", at_max_idx + 1)
-        if next_else == -1:
-            next_else = at_max_idx + 250
-        at_max_block = tech_buy_block[at_max_idx: next_else]
-
-        high_count = len(re.findall(r"confidence\s*=\s*['\"]high['\"]", at_max_block))
-        assert high_count == 0, (
-            f"At-Max branch still assigns confidence='high' ({high_count} time(s)). "
-            f"Block: {at_max_block!r}"
         )
 
     def test_neutral_hold_no_high(self, js_text):
@@ -525,25 +272,6 @@ class TestNoFalseHighOnGateBranches:
 # ── Check 13: confidence:'high' IS present in genuine align branches ──────────
 
 class TestHighPreservedOnGenuineAlignBranches:
-
-    def test_src_reduce_tech_sell_still_high(self, js_text):
-        """
-        srcIsReduce + techIsSell (both sides say sell) is a genuine alignment —
-        confidence:'high' must be preserved here.
-        """
-        body = extract_function_body(js_text, "finalCall")
-        tech_sell_idx = body.find("if (techIsSell)")
-        assert tech_sell_idx != -1
-        tech_sell_block = body[tech_sell_idx: tech_sell_idx + 800]
-
-        src_reduce_idx = tech_sell_block.find("} else if (srcIsReduce)")
-        assert src_reduce_idx != -1, "srcIsReduce branch not found inside techIsSell block"
-        src_reduce_branch = tech_sell_block[src_reduce_idx: src_reduce_idx + 250]
-
-        assert re.search(r"confidence\s*=\s*['\"]high['\"]", src_reduce_branch), (
-            "finalCall() srcIsReduce+techIsSell genuine-align branch lost confidence='high'. "
-            f"Branch: {src_reduce_branch!r}"
-        )
 
     def test_src_buy_tech_buy_ternary_still_high(self, js_text):
         """

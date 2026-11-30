@@ -292,16 +292,6 @@ class TestTooltipRegression:
 # 10. Tape strip not affected
 # ---------------------------------------------------------------------------
 
-class TestTapeNotAffected:
-    """buildTapeHtml must not contain mt-econ-date."""
-
-    def test_tape_has_no_econ_date_class(self):
-        body = _build_tape_body()
-        assert "mt-econ-date" not in body, (
-            "buildTapeHtml (market tape) must not contain mt-econ-date — tape is unaffected"
-        )
-
-
 # ---------------------------------------------------------------------------
 # 6, 7, 8. JS-level logic tests via Node.js
 # ---------------------------------------------------------------------------

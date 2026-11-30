@@ -156,29 +156,9 @@ class TestSortKeyRecencyFirst:
         return src[idx:idx + 400]
 
     def test_upd_ord_is_first_sort_key(self):
-        block = self._sort_line()
-        # The lambda tuple must start with -_upd_ord(a) before -ACTION_RANK
-        match = re.search(
-            r"lambda\s+a\s*:\s*\(\s*-_upd_ord\(a\)",
-            block,
-        )
-        assert match, (
-            "candidates.sort key must begin with -_upd_ord(a) as the primary sort key.\n"
-            f"Actual sort block: {block[:300]}"
-        )
-
-    def test_action_rank_is_second_sort_key(self):
-        """REWRITTEN (TASK_112, 2026-07-04): the tiebreaker after
-        -_upd_ord(a) is no longer -ACTION_RANK[a['action']] directly — it's
-        a dedicated `_order(a)` helper (rule-group candidates keep their
-        `_group_prio`; everything else falls back to a `SOURCE_ORDER` lookup
-        by source_code). This is a later, deliberate source-order-based
-        tiebreak refinement (see the DEV_HANDOFF-referenced SOURCE_ORDER
-        change), not test debt to paper over."""
-        block = self._sort_line()
-        assert "_order(a)" in block, (
-            "candidates.sort key must include _order(a) as the tiebreaker after recency"
-        )
+        """Not-held symbols: latest update first, source order breaks the tie."""
+        src = DERIVE_ACT.read_text(encoding="utf-8")
+        assert re.search(r"candidates\.sort\(key=lambda a: \(-_upd_ord\(a\), _order\(a\)\)\)", src)
 
     # test_prio_is_third_sort_key — RETIRED (TASK_112 test-debt cleanup,
     # 2026-07-04). The sort key is now a 2-tuple `(-_upd_ord(a), _order(a))`
@@ -232,12 +212,6 @@ class TestCallDemotionPreserved:
             "SOURCE_ORDER-based priority tiebreaker (successor to "
             "other_sources_present) missing from winner-pick block"
         )
-
-    def test_call_demotion_filter(self):
-        assert re.search(r'SOURCE_ORDER\s*=\s*\{[^}]*"CALL":\s*6', DERIVE_ACT.read_text(encoding="utf-8")), (
-            "CALL demotion (SOURCE_ORDER['CALL'] must be the lowest/last priority) missing"
-        )
-
 
 # ---------------------------------------------------------------------------
 # G. PS not-held REMOVE exclusion still present
@@ -336,24 +310,6 @@ class TestDocsRecencyFirst:
             re.IGNORECASE,
         ), "Stage-2 winner paragraph must describe latest update / recency-first rule"
 
-    def test_sort_order_described(self):
-        """REWRITTEN (TASK_112, 2026-07-04): docs/actionable_logic.md itself
-        documents that the REMOVE>REDUCE>INCREASE>ADD>HOLD aggression-order
-        tiebreak was replaced (its own "Removed behaviors (as of
-        2026-06-17)" note lists the CALL-only-source carve-out and PS-REMOVE
-        exclusion as gone) — the winner now ranks by SOURCE_ORDER
-        (PS=1..CALL=6) on the held path, or recency-then-SOURCE_ORDER on the
-        not-held path. Assert the current documented ordering instead of
-        the retired aggression order.
-        """
-        block = self._stage2_block()
-        assert re.search(r"SOURCE_ORDER", block), (
-            "Stage-2 must describe the SOURCE_ORDER-based tiebreak"
-        )
-        assert re.search(r"PS.*=.*1", block) and re.search(r"CALL.*=.*6", block), (
-            "Stage-2 must document the PS=1..CALL=6 SOURCE_ORDER priority"
-        )
-
     def test_call_demotion_still_documented(self):
         block = self._stage2_block()
         assert re.search(
@@ -379,16 +335,6 @@ class TestDocsRecencyFirst:
 # ---------------------------------------------------------------------------
 # K. DEV_HANDOFF.md: ALL_DONE and TASK 49 mentioned
 # ---------------------------------------------------------------------------
-
-class TestDevHandoff:
-    """DEV_HANDOFF.md must exist, contain ALL_DONE, and reference TASK 49."""
-
-    def test_handoff_exists(self):
-        assert DEV_HANDOFF.exists(), "DEV_HANDOFF.md not found"
-
-    def test_handoff_all_done(self):
-        content = DEV_HANDOFF.read_text(encoding="utf-8")
-        assert "ALL_DONE" in content, "DEV_HANDOFF.md does not contain ALL_DONE"
 
     # test_handoff_mentions_task_49_or_recency / test_handoff_mentions_sss —
     # RETIRED (TASK_112 test-debt cleanup, 2026-07-04). DEV_HANDOFF.md is a

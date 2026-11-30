@@ -421,25 +421,6 @@ class TestClaudeMdLookup:
 # DEV_HANDOFF STATUS
 # ===========================================================================
 
-class TestDevHandoffStatus:
-
-    # test_check36_handoff_references_agent_work_7 — RETIRED (TASK_111
-    # test-debt cleanup, 2026-07-04). DEV_HANDOFF.md is a rolling file,
-    # overwritten fresh by every task's developer pass (per
-    # docs/agent_handoff_workflow.md), so an assertion pinned to one
-    # historical task's content (AGENT_WORK_7) is permanently stale by
-    # design — same pattern retired for AGENT_WORK_1 in TASK_110. Cat A
-    # per docs/audit/test_debt_review.md.
-
-    def test_check37_handoff_status_all_done(self, handoff_src):
-        """Check 37 — DEV_HANDOFF.md Status is ALL_DONE."""
-        lines = [ln.strip() for ln in handoff_src.splitlines() if ln.strip()]
-        assert lines, "DEV_HANDOFF.md is empty"
-        assert lines[-1] == "ALL_DONE", (
-            f"DEV_HANDOFF.md last non-blank line is '{lines[-1]}', expected 'ALL_DONE'"
-        )
-
-
 # ===========================================================================
 # LIVE DB CHECKS
 # ===========================================================================

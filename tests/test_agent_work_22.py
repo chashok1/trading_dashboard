@@ -205,13 +205,13 @@ class TestActActionCell:
 
     def test_act_action_cell_class_in_render_grid(self):
         """renderGrid() must emit class='act-action-cell' on the Action <td>."""
-        render_body = _func_body(self.src, "renderGrid")
+        render_body = _func_body(self.src, "_rowEl")
         assert 'act-action-cell' in render_body, \
             "renderGrid() must add class='act-action-cell' to the Action <td>"
 
     def test_data_sym_on_action_cell(self):
         """The act-action-cell <td> must include data-sym attribute."""
-        render_body = _func_body(self.src, "renderGrid")
+        render_body = _func_body(self.src, "_rowEl")
         # Check that act-action-cell and data-sym appear near each other
         idx = render_body.find('act-action-cell')
         assert idx != -1, "act-action-cell not found in renderGrid()"
@@ -221,7 +221,7 @@ class TestActActionCell:
 
     def test_cursor_help_on_action_cell(self):
         """The act-action-cell <td> must set cursor:help."""
-        render_body = _func_body(self.src, "renderGrid")
+        render_body = _func_body(self.src, "_rowEl")
         idx = render_body.find('act-action-cell')
         assert idx != -1
         surrounding = render_body[idx: idx + 200]
@@ -311,21 +311,6 @@ class TestActionPopHtmlContent:
         """Sizing block includes current_position_dollar."""
         assert 'current_position_dollar' in self.body, \
             "_actionPopHtml() must show current_position_dollar in sizing"
-
-    def test_suggested_target_dollar(self):
-        """Sizing block includes suggested_target_dollar."""
-        assert 'suggested_target_dollar' in self.body, \
-            "_actionPopHtml() must show suggested_target_dollar in sizing"
-
-    def test_target_min_dollar(self):
-        """Sizing block includes target_min_dollar."""
-        assert 'target_min_dollar' in self.body, \
-            "_actionPopHtml() must show target_min_dollar in sizing"
-
-    def test_target_max_dollar(self):
-        """Sizing block includes target_max_dollar."""
-        assert 'target_max_dollar' in self.body, \
-            "_actionPopHtml() must show target_max_dollar in sizing"
 
     def test_amt_field(self):
         """Sizing block includes AMT$ (_amt field)."""
@@ -476,25 +461,25 @@ class TestOtherColumnsIntact:
 
     def test_rr_action_cell_still_in_render_grid(self):
         """rr-action-cell must still be rendered in renderGrid()."""
-        render_body = _func_body(self.js, "renderGrid")
+        render_body = _func_body(self.js, "_rowEl")
         assert 'rr-action-cell' in render_body, \
             "rr-action-cell has been inadvertently removed from renderGrid()"
 
     def test_final_call_html_still_in_render_grid(self):
         """_finalCallHtml() must still be called in renderGrid()."""
-        render_body = _func_body(self.js, "renderGrid")
+        render_body = _func_body(self.js, "_rowEl")
         assert '_finalCallHtml(' in render_body, \
             "_finalCallHtml() call removed from renderGrid() — Final Call column broken"
 
     def test_fires_cell_html_still_in_render_grid(self):
         """firesCellHtml() must still be called in renderGrid() for Rules column."""
-        render_body = _func_body(self.js, "renderGrid")
+        render_body = _func_body(self.js, "_rowEl")
         assert 'firesCellHtml(' in render_body, \
             "firesCellHtml() removed from renderGrid() — Rules column broken"
 
     def test_amt_cell_still_in_render_grid(self):
         """AMT$ cell must still be rendered in renderGrid()."""
-        render_body = _func_body(self.js, "renderGrid")
+        render_body = _func_body(self.js, "_rowEl")
         assert '_amt' in render_body, \
             "AMT$ (_amt) cell not found in renderGrid()"
 

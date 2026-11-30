@@ -98,7 +98,7 @@ class TestSyntax:
 class TestRrSubLinePlaceholder:
     def test_rr_sub_line_div_present_in_js(self, js_text):
         """renderGrid() must emit a div.rr-sub-line inside the rr-action-cell td."""
-        body = extract_function_body(js_text, "renderGrid")
+        body = extract_function_body(js_text, "_rowEl")
         assert 'rr-sub-line' in body, (
             "renderGrid() does not emit a div.rr-sub-line — sub-line placeholder is missing "
             "from the Technical cell HTML"

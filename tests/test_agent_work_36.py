@@ -173,13 +173,10 @@ def test_check8_rrsub_inside_flex_row():
 # Check 9 — _rrSubLineHtml returns '' when all desc fields are empty
 # ---------------------------------------------------------------------------
 def test_check9_rrsub_empty_returns_empty_string():
-    """_rrSubLineHtml must return '' (not an empty <div>) when td/bb/rr are all empty."""
+    """_rrSubLineHtml returns '' when there is nothing to show."""
     src = _read_js()
-    # Look for the IIFE pattern: if (!td && !bb && !rr) return '';
-    pattern = r"if\s*\(\s*!td\s*&&\s*!bb\s*&&\s*!rr\s*\)\s*return\s*''"
-    assert re.search(pattern, src), (
-        "_rrSubLineHtml does not have an early-return '' for the all-empty case"
-    )
+    pattern = r"if\s*\(\s*!td\s*&&\s*!bb\s*&&\s*!rr\b[^)]*\)\s*return\s*''"
+    assert re.search(pattern, src), "_rrSubLineHtml does not return '' for the all-empty case"
 
 
 # ---------------------------------------------------------------------------

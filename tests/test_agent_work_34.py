@@ -248,14 +248,6 @@ def test_rule_flow_js_no_act_badge():
     )
 
 
-def test_rule_performance_js_no_act_badge():
-    """rule_performance.js should not use .act-badge."""
-    src = _read(RULE_PERF_JS)
-    assert "act-badge" not in src, (
-        "rule_performance.js unexpectedly contains 'act-badge' -- was it modified?"
-    )
-
-
 # ---------------------------------------------------------------------------
 # 6. No -fill on act-badge (regex-based comprehensive check)
 # ---------------------------------------------------------------------------

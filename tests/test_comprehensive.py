@@ -242,7 +242,7 @@ class TestC_OutlookChangeDetection:
     def test_dashboard_banner_loader(self):
         js = (PROJECT / "web/app.js").read_text(encoding="utf-8-sig")
         assert "loadOutlookChanges" in js
-        assert "/api/outlook/changes" in js
+        assert '/api/cockpit/outlook-changes' in (PROJECT / 'web/outlook_changes.js').read_text(encoding='utf-8-sig')
 
 
 class TestC_RuleGroupsInActionable:
@@ -278,9 +278,9 @@ class TestC_PositionAwareSuppression:
     """derive_actionable suppresses REMOVE-not-held, ADD-established, INCREASE-at-ceiling."""
 
     def test_all_four_suppression_branches(self):
-        src = (PROJECT / "etl/derive_actionable.py").read_text(encoding="utf-8-sig")
-        for marker in ("NOT HELD", "ALREADY ESTABLISHED",
-                       "AT CEILING", "AT FLOOR"):
+        src = "".join((PROJECT / f).read_text(encoding="utf-8-sig")
+                      for f in ("etl/derive_actionable.py", "etl/account_sizing.py"))
+        for marker in ("NOT HELD", "ALREADY ESTABLISHED", "AT CEILING", "AT FLOOR"):
             assert marker in src, f"missing suppression branch: {marker}"
 
 

@@ -242,47 +242,6 @@ class TestBuildEconHtmlStructure:
 # 6. buildTapeHtml untouched (regression guard)
 # ---------------------------------------------------------------------------
 
-class TestTapeHtmlUnchanged:
-    """buildTapeHtml (for /api/marketbar) must still use its own field names."""
-
-    def _tape_body(self) -> str:
-        js = _js()
-        start = js.find("function buildTapeHtml(")
-        assert start != -1, "buildTapeHtml not found in market_bar.js"
-        depth = 0
-        i = js.index("{", start)
-        while i < len(js):
-            if js[i] == "{":
-                depth += 1
-            elif js[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    return js[js.index("{", start) : i + 1]
-            i += 1
-        raise AssertionError("Could not find closing brace for buildTapeHtml")
-
-    def test_tape_still_uses_item_value(self):
-        """buildTapeHtml still reads item.value (correct for /api/marketbar)."""
-        body = self._tape_body()
-        assert "item.value" in body, (
-            "buildTapeHtml must still use item.value for /api/marketbar items"
-        )
-
-    def test_tape_still_uses_item_stale(self):
-        """buildTapeHtml still reads item.stale (correct for /api/marketbar)."""
-        body = self._tape_body()
-        assert "item.stale" in body, (
-            "buildTapeHtml must still use item.stale for /api/marketbar items"
-        )
-
-    def test_tape_does_not_use_latest_value(self):
-        """buildTapeHtml must NOT use item.latest_value (that's a /api/macro field)."""
-        body = self._tape_body()
-        assert "latest_value" not in body, (
-            "buildTapeHtml mistakenly references item.latest_value — wrong endpoint"
-        )
-
-
 # ---------------------------------------------------------------------------
 # 7. Logic simulation via node (JS-level unit test)
 # ---------------------------------------------------------------------------

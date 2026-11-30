@@ -305,6 +305,8 @@ class TestInlineActionJsLogic:
 
     # Minimal stubs required by inlineAction()
     _STUBS = textwrap.dedent(r"""
+        async function _recordPlanDone() { return true; }
+
         // Minimal stubs so inlineAction() can be loaded in Node context
         var state = { date: '2026-06-07', allRows: [] };
         var _capturedPayload = null;

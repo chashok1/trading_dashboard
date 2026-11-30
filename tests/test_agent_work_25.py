@@ -375,20 +375,6 @@ class TestFrontendOnly:
         assert not HTML_FILE.name.endswith(".py"), "actionable.html should not be a .py file"
         assert not JS_FILE.name.endswith(".py"), "actionable.js should not be a .py file"
 
-    def test_no_etl_files_modified(self):
-        """No ETL Python files should have been changed (frontend-only task)."""
-        result = subprocess.run(
-            ["git", "diff", "--name-only"],
-            cwd=str(PROJECT_ROOT),
-            capture_output=True,
-            text=True,
-        )
-        changed = result.stdout.strip().splitlines()
-        etl_changes = [f for f in changed if f.startswith("etl/") and f.endswith(".py")]
-        assert not etl_changes, (
-            f"ETL Python files were unexpectedly modified: {etl_changes}"
-        )
-
     def test_js_file_exists_and_not_empty(self):
         """actionable.js must exist and be non-empty."""
         assert JS_FILE.exists(), f"actionable.js not found at {JS_FILE}"

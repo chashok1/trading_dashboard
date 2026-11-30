@@ -637,20 +637,6 @@ class TestMetricToRrSymbol:
 # J. DEV_HANDOFF status check
 # ---------------------------------------------------------------------------
 
-class TestDevHandoff:
-    """DEV_HANDOFF.md must exist and end with ALL_DONE."""
-
-    def test_handoff_exists(self):
-        handoff = PROJECT_ROOT / "DEV_HANDOFF.md"
-        assert handoff.exists(), "DEV_HANDOFF.md not found"
-
-    def test_handoff_status_all_done(self):
-        handoff = PROJECT_ROOT / "DEV_HANDOFF.md"
-        content = handoff.read_text(encoding="utf-8")
-        assert "ALL_DONE" in content, (
-            "DEV_HANDOFF.md does not contain ALL_DONE status marker"
-        )
-
     # test_handoff_mentions_task_46 — RETIRED (TASK_113 test-debt cleanup,
     # 2026-07-04). DEV_HANDOFF.md is a rolling file, overwritten fresh by
     # every task's developer pass — pinning it to AGENT_WORK_46-specific

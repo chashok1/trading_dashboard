@@ -8,9 +8,15 @@ SEED = Path(__file__).resolve().parent.parent / "db" / "seeds_risk_gauge_help.sq
 
 
 def _seeded():
-    txt = SEED.read_text(encoding="utf-8")
-    return dict(re.findall(r"SET help = E'(.*?)' WHERE gauge_key = '([^']+)';", txt, flags=re.S))[::-1] if False else \
-        {k: h for h, k in re.findall(r"SET help = E'(.*?)' WHERE gauge_key = '([^']+)';", txt, flags=re.S)}
+    out = {}
+    for f in sorted(SEED.parent.glob("seeds_risk_gauge*.sql")):     # help lives in several gauge seed files
+        txt = f.read_text(encoding="utf-8")
+        for stmt in txt.split(";" + chr(10)):                              # one UPDATE per gauge; other columns may follow help
+            h = re.search(r"help = E'((?:[^']|'')*)'", stmt)
+            k = re.search(r"WHERE gauge_key = '([^']+)'", stmt)
+            if h and k:
+                out[k.group(1)] = h.group(1)
+    return out
 
 
 def test_every_gauge_has_help():

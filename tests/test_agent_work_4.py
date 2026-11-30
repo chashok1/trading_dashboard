@@ -335,9 +335,9 @@ class TestPartC_ActionableJs:
         # 'ivGlyphHtml' variable) was removed along with the tape itself;
         # the main grid's own IV column has always called window.ivGlyph
         # inline (no intermediate local) and is the sole remaining call site.
+        """The IV column draws the glyph from the row's IV percentile."""
         src = _read(ACTIONABLE_JS)
-        assert 'data-col="iv"' in src and "window.ivGlyph(r.iv_percentile" in src, \
-            "actionable.js's IV column must call window.ivGlyph(r.iv_percentile, ...)"
+        assert 'data-col="iv"' in src and "window.ivGlyph(ivpVal" in src
 
     def test_C2b_calls_window_ivGlyph(self):
         src = _read(ACTIONABLE_JS)
@@ -346,9 +346,7 @@ class TestPartC_ActionableJs:
 
     def test_C3_passes_iv_percentile_as_first_arg(self):
         src = _read(ACTIONABLE_JS)
-        m = re.search(r'window\.ivGlyph\s*\(\s*r\.iv_percentile', src)
-        assert m is not None, \
-            "actionable.js ivGlyph call must pass r.iv_percentile as 1st argument"
+        assert re.search(r"ivpVal\s*=\s*r\.iv_percentile", src), "the glyph's first argument must come from r.iv_percentile"
 
     def test_C4_iv_multiplied_by_100(self):
         """imp_volatility is stored as fraction; must be * 100 for percent units."""
@@ -452,24 +450,3 @@ class TestPartD_Regression:
 # ---------------------------------------------------------------------------
 # DEV_HANDOFF checks
 # ---------------------------------------------------------------------------
-
-class TestDevHandoff:
-    """E: DEV_HANDOFF.md is complete and documents the TASK 62 change."""
-
-    def test_E1_all_done_is_last_line(self):
-        content = _read(DEV_HANDOFF)
-        lines = [ln.strip() for ln in content.splitlines() if ln.strip()]
-        assert lines and lines[-1] == "ALL_DONE", \
-            f"DEV_HANDOFF.md last non-blank line must be ALL_DONE, got {lines[-1]!r}"
-
-    # test_E2_references_agent_work_4 / test_E3_documents_fraction_to_percent_
-    # conversion / test_E4_mentions_hv_or_historical_vol / test_E5_mentions_
-    # ivGlyph — RETIRED (TASK_112 test-debt cleanup, 2026-07-04). Same
-    # rolling DEV_HANDOFF.md content-pin pattern retired in
-    # test_agent_work_3.py / test_agent_work_1.py. Cat A per
-    # docs/audit/test_debt_review.md.
-
-    def test_E6_status_is_all_done(self):
-        content = _read(DEV_HANDOFF)
-        assert "ALL_DONE" in content, \
-            "DEV_HANDOFF.md must contain ALL_DONE status marker"

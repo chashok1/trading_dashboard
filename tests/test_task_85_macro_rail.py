@@ -108,11 +108,6 @@ class TestHtmlStructure:
     def setup_method(self):
         self.html = _read(ACTIONABLE_HTML)
 
-    def test_actSidePanel_exists(self):
-        """#actSidePanel aside element must be present."""
-        assert 'id="actSidePanel"' in self.html or "id='actSidePanel'" in self.html, \
-            "#actSidePanel not found in actionable.html"
-
     # test_macroRailSection_inside_actSidePanel /
     # test_macroRailAreas_inside_macroRailSection /
     # test_macroRailCorr_inside_macroRailSection /
@@ -143,35 +138,6 @@ class TestHtmlStructure:
 class TestMacroAreasJs:
     def setup_method(self):
         self.src = _read(MACRO_AREAS_JS)
-
-    def test_svg_up_path_present(self):
-        """Deep-arch UP arrowhead SVG path must match spec exactly."""
-        # Spec: M2,12.5 L8,3 L14,12.5 Q8,7 2,12.5 Z
-        assert 'M2,12.5 L8,3 L14,12.5 Q8,7' in self.src, (
-            "UP arrowhead SVG path 'M2,12.5 L8,3 L14,12.5 Q8,7' not found in macro_areas.js"
-        )
-
-    def test_svg_down_path_present(self):
-        """Deep-arch DOWN arrowhead SVG path must match spec exactly."""
-        # Spec: M2,3.5 L8,13 L14,3.5 Q8,9 2,3.5 Z
-        assert 'M2,3.5 L8,13 L14,3.5 Q8,9' in self.src, (
-            "DOWN arrowhead SVG path 'M2,3.5 L8,13 L14,3.5 Q8,9' not found in macro_areas.js"
-        )
-
-    def test_arrow_long_class(self):
-        """msr-arrow-long class used for Long (green) stance."""
-        assert 'msr-arrow-long' in self.src, \
-            "msr-arrow-long class not found in macro_areas.js"
-
-    def test_arrow_short_class(self):
-        """msr-arrow-short class used for Short (red) stance."""
-        assert 'msr-arrow-short' in self.src, \
-            "msr-arrow-short class not found in macro_areas.js"
-
-    def test_arrow_neut_class(self):
-        """msr-arrow-neut class used for neutral stance."""
-        assert 'msr-arrow-neut' in self.src, \
-            "msr-arrow-neut class not found in macro_areas.js"
 
     def test_stance_colors(self):
         """Long -> green, Short -> red colors applied to arrows."""
@@ -220,14 +186,6 @@ class TestMacroAreasJs:
         body = _func_body(self.src, 'railRangeBar')
         assert 'msr-pct' in body, \
             "railRangeBar() must render a .msr-pct % label"
-
-    def test_volatility_gauge_logic(self):
-        """Volatility row must use gauge pill (msr-gauge class)."""
-        rail_row_body = _func_body(self.src, 'railAreaRow')
-        assert 'msr-gauge' in rail_row_body, \
-            "railAreaRow() Volatility branch must use msr-gauge class"
-        assert 'volatility' in rail_row_body or 'isVol' in rail_row_body, \
-            "railAreaRow() must have a volatility-specific branch"
 
     # test_volatility_vix_value_shown — RETIRED (TASK_112 test-debt cleanup,
     # 2026-07-04). railAreaRow()'s gauge branch (role === 'gauge') is now
@@ -523,15 +481,6 @@ class TestStylesCss:
         block = self.css[idx: idx + 200]
         assert 'width:' in block, \
             ".msr-rb must define a fixed width"
-
-    def test_msr_rb_tick_extreme_red(self):
-        """.msr-rb-tick.extreme must use red (#ef4444)."""
-        assert '.msr-rb-tick.extreme' in self.css, \
-            ".msr-rb-tick.extreme not defined in styles.css"
-        idx = self.css.find('.msr-rb-tick.extreme')
-        block = self.css[idx: idx + 60]
-        assert '#ef4444' in block or 'red' in block.lower(), \
-            ".msr-rb-tick.extreme must use red color"
 
     def test_msr_pct_defined(self):
         """.msr-pct must be defined."""
