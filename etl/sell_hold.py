@@ -6,7 +6,8 @@ Held stock, winning source says SELL ALL (REMOVE):
     price, brings SELL ALL back. Selling the stock clears the memory.
   * real-time alerts (RTA) -- unchanged: HOLD only on a day the test passes, no memory, no Technical overlay.
 
-Notes are text only (why_card["notes"]); they never change the Final Call.
+Notes are text only; they never change the Final Call. Every source leaves one after its signal stops showing:
+sell all / list drop in why_card["notes"], buy in why_card["past_buys"] (popup only).
 See docs/actionable_logic.md (2026-11-30 section).
 """
 from __future__ import annotations
@@ -22,7 +23,10 @@ from etl.market_date import previous_trading_day
 LIVE_ALERT_SOURCES = {"RTA"}
 SSS_SOURCES = {"SSS", "SSSCHG"}
 _TECH_SELL = {"SA": "SA", "REMOVE": "SA", "SS": "SS", "REDUCE": "SS", "STM": "STM", "SO": "SO"}
-_MEMORY_DAYS = 120
+_MEMORY_DAYS = 400
+_SOURCE_NAME = {"RTA": "Real-time", "TOP5": "Top 5", "SSS": "Signal Strength", "SSSCHG": "Signal Strength",
+                "MACROSHOW": "Macro Show", "GOANY": "Go-Anywhere", "RR": "Risk Range", "PS": "PS", "ETF": "ETF",
+                "II": "II", "CALL": "CALL"}   # retired feeds are left out: no note
 
 
 def flag_in_force(history, fall_pct: float) -> Optional[date]:
@@ -102,6 +106,53 @@ def drop_history(days: list, source: str, snapshot: Optional[str]) -> list:
                   and a.get("snapshot_date") == snapshot), None)
         out.append((d, held, bool(e and e.get("drop_conflict")), e.get("pct_since_drop") if e else None))
     return out
+
+
+def signal_kind(entry: dict) -> Optional[str]:
+    """'buy' | 'sell' | 'drop' for a source entry; None for holds, partial sells and warning-only rows."""
+    reason = str(entry.get("reason") or "")
+    if entry.get("warning_only") or reason.startswith("OUTDATED"):
+        return None
+    if reason.startswith("dropped from"):
+        return "drop"
+    act = str(entry.get("action") or "").upper()
+    return "buy" if act in ("ADD", "INCREASE") else "sell" if act == "REMOVE" else None
+
+
+def past_signals(days: list, today_acts: list) -> list[tuple[str, str, str]]:
+    """days: load_history rows for one stock, oldest first. -> [(source code, kind, signal date)]: each source's last
+    buy / sell / drop, for sources with nothing on today's row. Selling the stock (held -> not held) forgets all."""
+    last: dict = {}
+    was_held = False
+    for _, held, acts in days:
+        if was_held and not held:
+            last = {}
+        was_held = held
+        for a in acts:
+            name, kind = _SOURCE_NAME.get(a.get("source")), signal_kind(a)
+            if name and kind and a.get("snapshot_date"):
+                last[name] = (a["source"], kind, a["snapshot_date"])
+    showing = {_SOURCE_NAME.get(a.get("source")) for a in today_acts}
+    return sorted((v for k, v in last.items() if k not in showing), key=lambda v: v[2], reverse=True)
+
+
+def build_past_notes(session: Session, as_of_date: date, held: dict, price_now: dict,
+                     history: dict) -> tuple[dict, dict]:
+    """-> ({sym: [sell / drop notes]}, {sym: [buy notes]}). Real-time and Signal Strength sells are left to
+    build_notes, which reads them from the feeds."""
+    found = {s: past_signals(history.get(s, []), acts) for s, acts in held.items()}
+    sells: dict = {}
+    buys: dict = {}
+    for sym, items in found.items():
+        for code, kind, iso in items:
+            if kind != "buy" and (code in SSS_SOURCES or code == "RTA"):
+                continue
+            name = _SOURCE_NAME[code]
+            on = date.fromisoformat(iso[:10])
+            label = f"{name} {'buy' if kind == 'buy' else 'sell all' if kind == 'sell' else 'drop'}"
+            (buys if kind == "buy" else sells).setdefault(sym, []).append(
+                note_line(label, on, as_of_date, _price_on(session, sym, on), price_now.get(sym)))
+    return sells, buys
 
 
 def note_line(label: str, on: date, as_of_date: date, px_then, px_now) -> str:
@@ -193,7 +244,7 @@ def sold_since(session: Session, as_of_date: date, since: dict) -> set:
 
 def build_notes(session: Session, as_of_date: date, ceil: date, held: dict, price_now: dict,
                 note_days: int) -> dict[str, list[str]]:
-    """held: {sym: source_actions list} for held stocks -> {sym: [note, ...]}."""
+    """Feed-based sell notes (Signal Strength removal, real-time Sell). held: {sym: source_actions list}."""
     out: dict[str, list[str]] = {}
     syms = list(held)
     for sym, d in sss_removed(session, ceil, syms).items():

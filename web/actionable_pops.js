@@ -2574,7 +2574,9 @@ function _actpopWhyCardHtml(row) {
   }).join('');
   const flip = ((c.flip || []).length
     ? `<div class="wc-flip"><b>What would change it:</b><ul>${c.flip.map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ul></div>` : '')
-    + (c.notes || []).map(n => `<div class="wc-line wc-warnline">${escapeHtml(n)}</div>`).join('');
+    + (c.notes || []).map(n => `<div class="wc-line wc-warnline">${escapeHtml(n)}</div>`).join('')
+    // 2026-11-30, user: past buy signals that no longer show -- listed here only (no warning marker, never scored).
+    + (c.past_buys || []).map(n => `<div class="wc-line"><span class="wc-dash">&ndash;</span> ${escapeHtml(n)}</div>`).join('');
   // the result sentence is the card header (colored by the verdict side)
   const sum = _actpopSummaryLineHtml(row, c);
   if (sum) {

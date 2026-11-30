@@ -1284,16 +1284,17 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
                 unproven_sell_suppressed = True
                 candidates = _kept
 
+        # 2026-10-29, user: an outdated TOP5/RTA call (window passed or price broke Trade/Trend since) stays visible in
+        # source_actions but cannot drive the headline. 2026-11-30: removed BEFORE the CALL rule below, so an outdated
+        # call no longer counts as "another source" (it used to set CALL aside and then drop out itself -- CELH).
+        candidates = [a for a in candidates
+                      if not (a.get("action_reason") or "").startswith("OUTDATED")]
+
         # 2026-10-28, user: CALL only drives the action when no other source
         # has one. With any other source present CALL still shows in
         # source_actions (supports/opposes) but cannot win the headline.
         if any(a["source_code"] != "CALL" for a in candidates if "_group_prio" not in a):
             candidates = [a for a in candidates if a.get("source_code") != "CALL"]
-
-        # 2026-10-29, user: an outdated TOP5/RTA call (window passed or price broke Trade/Trend since) stays visible in
-        # source_actions but cannot drive the headline.
-        candidates = [a for a in candidates
-                      if not (a.get("action_reason") or "").startswith("OUTDATED")]
 
         winning_source = None
         winning_priority = None
@@ -1718,14 +1719,20 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
             log.warning("why_card soften patch failed for %s", b["sym"], exc_info=True)
 
     # ─── Information-only sell notes on held stocks (2026-11-30); never change the Final Call ───
-    _notes = sell_hold.build_notes(
-        session, as_of_date, position_ceiling(session, as_of_date),
-        {b["sym"]: json.loads(b["srca"] or "[]") for b in batch if b["held"]}, _last_price,
-        int(_setting_num(session, "rta_sell_note_days", 0)))
+    _held_acts = {b["sym"]: json.loads(b["srca"] or "[]") for b in batch if b["held"]}
+    _notes = sell_hold.build_notes(session, as_of_date, position_ceiling(session, as_of_date), _held_acts,
+                                   _last_price, int(_setting_num(session, "rta_sell_note_days", 0)))
+    # every source's last buy / sell / drop once it stops showing; buys are listed in the popup only
+    _past_sells, _past_buys = sell_hold.build_past_notes(session, as_of_date, _held_acts, _last_price, _history)
     for b in batch:
-        if b["sym"] in _notes and b.get("why_card"):
+        _n = _notes.get(b["sym"], []) + _past_sells.get(b["sym"], [])
+        _pb = _past_buys.get(b["sym"], [])
+        if (_n or _pb) and b.get("why_card"):
             _c = json.loads(b["why_card"])
-            _c["notes"] = _notes[b["sym"]]
+            if _n:
+                _c["notes"] = _n
+            if _pb:
+                _c["past_buys"] = _pb
             b["why_card"] = json.dumps(_c)
 
     # Single executemany — previous version did one INSERT per symbol.

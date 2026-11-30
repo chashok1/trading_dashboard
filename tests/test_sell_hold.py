@@ -61,5 +61,30 @@ def test_rta_note_window_is_trading_days_after_the_alert_stops_counting():
     assert oldest == date(2026, 11, 10)
 
 
+def _e(src, act, day, reason=""):
+    return {"source": src, "action": act, "snapshot_date": day, "reason": reason}
+
+
+def test_past_signal_stays_once_the_source_stops_showing():
+    days = [(D1, True, [_e("TOP5", "INCREASE", "2026-11-20")]),
+            (D2, True, [_e("TOP5", "HOLD", "2026-11-20", "OUTDATED: past 3 days")])]
+    assert sh.past_signals(days, []) == [("TOP5", "buy", "2026-11-20")]
+    assert sh.past_signals(days, [_e("TOP5", "HOLD", "2026-11-20", "OUTDATED: x")]) == []
+
+
+def test_past_signal_replaced_by_newer_and_cleared_by_sale():
+    days = [(D1, True, [_e("CALL", "ADD", "2026-11-03")]), (D2, True, [_e("CALL", "REMOVE", "2026-11-24")])]
+    assert sh.past_signals(days, []) == [("CALL", "sell", "2026-11-24")]
+    assert sh.past_signals(days + [(D3, False, [])], []) == []
+    bought_after = [(D1, False, [_e("CALL", "ADD", "2026-11-03")]), (D2, True, [])]
+    assert sh.past_signals(bought_after, []) == [("CALL", "buy", "2026-11-03")]
+
+
+def test_partial_sells_and_warnings_leave_no_note():
+    assert sh.signal_kind(_e("RTA", "REDUCE", "2026-11-24", "RTA Sell-SOME signal")) is None
+    assert sh.signal_kind({**_e("SSS", "REDUCE", "2026-11-24"), "warning_only": True}) is None
+    assert sh.signal_kind(_e("II", "REDUCE", "2026-11-24", "dropped from list")) == "drop"
+
+
 def test_rta_note_zero_days_means_no_limit():
     assert sh.rta_note_window(date(2026, 11, 18), 0) == (date.min, date(2026, 11, 17))

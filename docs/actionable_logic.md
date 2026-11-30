@@ -889,6 +889,7 @@ Builds on the section above. Code: `etl/sell_hold.py`, applied by the soften blo
 - **RTA unchanged:** HOLD only on a day the test passes. No memory, no Technical overlay.
 - **RTA price base:** the HOLD test and the note measure from the price quoted in the alert (`hist_rta.price`), falling back to the saved TOS price when the alert has none. List drops still use the TOS price on the drop date.
 - A Signal Strength change alert counts for 5 days; its memory ends with it. Another list's drop can then win, with its own memory.
+- **Every source (2026-11-30):** once a source has nothing on a held stock's row, its last buy, sell all or list drop stays as a note (from earlier `drv_actionable` rows, 400 days). Replaced by that source's next signal; selling the stock clears it. Partial sells and warning-only rows leave none. Sell / drop notes join `why_card.notes`; buys go to `why_card.past_buys` (Why card only, no warning symbol).
 - **Notes** (`why_card.notes`, information only, never scored; shown in the Action warning symbol and the Why card). Held stocks only:
   - Removed from Signal Strength (latest `hist_sss_change` is a removal, not back on a newer full list), no time limit, while the removal is no longer counted in the call.
   - Real-time **Sell** (not Sell-SOME) after it stops counting, with no time limit (`ref_settings.rta_sell_note_days` = 0; a number limits it to that many trading days); cleared by a later Buy or a sale.
@@ -933,7 +934,7 @@ Replaces most of the Technical rules (the older sections above that describe cod
 
 ## 2026-10-28 - CALL only drives when alone
 
-In `derive_actionable.py` (winner pick), CALL candidates are dropped from the headline contest whenever any other source (RTA, TOP5, SSSCHG, PS, ETF, RR, SSS, II, RTAINFO, MACROSHOW) has an action. CALL still appears in `source_actions` as support/opposition. Rule-group candidates do not count as "another source". Applies to held and not-held symbols.
+In `derive_actionable.py` (winner pick), CALL candidates are dropped from the headline contest whenever any other source (RTA, TOP5, SSSCHG, PS, ETF, RR, SSS, II, RTAINFO, MACROSHOW) has an action. CALL still appears in `source_actions` as support/opposition. Rule-group candidates do not count as "another source". An outdated TOP5/RTA entry does not count either (removed first, 2026-11-30). Applies to held and not-held symbols.
 
 ## Tradability Score re-weighted (2026-10-28)
 
