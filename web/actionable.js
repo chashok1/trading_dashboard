@@ -4015,8 +4015,8 @@ function _plannedBuy(sym, acct) {
   return Object.entries(state.acctHeader || {}).some(([a, h]) => (!only || a === only)
     && (h.lines || []).some(l => l.side === 'BUY' && l.sym === sym));
 }
-// An account's header line (2026-11-29, user): today's change, held, cash (planned cash and what is left to invest),
-// plan - held = room per asset class, then sell calls, full sectors, an old-positions warning and stocks over their max.
+// An account's header line (2026-11-29, user), in three spaced groups: today's change, held, cash; PLAN: planned cash and
+// what is left to invest, plan - held = room per asset class, full sectors; CALLS: sell calls, full sectors, an old-positions warning and stocks over their max.
 // Whole numbers only; what does not fit is cut off and listed on hover. Returns [{text, red, green}] ([] = nothing known).
 function _hdrRound(v) { const n = Number(v) || 0; return Math.abs(n) >= 1000 ? Math.round(n / 1000) * 1000 : Math.round(n); }
 function _hdrUsd(v) {
@@ -4030,20 +4030,26 @@ function _acctHeaderParts(account, order) {
   const h = (state.acctHeader || {})[account];
   if (!h) return [];
   const parts = [], active = h.state === 'active';
-  let cash = 'Cash ' + _hdrUsd(h.cash);
-  if (active && h.cash_plan != null) {
-    cash += ` (plan ${_hdrUsd(h.cash_plan)}, Inv ${_hdrUsd(_hdrRound(h.cash) - _hdrRound(h.cash_plan))})`;
-  }
   const change = (state.acctChange || {})[account];
   if (change != null) parts.push({ text: 'Today ' + (change >= 0 ? '+' : '') + _hdrUsd(change), red: change < 0, green: change > 0 });
   if (h.held != null) parts.push({ text: 'Held ' + _hdrUsd(h.held) });
-  parts.push({ text: cash });
-  if (!active) parts.push({ text: h.state === 'draft' ? 'Plan not active (draft only)' : 'No plan' });
+  parts.push({ text: 'Cash ' + _hdrUsd(h.cash) });
+  // PLAN group: everything that comes from the account's active Builder plan
+  const plan = (text, red) => parts.push({ group: 'PLAN', text, red });
+  if (!active) plan(h.state === 'draft' ? 'draft only, not active' : 'none');
+  else if (h.cash_plan != null) {
+    plan(`keep ${_hdrUsd(h.cash_plan)}, Inv ${_hdrUsd(_hdrRound(h.cash) - _hdrRound(h.cash_plan))}`);
+  }
   const names = { Equities: 'Stocks', 'Fixed Income': 'Bonds' };
   for (const x of (active && h.assets) || []) {
     const room = _hdrRound(x.plan) - _hdrRound(x.held);       // from the rounded figures, so the line adds up
-    parts.push({ text: `${names[x.cls] || x.cls} ${_hdrUsd(x.plan)} - ${_hdrUsd(x.held)} = ${_hdrUsd(room)}`, red: room < 0 });
+    plan(`${names[x.cls] || x.cls} ${_hdrUsd(x.plan)} - ${_hdrUsd(x.held)} = ${_hdrUsd(room)}`, room < 0);
   }
+  for (const x of (active && h.sectors) || []) {
+    // 2026-11-29, user: only when over by $1,000 or more (smaller is price drift; full is nothing to act on)
+    if (x.left <= -1000) plan(`${x.name} over by ${_hdrUsd(-x.left)}`, true);
+  }
+  if (h.stale) parts.push({ text: '⚠ Positions out of date', red: true });     // not tied to the plan: first group
   const sells = [], over = [];
   let sellTotal = 0;
   for (const r of state.allRows) {
@@ -4053,22 +4059,21 @@ function _acctHeaderParts(account, order) {
     if (!r.is_cash_like && Number(z.sell) > 0 && finalCall(r).side === 'sell'
         && ActLayout.heldAccounts(r).includes(account)) { sells.push([r.tos_symbol]); sellTotal += Number(z.sell); }
   }
-  if (sells.length) parts.push({ text: `Sell calls ${_hdrUsd(sellTotal)} (${sells.sort(inGridOrder).map(x => x[0]).join(', ')})` });
-  for (const x of (active && h.sectors) || []) {
-    parts.push({ text: `${x.name} ` + (x.left <= -1 ? 'over by ' + _hdrUsd(-x.left) : 'full'), red: x.left <= -1 });
-  }
-  if (h.stale) parts.push({ text: '⚠ Positions out of date', red: true });
-  if (over.length) {
-    parts.push({ text: 'Over max: ' + over.sort(inGridOrder).map(([sym, v]) => `${sym} ${_hdrUsd(v)}`).join(', ') });
-  }
+  // CALLS group: today's Final Call and the dashboard's per-stock maximums (not the plan)
+  const calls = text => parts.push({ group: 'CALLS', text });
+  if (sells.length) calls(`Sell ${_hdrUsd(sellTotal)} (${sells.sort(inGridOrder).map(x => x[0]).join(', ')})`);
+  if (over.length) calls('Over max: ' + over.sort(inGridOrder).map(([sym, v]) => `${sym} ${_hdrUsd(v)}`).join(', '));
   return parts;
 }
 function _acctHeaderHtml(account, order) {
   const parts = _acctHeaderParts(account, order);
   if (!parts.length) return '';
-  const tip = escapeHtml(parts.map(x => '• ' + x.text).join('\n'));
-  const html = parts.map(x => `<span${x.red || x.green ? ` style="color:${x.red ? '#b91c1c' : '#15803d'};"` : ''}>${escapeHtml(x.text)}</span>`)
-    .join('<span style="color:#94a3b8;"> &nbsp;|&nbsp; </span>');
+  const groups = ['', 'PLAN', 'CALLS'].map(name => [name, parts.filter(x => (x.group || '') === name)]).filter(g => g[1].length);
+  const tip = escapeHtml(groups.map(([name, xs]) => (name ? name + '\n' : '') + xs.map(x => '• ' + x.text).join('\n')).join('\n'));
+  const one = x => `<span${x.red || x.green ? ` style="color:${x.red ? '#b91c1c' : '#15803d'};"` : ''}>${escapeHtml(x.text)}</span>`;
+  const html = groups.map(([name, xs], i) => `<span style="margin-left:${i ? 28 : 0}px;">`
+    + (name ? `<span style="font-weight:800;color:#64748b;">${name}:</span> ` : '')
+    + xs.map(one).join('<span style="color:#94a3b8;"> &nbsp;|&nbsp; </span>') + '</span>').join('');
   return `<span title="${tip}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`
     + `font-size:9.5px;font-weight:500;color:#334155;margin-left:14px;">${html}</span>`;
 }
