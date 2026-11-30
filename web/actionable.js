@@ -53,7 +53,10 @@ const state = {
     action: '',          // '' | REMOVE | REDUCE | INCREASE | ADD | HOLD
     source: '',
     account: '',
-    show_unheld: true,   // 2026-11-20: with an account picked, also show stocks no account holds (otherwise they are hidden)
+    chk_sell: true,      // 2026-11-29: Sell / Buy / New / Hold checkboxes -- all ticked by default; unticking hides that part
+    chk_buy: true,
+    chk_new: true,
+    chk_hold: true,
     held_only: false,
     side: '',            // 2026-10-19: '' | 'long' | 'short' -- the picked Source's own side (see _srcSide)
     show_hidden: false,  // when true, reveals suppressed/$0/no-action/acted/unheld-remove rows
@@ -65,15 +68,8 @@ const state = {
     bull_prob_min: 0,    // TASK_66: minimum bull_prob (0 = no filter)
     agreement_class: '', // TASK_69: '' = all; else exact match on agreement_class
     stopOnly: false,     // TASK_119: STOP chip — filter to stop_breached rows
-    trade_mode: false,   // TASK_124: show only qualifying buys / SA sells / stop breaches
-                         // TASK_153 (2026-10-12): no longer starts ON -- the "Today's actions"
-                         // panel's Buy ideas section replaces it; the Trade button is gone from
-                         // the toolbar (not persisted, forced false near page init)
-                         // trade_mode_diff (Trade2) and watchlist_only (WL) are its sibling
-                         // toggles, same seg-ctrl group; not in this literal, set near
-                         // page init alongside trade_mode (search "always starts ON").
     my_only: false,      // 2026-10-03: "My" toggle -- narrows to ref_my_stocks symbols on top of whatever
-                         // the other buttons show (no longer overrides Trade/Trade2/WL). See matchesBaseFilters.
+                         // the other buttons show See matchesBaseFilters.
     asset_class: '',     // '' = all; else exact match on r._assetClass (normalized real_asset_class)
     symbols_multi: [],   // multi-symbol filter popup — exact-match list, empty = no filter
     etfchg_only: false,  // EC pill — recent ETF Pro Change event (etfchg_date), informational only
@@ -90,11 +86,9 @@ const state = {
                           // -> Add quad radio buttons similiar to the ones in Universe
                           // screen" -- 2026-09-09.
   },
-  // TASK_120 buy-noise gate: manual expand/collapse for the "Watchlist (n)"
-  // band (gated unheld ADD/BMN rows). Auto-expands (without flipping this
-  // flag) whenever an active filter/search matches a row inside the band.
-  watchlistExpanded: false,
-  recentBuyExpanded: true,    // 2026-10-01: "Actioned today (n)" band in Trade view; 2026-10-02: expanded by default (user)
+  secOpen: {},               // 2026-11-29: section open/closed choices, by group key
+  unrated: [],               // holdings with no row (e.g. mutual funds), from /api/actionable/unrated
+  actionRows: [],            // Sells and buys + real New adds (Focus mode)
   current: null,
   sourceMethods: {},   // source_code -> base_weight_method (Metric-column sort)
   mySymbols: new Set(), // 2026-09-13: upper-cased tos_symbol set from ref_my_stocks
@@ -1267,14 +1261,13 @@ function _legendHtml() {
         line ("TN SA") — prior 3 days above the line, today below it — red left edge + ▼TD/▼TN pill next to ACTION.
         An effective ADD/INCREASE on a breached row is downgraded to HOLD (suppressed_reason = "STOP BREACHED") —
         breach never auto-forces a sell. Click the STOP chip to filter to these rows.</div>
-      <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Trade Mode</div>
-      <div style="color:#475569;">Trade (2026-10-28 rules): (1) buys — Final Call BM / BS / BMN and feasible,
-        Technical entry-ripe (RTA skips this), MACRO not SA/STM unless you already hold it, PVV not AVOID, and
-        not a BUY TO MIN (Trade has Buy More and Buy Some only); (2) sells on held positions (SA / SS / STM).
-        Index, futures, FX and Fixed Income never show here or in Trade2 (plain Actionable view only). There is
-        no score cut-off: within the same Final Call action, rows sort by Tradability Score, highest first.
-        <strong>Trade2</strong> = buys that pass the Technical / MACRO tests but are BUY TO MIN or have PVV
-        AVOID. Not persisted — always starts ON.</div>
+      <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Order of the table</div>
+      <div style="color:#475569;"><ul style="margin:0;padding-left:16px;">
+        <li><strong>Sells and buys</strong>, account by account. A hold with "⚠ Today" is listed here too.</li>
+        <li><strong>New adds</strong>: buys no account holds (feasible, Technical ripe, MACRO not selling; no futures, index, FX or Fixed Income). Buy More, Buy Some, Buy To Min. Other stocks nobody holds follow, marked "not a new add"; Hidden and Actionable narrow only those.</li>
+        <li><strong>Holds</strong>, account by account (closed): includes cash-like bond funds and holdings with no call.</li>
+        <li><strong>Sell / Buy / New / Hold</strong> boxes (all ticked) hide a part when unticked. The Acct box limits the account parts to one account.</li>
+      </ul></div>
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Conviction filter</div>
       ${row('Any', 'No filter')}
       ${row('Multi', '2+ sources agree on this row')}
@@ -1291,7 +1284,7 @@ function _legendHtml() {
       ${row('▼3 / ▲3', 'Symbol: 2 of 3 of MACRO/Sources/Technical agree sell / buy with none opposing. Display-only — no longer drives the default sort.')}
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Default sort (TASK_120/122)</div>
       <div style="color:#475569;">Credible sells → buys ranked by how many signals agree
-        (Tech+Sources+Macro) → holds; unheld buys without a ripe Technical wait in the Watchlist.
+        (Tech+Sources+Macro) → holds. This sort applies inside each part of the table.
         Tier 1 — credible SELLs on held positions (Sources+Technical both sell, or a source-driven
         exit), by $ at stake desc. LOW CONF sells rank the same as any other sell (badge only).
         Tier 2 — BUYs that passed the technical gate, sub-ranked by agreement: 2a = Technical + Sources
@@ -1300,14 +1293,8 @@ function _legendHtml() {
         historical edge_20d, weighted by dollars at stake, log-scaled). Tier 3 — HOLD / mixed /
         no-action, by dollar-weighted edge desc. Rows with no scored fired rules fall back to Final
         Call severity, scaled to sit near the middle of the pack.
-        Watchlist — buy-noise gate: Technical decides WHEN, Sources decide WHAT. An UNHELD row whose
-        effective action is ADD (source ADD or Final Call code BMN) only reaches Tier 2 when Technical
-        (the QS code) is BS or BM — the entry-ripe codes near LRR with momentum/pullback confirmation.
-        Everything else (BMN, N, watch/sell codes, or no Technical) collapses into the "Watchlist (n)"
-        band above Bottom, collapsed by default — click it to expand. A source listing alone never
-        promotes an unheld buy; rows whose winning source just landed for this date show a NEW pill
-        inside the band instead. Held rows are never gated. Chip filters and symbol search still match
-        rows inside the band and auto-expand it on a match — nothing is ever permanently hidden.
+        Watchlist — an UNHELD buy whose Technical is not entry-ripe ranks below Tier 3. It is not a New add (it is
+        one of the others listed after them); the WL button shows just these.
         Bottom — infeasible or suppressed rows sink last regardless of dollars.
         Click a column header to sort by that column instead; Refresh/date-change restores this default.</div>
     </div>`;
@@ -1749,21 +1736,14 @@ async function loadActionable(opts) {
     params.append('show_acted', 'true');
     params.append('show_suppressed', 'true');
   }
-  // TASK_124: Trade Mode's stop-breach category needs suppressed rows too —
-  // a held ADD/INCREASE downgraded to HOLD by a stop breach carries
-  // suppressed_reason='STOP BREACHED' and would otherwise be excluded server-side.
-  // trade_mode_diff (2026-08-28) doesn't itself surface suppressed rows
-  // (it's buys-only by construction, see _isTradeModeDiffBuy), but fetching
-  // them anyway keeps this consistent/harmless if that ever changes.
-  // TASK_153: the Act (N) chip also needs suppressed rows (an "AT CEILING" stock can still carry
-  // a live trim or buy-back).
-  if ((state.filters.trade_mode || state.filters.trade_mode_diff || state.filters.act_only || state.filters.plan_only)
-      && !state.filters.show_hidden) {
+  // 2026-11-29: holdings are always listed account by account, so suppressed rows are always needed (the
+  // Hidden / Actionable buttons narrow only the other unowned stocks under New adds).
+  if (!state.filters.show_hidden) {
     params.append('show_suppressed', 'true');
   }
   try {
     const dateParam = state.date ? `?date=${encodeURIComponent(state.date)}` : '';
-    const [rows, accts, betaMap, portfolioRows, assetClassMap, sectorMap, macroAreas] = await Promise.all([
+    const [rows, accts, betaMap, portfolioRows, assetClassMap, sectorMap, macroAreas, unrated] = await Promise.all([
       fetchJson('/api/actionable?' + params.toString()),
       fetchJson(`/api/actionable/accounts${dateParam}`).catch(() => []),
       fetchJson(`/api/portfolio/beta-map${dateParam}`).catch(() => ({})),
@@ -1777,7 +1757,9 @@ async function loadActionable(opts) {
       // side-rail Sectors card -- reused as-is, own fetch (not shared with
       // web/macro_areas.js's copy) per user's "own fetch, simpler" call.
       fetchJson(`/api/macro-areas${dateParam}`).catch(() => null),
+      fetchJson(`/api/actionable/unrated${dateParam}`).catch(() => []),
     ]);
+    state.unrated = Array.isArray(unrated) ? unrated : [];
     state.allAccounts = Array.isArray(accts) ? accts : [];
     state.allRows = Array.isArray(rows) ? rows : [];
     try { _syncTriggerSourcePills(); } catch (_) { /* TASK_149 chip count; non-fatal */ }
@@ -1892,44 +1874,16 @@ async function loadActionable(opts) {
 // TOP5 previously shared this exemption (2026-08-19/07-19) but user decision
 // 2026-09-12 reverted them to normal sources — they now need Technical like
 // any other source.
-// Swapped rr_bull_bear -> rr_action (Technical, same buy-family set as the
-// Watchlist gate's _ENTRY_RIPE_TECH): rr_bull_bear only reflects whether the
-// RR band-position leg (QO) used the bull_rr_rule or nbull_rr_rule table,
-// not whether Technical actually confirmed a buy on this snapshot.
-//
-// 2026-08-25, user: "too many [buys] — reduce to perfect ones." Four
-// tightening passes were added on top of the original (TASK_124) criteria,
-// gated behind a separate "Strict" sub-toggle (defaulted ON but could be
-// turned off to see the original looser set).
-// 2026-08-28, user: "Make trade mode button behave strict mode" -- Strict
-// is no longer an opt-out sub-toggle; the tightening passes are now always
-// applied by the Trade Mode button itself (_isTradeModeQualifyingBuy below
-// = the old "Strict" function, unconditionally). The original looser
-// criteria are kept as their own function (_isTradeModeQualifyingBuyLoose)
-// so the new "Non-Strict" button (was the Strict toggle's old DOM slot,
-// tradeModeDiffBtn) can show exactly what these tightening passes filter
-// out -- user: "create a new button and display all current trade mode
-// stocks without strict mode stocks."
-//   1. Exclude macro/index/FX/futures instruments (a.is_macro_instrument,
-//      api/routers/dash.py — ref_rrt.y_ticker format: '^' prefix = index,
-//      '=F'/'=X' suffix = futures/FX). RR's outlook source covers these as
-//      well as real stocks/ETFs (asset_class='RR' alone doesn't
-//      distinguish XOP the ETF from SPX the index), and you can't actually
-//      place a simple buy order on an index or a yield curve. Confirmed
-//      live 2026-08-25: 5 of 37 qualifying buys were this category.
-//   2. Require the existing Tradability Score (_buyTradabilityScore,
-//      SYMBOL cell's 🎯 badge) to meet its own badge threshold
-//      (_TRADABILITY_BADGE_MIN). Reuses the already-validated LRR-dominant
-//      score instead of a new invented cutoff — "perfect" now means
-//      "would already show a 🎯 badge," not a separate concept.
+// The gate uses rr_action (Technical), not rr_bull_bear, which only says which RR rule table applied.
+// These buy tests drive New adds (by-account grid), the sort priority and the win-% badge. The Trade / Trade2
+// buttons that first used them were removed 2026-11-29.
 const _TECH_GATE_EXEMPT_SRC = ['RTA'];
-// Original (pre-2026-08-25) TASK_124 criteria only -- no tightening passes.
-// Kept standalone (not folded into the strict function below) so the new
-// "Non-Strict" button can compute loose-minus-strict.
-// 2026-10-28, user: Trade / Trade2 rules reset. Shared by both lists: Final Call is BM / BMN / BS and feasible;
-// Technical entry-ripe (RTA skips this); MACRO not Sell All / Sell To Min unless you already hold it;
-// macro instruments (index / futures / FX) and Fixed Income never show (Actionable view only).
-// The stop-breach check, the Tradability Score cut-off and the stop-breach rows are gone.
+// 2026-10-28, user: Final Call is BM / BMN / BS and feasible; Technical entry-ripe (RTA skips this); MACRO not
+// Sell All / Sell To Min unless you already hold it; macro instruments (index / futures / FX) and Fixed Income
+// never count. etl/export_trade_mode.py::_is_qualifying_buy is the server copy -- change both together.
+function _isFixedIncome(r) {
+  return (r.asset_class || '').toString().toLowerCase() === 'fixed income';
+}
 function _isTradeModeExcludedClass(r) {
   return r.is_macro_instrument === true || r.is_macro_instrument === 'true' || _isFixedIncome(r);
 }
@@ -1986,48 +1940,14 @@ function _isTradeModeHeldSell(r) {
 }
 // 2026-10-28, user: the "stop-breach rows" part of Trade is gone (a held stock with a breached stop only shows
 // if its Final Call is a sell).
-// 2026-10-28, user: Fixed Income funds (BUXX / CLOX / CLOZ) and macro instruments show in neither Trade nor
-// Trade2 -- only in the plain Actionable view.
-function _isFixedIncome(r) {
-  return (r.asset_class || '').toString().toLowerCase() === 'fixed income';
-}
-// Fixed Income is hidden while Trade or Trade2 is on, unless you are looking one up directly
-// (symbol search / multi-symbol / account).
-function _fiHidden(r) {
-  if (!_isFixedIncome(r)) return false;
-  const f = state.filters;
-  if (f.account || f.symbol_search) return false;
-  if (f.symbols_multi && f.symbols_multi.length) return false;
-  return !!(f.trade_mode || f.trade_mode_diff);
-}
-function _matchesTradeMode(r) {
-  if (_isTradeModeExcludedClass(r)) return false;
-  return _isTradeModeQualifyingBuy(r) || _isTradeModeHeldSell(r);
-}
 // "My" list (ref_my_stocks) membership -- state.mySymbols is loaded once in
 // loadSources() and kept current by the quick-add popover (see openMyPop).
 function _isMySymbol(r) {
   return !!(r.tos_symbol && state.mySymbols && state.mySymbols.has(r.tos_symbol.toUpperCase()));
 }
-// "Non-Strict" button (tradeModeDiffBtn) -- current Trade Mode stocks
-// WITHOUT the ones Strict also keeps: loose-qualifying buys minus
-// strict-qualifying buys. Held SA-sells/stop-breaches are identical under
-// both (Strict never touches them), so they cancel out of this difference
-// and don't appear here -- this view is buys-only by construction, which
-// matches its purpose (show what the tightening passes filtered out).
+// A buy that passes the shared tests but not the stricter ones (used by the sort priority).
 function _isTradeModeDiffBuy(r) {
   return _isTradeModeQualifyingBuyLoose(r) && !_isTradeModeQualifyingBuy(r);
-}
-function _matchesTradeModeDiff(r) {
-  // 2026-09-10: briefly excluded watchlist-gated rows here (!_buyNoiseGated)
-  // per an earlier ask, then reverted -- turned out the grid already gives
-  // those their own collapsed "Watchlist (n)" subsection under Trade2 (see
-  // renderGrid's r._watchlisted split below), same as the default view, so
-  // hiding them from Trade2 outright wasn't needed; they were never mixed
-  // into the main Trade2 rows to begin with.
-  // 2026-10-28, user: Fixed Income and macro instruments are in neither list (the shared test below also
-  // excludes them); Trade2 = buys that pass the shared test but are Buy To Min or have PVV AVOID.
-  return _isTradeModeDiffBuy(r);
 }
 // Numeric hit-rate badge for a qualifying Trade Mode row — the winning
 // source's 20d win rate from state.sourceScorecard, shown in place of the
@@ -2070,43 +1990,11 @@ function _sourceHitRateBadge(r) {
 // counts can reflect every other active filter.
 // All active filters combine with AND.
 function matchesBaseFilters(r) {
-  // TASK_124: Trade Mode replaces the default show_hidden suppression logic
-  // outright — its own criteria are the complete gate. Toggle OFF (default)
-  // leaves this whole block unreached, keeping OFF pixel-identical to before.
-  // 2026-09-10: Trade/Trade2/WL are independent, not mutually exclusive —
-  // each is checked on its own and OR'd, so with more than one on a row
-  // shows if it matches any one of them (was an if/else-if that only ever
-  // checked Trade's criteria when more than one was on, silently ignoring
-  // the rest). WL reuses _buyNoiseGated — the same unheld/not-yet-
-  // Technical-ripe gate the collapsed "Watchlist (n)" band already uses.
-  // 2026-09-13: "My" (ref_my_stocks) is EXCLUSIVE of Trade/Trade2/WL, not
-  // OR'd in like those three are with each other -- myOnlyBtn's click
-  // handler forces trade_mode/trade_mode_diff/watchlist_only off before
-  // setting my_only, so this branch and the one below never both apply.
-  // A My-list symbol only shows once it clears the SAME bar Trade (strict)
-  // or Trade2 (non-strict) already require -- My just narrows that result
-  // down to your tracked list, so it never "leaks" untracked/unactionable
-  // rows into the regular recommendations. See _isMySymbol below.
-  // 2026-10-03: My is no longer exclusive/overriding -- it is a plain narrowing filter
-  // (applied below, next to Held/watch) on top of whichever list is on. Today's old "My" =
-  // My + Trade + Trade2.
-  // TASK_153: the "Act (N)" chip picks its own rows (the stocks in Today's actions), so it
-  // skips the hidden-row rule below, same as Trade / Trade2 do.
+  // 2026-10-03: My is a plain narrowing filter (applied below, next to Held / watch).
+  // TASK_153: the "Act (N)" chip picks its own rows (the stocks in Today's actions).
   if (state.filters.act_only && !_liveActSet().has(r.tos_symbol)) return false;
   if (state.filters.plan_only && !_planSet().has(r.tos_symbol)) return false;     // 2026-11-14 My plan chip
-  if (state.filters.trade_mode || state.filters.trade_mode_diff || state.filters.watchlist_only) {
-    const tmOk = state.filters.trade_mode && _matchesTradeMode(r);
-    const tmdOk = state.filters.trade_mode_diff && _matchesTradeModeDiff(r);
-    const wlOk = state.filters.watchlist_only && _buyNoiseGated(r);
-    if (!tmOk && !tmdOk && !wlOk) return false;
-  } else if (!state.filters.show_hidden && !state.filters.act_only && !state.filters.plan_only) {
-    // When show_hidden is OFF, hide suppressed/$0 AMT/no-action/acted/unheld-remove
-    // rows -- same criteria as the grid's own "H" flag, via _hiddenReason (kept as
-    // a single source of truth after the two independently drifted, see its own
-    // 2026-09-15 comment on the SELL carve-out).
-    if (_hiddenReason(r)) return false;
-  }
-  if (_fiHidden(r)) return false;
+  if (state.filters.watchlist_only && !_buyNoiseGated(r)) return false;
   if (state.filters.source) {
     if (!_rowHasSource(r, state.filters.source)) return false;
     if (state.filters.side && _srcSide(r, state.filters.source) !== state.filters.side) return false;
@@ -2114,8 +2002,8 @@ function matchesBaseFilters(r) {
   if (state.filters.account) {
     const accts = r.held_accounts ? r.held_accounts.split(',').map(a => a.trim()) : [];
     if (!accts.includes(state.filters.account)) {
-      // 2026-11-20, user: stocks no account holds yet stay visible (they are the buy candidates) unless the "+ unheld" box is cleared
-      if (!(state.filters.show_unheld && !r.held_accounts)) return false;
+      // stocks no account holds yet stay visible (listed under New adds)
+      if (r.held_accounts) return false;
     }
   }
   if (state.filters.held_only) {
@@ -2221,12 +2109,6 @@ function applyClientFilter(opts) {
     if (!state.filters.asset_class && r._assetClass === 'Fixed Income' && !r.held_today
         && !state.filters.symbol_search
         && !(state.filters.symbols_multi && state.filters.symbols_multi.length)) return false;
-    // 2026-10-03 (user): in Trade / Trade2, Fixed Income is hidden in every case, even held or
-    // stop-breached (BUXX/CLOX/CLOZ were crowding the list). A picked Fixed Income Asset Class
-    // filter or a symbol search still shows them.
-    if ((state.filters.trade_mode || state.filters.trade_mode_diff) && !state.filters.asset_class
-        && r._assetClass === 'Fixed Income' && !state.filters.symbol_search
-        && !(state.filters.symbols_multi && state.filters.symbols_multi.length)) return false;
     if (state.filters.sector && (r.sector || 'Unclassified') !== state.filters.sector) return false;
     if (state.filters.industry && r.industry !== state.filters.industry) return false;
     if (state.filters.style && !_rowStyleLabels(r).includes(state.filters.style)) return false;
@@ -2235,15 +2117,9 @@ function applyClientFilter(opts) {
       const grp = _ACTION_GROUPS[state.filters.action];
       return grp ? grp.indexOf(_chipAction(r)) !== -1 : _chipAction(r) === state.filters.action;
     }
-    // 2026-10-03 (user): Trade / Trade2 / My already pick their own rows, so the Actionable
-    // toggle no longer applies on top of them (it hid stop-breached positions whose call was HOLD).
-    const _ownList = state.filters.trade_mode || state.filters.trade_mode_diff || state.filters.act_only || state.filters.plan_only;
-    if (state.filters.actionable_only && !_ownList) {
-      const a = _chipAction(r);
-      return a !== 'HOLD' && a !== 'NONE';
-    }
-    return true;
+    return _passesElseRules(r);
   });
+  state.rows = ActLayout.rowsIn(_layoutSections(state.rows));     // only what the ticked boxes leave on screen
   renderAssetClassSummary();
   renderSectorSummary();
   renderStyleSummary();
@@ -2252,6 +2128,42 @@ function applyClientFilter(opts) {
   renderIndustryFilter();
   renderGrid();
   _updateChgHeaderIdy();
+}
+
+// 2026-11-29: Hidden / Actionable narrow only the other unowned stocks under New adds. Holdings and New adds always show.
+function _passesElseRules(r) {
+  const f = state.filters;
+  if (f.act_only || f.plan_only || f.watchlist_only) return true;     // these pick their own rows
+  if (ActLayout.heldAccounts(r).length || ActLayout.isNewAdd(r, { qualifies: _isTradeModeQualifyingBuyLoose })) return true;
+  if (!f.show_hidden && _hiddenReason(r)) return false;
+  if (f.actionable_only) {
+    const a = _chipAction(r);
+    return a !== 'HOLD' && a !== 'NONE';
+  }
+  return true;
+}
+
+// Holdings with no row (mutual funds etc.) are listed only while no row filter is narrowing the grid.
+function _unratedShown() {
+  const f = state.filters;
+  const narrowing = f.action || f.source || f.sector || f.industry || f.asset_class || f.style || f.stopOnly
+    || f.etfchg_only || f.iichg_only || f.headwind_only || f.act_only || f.plan_only || f.watch_only
+    || f.watchlist_only || f.my_only || f.bull_prob_min > 0 || f.agreement_class || f.conviction !== 'any'
+    || (f.rr_min || 0) > 0 || (f.rr_max != null && f.rr_max < 100) || (f.quads && f.quads.length)
+    || Object.keys(state.colFilters || {}).length;
+  if (narrowing) return [];
+  const q = (f.symbol_search || '').toUpperCase(), list = f.symbols_multi || [];
+  return state.unrated.filter(u => (!q || u.symbol.toUpperCase().includes(q))
+    && (!list.length || list.includes(u.symbol.toUpperCase())));
+}
+
+function _layoutSections(rows) {
+  const f = state.filters;
+  return ActLayout.build(rows, {
+    codeOf: r => finalCall(r).code, qualifies: _isTradeModeQualifyingBuyLoose, picked: _pickedAccountShort(),
+    show: { sell: f.chk_sell, buy: f.chk_buy, neu: f.chk_new, hold: f.chk_hold },
+    entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: _unratedShown(),
+  });
 }
 
 // RR (Risk Range %) dual-thumb slider — same pattern as Universe's
@@ -2576,9 +2488,7 @@ function _posBreakdown(r) {
 
 // The picked account's own $ in this stock (shares in that account x current price), or null when no account is picked / it holds none.
 function _posSelectedAmt(r) {
-  if (!state.filters.account) return null;
-  const a = (state.allAccounts || []).find(x => x.account_number === state.filters.account);
-  const sn = a && a.short_name;
+  const sn = r._ctxAcct || _pickedAccountShort();
   const px = Number(r.last_price);
   if (!sn || !(px > 0)) return null;
   const h = (Array.isArray(r.held_by_account) ? r.held_by_account : []).find(x => x.name === sn);
@@ -2634,10 +2544,8 @@ function renderAccountFilter() {
 // Toolbar tooltips for the two filter groups: a name line, bullet lines, then the live
 // state (ON/OFF, or why the button is being ignored). Rendered by the [data-tip].tip-rich CSS.
 const _BTN_TIPS = {
-  showHidden: ['Hidden', ['Shows rows the normal view leaves out', 'Done, Skipped, Snoozed, no-action and $0-buy rows', 'Click while Trade, Trade2 or WL is on to switch to this view']],
-  actionableOnlyBtn: ['Actionable', ['Only rows with something to act on', 'Drops HOLD and NONE rows', 'Click while Trade or Trade2 is on to switch to this view']],
-  tradeModeBtn: ['Trade', ['Buys worth making now, sorted by Final Call action, then dollar-weighted edge', 'Plus sells on positions you hold', 'Index, futures, FX and Fixed Income never show here', 'Combine with Trade2 / WL to add their rows']],
-  tradeModeDiffBtn: ['Trade2 (near-miss)', ['Buys that Trade turned down', 'They are Buy To Min, or PVV is AVOID', 'Buys only: no sells', 'Sorted: above Trade+Trend lines first, then Technical action, then nearest LRR']],
+  showHidden: ['Hidden', ['Adds the other stocks left out under New adds', 'Done, Skipped, Snoozed, no-action and $0-buy rows']],
+  actionableOnlyBtn: ['Actionable', ['Narrows the other stocks under New adds to ones with something to act on', 'Your holdings and the New adds always show']],
   watchlistOnlyBtn: ['WL (waiting list)', ['Unheld buy ideas waiting for better entry timing', 'Technical not yet ready (not BS/BM)', 'Never includes positions you hold']],
   heldOnly: ['Held', ['Only symbols you own', 'Narrows whatever view is on']],
   myOnlyBtn: ['My', ['Only symbols on your tracked list', 'Narrows whatever view is on', 'Use the + button to edit the list']],
@@ -2645,10 +2553,8 @@ const _BTN_TIPS = {
 };
 function _refreshToolbarTips() {
   const f = state.filters;
-  const on = { showHidden: f.show_hidden, actionableOnlyBtn: f.actionable_only, tradeModeBtn: f.trade_mode,
-    tradeModeDiffBtn: f.trade_mode_diff, watchlistOnlyBtn: f.watchlist_only, heldOnly: f.held_only,
-    myOnlyBtn: f.my_only, watchOnlyBtn: f.watch_only };
-  const tradeOn = f.trade_mode || f.trade_mode_diff;
+  const on = { showHidden: f.show_hidden, actionableOnlyBtn: f.actionable_only, watchlistOnlyBtn: f.watchlist_only,
+    heldOnly: f.held_only, myOnlyBtn: f.my_only, watchOnlyBtn: f.watch_only };
   const ignored = {};
   for (const id in _BTN_TIPS) {
     const b = $(id); if (!b) continue;
@@ -2661,24 +2567,17 @@ function _refreshToolbarTips() {
   }
 }
 
-function _syncTradeModeButtons() {
+function _syncViewButtons() {
   const f = state.filters;
-  const tradeModeBtn = $('tradeModeBtn');
-  if (tradeModeBtn) tradeModeBtn.classList.toggle('active', !!f.trade_mode);
-  const tradeModeDiffBtn = $('tradeModeDiffBtn');
-  if (tradeModeDiffBtn) tradeModeDiffBtn.classList.toggle('active', !!f.trade_mode_diff);
-  const watchlistOnlyBtn = $('watchlistOnlyBtn');
-  if (watchlistOnlyBtn) watchlistOnlyBtn.classList.toggle('active', !!f.watchlist_only);
-  const myOnlyBtn = $('myOnlyBtn');
-  if (myOnlyBtn) myOnlyBtn.classList.toggle('active', !!f.my_only);
-  // Actionable / Hidden show as unselected while Trade / Trade2 / WL overrides them.
-  const tmOn = !!(f.trade_mode || f.trade_mode_diff);
-  const aoBtn = $('actionableOnlyBtn');
-  if (aoBtn) aoBtn.classList.toggle('active', !!f.actionable_only && !tmOn);
-  const shBtn = $('showHidden');
-  if (shBtn) shBtn.classList.toggle('active', !!f.show_hidden && !(tmOn || f.watchlist_only));
+  const set = (id, on) => { const b = $(id); if (b) b.classList.toggle('active', !!on); };
+  set('watchlistOnlyBtn', f.watchlist_only);
+  set('myOnlyBtn', f.my_only);
+  set('actionableOnlyBtn', f.actionable_only);
+  set('showHidden', f.show_hidden);
+  for (const [id, key] of Object.entries(_VIEW_CHECKS)) { const c = $(id); if (c) c.checked = !!f[key]; }
   _refreshToolbarTips();
 }
+const _VIEW_CHECKS = { chkSell: 'chk_sell', chkBuy: 'chk_buy', chkNew: 'chk_new', chkHold: 'chk_hold' };
 
 function syncFilterUi() {
   // Sync all UI elements to current state.filters
@@ -2694,14 +2593,7 @@ function syncFilterUi() {
     _refreshToolbarTips();
   }
   const acctFilter = $('accountFilter'); if (acctFilter) acctFilter.value = f.account || '';
-  const su = $('showUnheld'); if (su) su.checked = f.show_unheld !== false;
-  const showHidden = $('showHidden');
-  if (showHidden) {
-    // 2026-10-15, user: unselected (no strikethrough) while Trade / Trade2 / WL is on.
-    showHidden.classList.toggle('active', !!f.show_hidden && !(f.trade_mode || f.trade_mode_diff || f.watchlist_only));
-    _refreshToolbarTips();
-  }
-  _syncTradeModeButtons();
+  _syncViewButtons();
   const multiSymBtn = $('multiSymBtn');
   if (multiSymBtn) multiSymBtn.classList.toggle('active', !!(f.symbols_multi && f.symbols_multi.length));
   const sym = $('symbolSearch');        if (sym) sym.value = f.symbol_search || '';
@@ -2719,32 +2611,23 @@ function syncFilterUi() {
   document.querySelectorAll('#convictionCtrl button').forEach(b => {
     b.classList.toggle('seg-active', b.dataset.conv === f.conviction);
   });
-  // actionable_only toggle
-  const aoBtn = $('actionableOnlyBtn');
-  if (aoBtn) {
-    // 2026-10-15, user: Actionable shows as unselected while Trade / Trade2 is on (it is not in use).
-    aoBtn.classList.toggle('active', !!f.actionable_only && !(f.trade_mode || f.trade_mode_diff));
-    _refreshToolbarTips();
-  }
 }
 
 // A Source/Account/Symbol/P(up) lookup is a targeted search — the row(s) it
 // names shouldn't be silently swallowed by an unrelated toggle (Positions
-// Only / Active Only / Actionable Only / Trade / Trade2 / WL) left on from
+// Only / Active Only / Actionable Only / Sell / Buy / New / Hold / WL) left on from
 // earlier browsing. Reset those to their "show everything" state whenever
 // one of the lookup filters is actively set to a non-empty value.
-// 2026-09-02, toolbar-consistency review: trade_mode_diff was missing here
-// (only trade_mode was reset) -- picking a Source/Account while Trade2 was
-// on left the "targeted search" silently narrowed by it. 2026-09-10: added
-// watchlist_only (WL) same reasoning.
 function _resetToggleFiltersForLookup() {
   const f = state.filters;
   f.held_only = false;
   f.show_hidden = true;
   f.actionable_only = false;
   f.watch_only = false;
-  f.trade_mode = false;
-  f.trade_mode_diff = false;
+  f.chk_sell = true;
+  f.chk_buy = true;
+  f.chk_new = true;
+  f.chk_hold = true;
   f.watchlist_only = false;
   f.my_only = false;
   syncFilterUi();
@@ -2767,7 +2650,7 @@ function _updateColFilterChip() {
 
 function clearAllFilters() {
   const f = state.filters;
-  f.action = ''; f.source = ''; f.side = ''; f.account = ''; f.show_unheld = true; f.held_only = false;
+  f.action = ''; f.source = ''; f.side = ''; f.account = ''; f.chk_sell = true; f.chk_buy = true; f.chk_new = true; f.chk_hold = true; f.held_only = false;
   f.show_hidden = false; f.actionable_only = true; f.watch_only = false;
   f.symbol_search = ''; f.conviction = 'any';
   f.bull_prob_min = 0;
@@ -2777,6 +2660,7 @@ function clearAllFilters() {
   f.sector = ''; f.style = ''; f.asset_class = ''; f.industry = '';
   f.rr_min = 0; f.rr_max = 100;
   state.colFilters = {};
+  _resetHoldToggles();
   const bpEl = $('bullProbFilter'); if (bpEl) bpEl.value = '0';
   const agEl = $('agreementFilter'); if (agEl) agEl.value = '';
   const sfEl = $('sectorFilter'); if (sfEl) sfEl.value = '';
@@ -3014,9 +2898,7 @@ function _hasPositiveEdge(row) {
 // the Acct dropdown (that account's own floor/max from r.account_sizes), else it means
 // every account is there (the server's suppressed_reason; nothing is added).
 function _acctSizeFor(r) {
-  if (!state.filters.account) return null;
-  const a = state.allAccounts.find(x => x.account_number === state.filters.account);
-  const sn = a && a.short_name;
+  const sn = r._ctxAcct || _pickedAccountShort();
   return (sn && (r.account_sizes || []).find(x => x.name === sn)) || null;
 }
 // Returns null (not at target) or {scope: 'every account' | account short name, lines: [...]}.
@@ -4193,7 +4075,7 @@ function _gridActHtml(r) {
   if (r._amt_noroom) return `<span class="amt-primary" style="color:#dc2626;text-decoration:line-through;">${act(r._amt)}</span><div style="font-size:9px;color:#dc2626;font-weight:600;white-space:nowrap;" title="${escapeHtml('• Plan limit: ' + r._amt_acct_why + ', so this account cannot buy it now\n• Suggested trade: ' + _amtK(r._amt))}">${escapeHtml(r._amt_acct_why)}</div>`;
   if (r._amt_acct != null) return `<span class="amt-primary" ${col} title="${escapeHtml('• ' + act(r._amt_acct) + ': ' + (finalCall(r).side === 'buy' ? 'Plan limit, ' : '') + r._amt_acct_why + '\n• Suggested trade before that limit: ' + _amtK(r._amt))}">${act(r._amt_acct)}</span><div style="font-size:9px;color:#9ca3af;white-space:nowrap;" title="${escapeHtml(r._amt_acct_why)}">of ${_amtK(r._amt)} &middot; ${escapeHtml(r._amt_acct_why)}</div>`;
   if (!r._amt) {
-    const sn = _pickedAccountShort();
+    const sn = r._ctxAcct || _pickedAccountShort();
     return `<span class="amt-primary" ${col} title="${escapeHtml(_zeroTip((r.account_sizes || []).find(a => a.name === sn), finalCall(r).side, r.tos_symbol))}">${r._amtUnknown ? 'Act $—' : 'Act $0'}</span>`;
   }
   return `<span class="amt-primary" ${col}>${act(r._amt)}</span>`;
@@ -5104,11 +4986,6 @@ function initSorting() {
 // hid everything" (action chip / actionable-only filtered a non-empty
 // baseRows down to zero), each with the right message + affordance.
 function _emptyStateHtml() {
-  // TASK_124: Trade Mode empty state — positive framing, distinct from the
-  // "all caught up" / "filters hid everything" messages below.
-  if (state.filters.trade_mode && state.rows.length === 0) {
-    return 'No trades today — nothing passed the playbook checks.';
-  }
   if (state.allRows.length > 0 && state.baseRows.length === 0) {
     return `All caught up for ${escapeHtml(state.date || '')}.`;
   }
@@ -5133,9 +5010,8 @@ function renderGrid() {
     r._fc_side     = fc.side;
     // TASK_124: Trade Mode's own criteria already narrows to entry-ripe
     // qualifying buys — never band these into the collapsed Watchlist.
-    r._watchlisted = (state.filters.trade_mode || state.filters.act_only || state.filters.plan_only) ? false : _buyNoiseGated(r);
+    r._watchlisted = (state.filters.act_only || state.filters.plan_only) ? false : _buyNoiseGated(r);
     r._actionInfo = _actionedInfo(r);
-    r._parkedActioned = !!r._actionInfo;   // 2026-10-02: parked in every view (was Trade view only; else just dimmed)
     r._priority = _computePriority(r);
     r._pvv_rank = _pvvRank(r.pvv_decision);
   }
@@ -5145,175 +5021,86 @@ function renderGrid() {
   updateSortIndicators();
   const tb = $('actBody');
   tb.innerHTML = '';
+  const sections = _layoutSections(state.rows);
   const total = state.rows.length;
   $('rowCount').textContent = `${total} row${total === 1 ? '' : 's'}`;
   _updateColFilterChip();
   const emptyEl = $('emptyState');
   if (emptyEl) {
-    emptyEl.style.display = total === 0 ? 'block' : 'none';
-    if (total === 0) emptyEl.innerHTML = _emptyStateHtml();
+    emptyEl.style.display = sections.length === 0 ? 'block' : 'none';
+    if (sections.length === 0) emptyEl.innerHTML = _emptyStateHtml();
   }
-
-  // TASK_120 buy-noise gate: split watchlisted rows (unheld ADD/BMN, Technical
-  // not in _ENTRY_RIPE_TECH) out of the main sequence into a collapsed
-  // "Watchlist (n)" band, regardless of the active column sort — a custom
-  // header-sort shouldn't resurface the buy-noise flood the gate exists to
-  // hide. Within the band, always ordered by dollar-weighted edge desc (same
-  // scoring used across the ranked tiers) so the best-of-the-rest rises to
-  // the band's top.
-  const mainRows  = state.rows.filter(r => !r._watchlisted && !r._parkedActioned);
-  const parkedRows = state.rows.filter(r => r._parkedActioned);
-  // TASK_122: within a group of equal/near-equal score (|diff| < _NEW_TIEBREAK_EPS),
-  // a NEW-pilled row (winning source's snapshot just landed for this anchor —
-  // see _isNewSnapshot()) sorts first so fresh list arrivals surface near the
-  // band's top instead of being buried under older gated rows with a
-  // marginally higher score. Never changes which band a row is in — display
-  // order only.
-  const watchRows = state.rows.filter(r => r._watchlisted)
-    .sort((a, b) => {
-      const diff = _dollarWeightedScore(b) - _dollarWeightedScore(a);
-      if (Math.abs(diff) < _NEW_TIEBREAK_EPS && a._isNew !== b._isNew) {
-        return a._isNew ? -1 : 1;
-      }
-      return diff;
-    });
-  // Auto-expand (without flipping the sticky manual toggle) whenever an
-  // active filter/search narrows the grid and could have a match inside the
-  // band — nothing filters/search touch is ever permanently hidden.
-  const filtersActive = !!(state.filters.symbol_search || state.filters.action ||
-    state.filters.source || state.filters.account || state.filters.held_only ||
-    state.filters.conviction !== 'any' || state.filters.bull_prob_min > 0 ||
-    state.filters.agreement_class || state.filters.stopOnly ||
-    state.filters.etfchg_only || state.filters.iichg_only || state.filters.headwind_only ||
-    state.filters.act_only || state.filters.plan_only || state.filters.watchlist_only ||
-    (state.filters.symbols_multi && state.filters.symbols_multi.length));
-  const bandExpanded = state.watchlistExpanded || (filtersActive && watchRows.length > 0);
+  state.actionRows = ActLayout.rowsIn(sections, ['act', 'new'], i => !i.other);
 
   // Cached so copySymbols() can copy exactly what's on screen right now.
-  // Must match DOM append order below (mainRows, then watchRows when the
-  // band is expanded) -- state.rows alone is sorted by the active column
-  // sort, which is a different order once the watchlist band is expanded.
-  const parkExpanded = state.recentBuyExpanded || (filtersActive && parkedRows.length > 0);
-  let visibleRows = bandExpanded ? mainRows.concat(watchRows) : mainRows;
-  if (parkExpanded) visibleRows = visibleRows.concat(parkedRows);
-  state.visibleRows = visibleRows;
-
-  for (const r of mainRows) {
-    tb.appendChild(_buildRowEl(r));
-  }
-
-  if (watchRows.length > 0) {
-    tb.appendChild(_watchlistBandRowEl(watchRows.length, bandExpanded));
-    if (bandExpanded) {
-      for (const r of watchRows) {
-        const tr = _buildRowEl(r);
-        tr.classList.add('row-watchlisted');
-        // No dedicated stylesheet rule for .row-watchlisted (display-layer-only
-        // change, actionable.js only) — mute inline, matching the low_confidence
-        // row treatment used elsewhere in this file.
-        tr.style.opacity = '0.75';
-        tb.appendChild(tr);
+  const visible = new Set();
+  for (const sec of sections) {
+    for (const g of sec.groups) {
+      const open = _groupOpen(g.key, sec.key);
+      tb.appendChild(_groupRowEl(g, sec.key, open));
+      if (!open) continue;
+      for (const item of g.items) {
+        tb.appendChild(_buildRowEl(item.row, { section: sec.key, account: item.account, warn: item.warn, other: item.other }));
+        visible.add(item.row);
       }
+      for (const u of g.unrated) tb.appendChild(_unratedRowEl(u));
     }
   }
-
-  if (parkedRows.length > 0) {
-    tb.appendChild(_actionedBandRowEl(parkedRows.length, parkExpanded, parkedRows));
-    if (parkExpanded) {
-      for (const r of parkedRows) {
-        const tr = _buildRowEl(r);
-        tr.classList.remove('row-acted'); tr.style.opacity = '';   // band already separates them
-        tb.appendChild(tr);
-      }
-    }
-  }
-
+  state.visibleRows = Array.from(visible);
 }
 
-// Collapsed/expand toggle row for the Watchlist band (TASK_120 buy-noise
-// gate). One <tr><td colspan> spanning every grid column (21 — keep in sync
-// with the <th data-col> count in actionable.html); clicking toggles
-// state.watchlistExpanded and re-renders.
-function _watchlistBandRowEl(count, expanded) {
+// Holds start closed; picking an account, ticking only Hold, a search or a pick-your-own-rows filter opens them. A click
+// wins until the Acct choice changes (_resetHoldToggles).
+function _resetHoldToggles() {
+  for (const k of Object.keys(state.secOpen)) if (k.startsWith('hold:')) delete state.secOpen[k];
+}
+
+function _groupOpen(key, section) {
+  if (state.secOpen[key] !== undefined) return state.secOpen[key];
+  if (section === 'act' || section === 'new') return true;
+  const f = state.filters;
+  const holdOnly = f.chk_hold && !f.chk_sell && !f.chk_buy && !f.chk_new;
+  if (f.account || holdOnly || f.symbol_search || (f.symbols_multi && f.symbols_multi.length) || f.watch_only) return true;
+  return !!(f.act_only || f.plan_only);
+}
+
+function _bandRowEl(html, cssText) {
   const tr = document.createElement('tr');
   tr.className = 'watchlist-band-row';
   const td = document.createElement('td');
-  td.colSpan = 22;
-  td.style.cssText = 'padding:6px 10px;background:#f8fafc;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;';
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.style.cssText = 'display:flex;align-items:center;gap:6px;background:none;border:none;cursor:pointer;'
-    + 'font-size:11px;font-weight:600;color:#64748b;padding:2px 0;width:100%;text-align:left;';
-  btn.title = 'Unheld ADD/BMN rows where Technical (rr_action) is not BS or BM — parked here instead '
-    + 'of Tier 1 until entry timing improves. Click to expand/collapse.';
-  btn.innerHTML = `<span style="display:inline-block;width:10px;">${expanded ? '&#9660;' : '&#9654;'}</span>`
-    + `<span>Watchlist (${count})</span>`
-    + `<span style="font-weight:400;color:#94a3b8;">— unheld buys, entry not yet ripe (Technical not BS/BM)</span>`;
-  btn.addEventListener('click', () => {
-    state.watchlistExpanded = !state.watchlistExpanded;
-    renderGrid();
-  });
-  td.appendChild(btn);
+  td.colSpan = document.querySelectorAll('#actGrid thead th').length || 1;
+  td.style.cssText = cssText;
+  td.innerHTML = html;
   tr.appendChild(td);
   return tr;
 }
 
-// Collapsed/expand toggle row for the "Actioned today (n)" band (Trade view).
-// Same shape as the Watchlist band above.
-function _actionedBandRowEl(count, expanded, rows) {
-  const tr = document.createElement('tr');
-  tr.className = 'watchlist-band-row';
-  const td = document.createElement('td');
-  td.colSpan = 22;
-  td.style.cssText = 'padding:6px 10px;background:#f8fafc;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;';
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.style.cssText = 'display:flex;align-items:center;gap:6px;background:none;border:none;cursor:pointer;'
-    + 'font-size:11px;font-weight:600;color:#7c3aed;padding:2px 0;width:100%;text-align:left;';
-  btn.title = 'Symbols you bought, sold or marked Done today — parked here instead of the main list. '
-    + 'The signal is unchanged. SELL ALL and breached stops are never parked. Click to expand/collapse.';
-  btn.innerHTML = `<span style="display:inline-block;width:10px;">${expanded ? '&#9660;' : '&#9654;'}</span>`
-    + `<span>Actioned today (${count})</span>`
-    + `<span style="font-weight:400;color:#94a3b8;">— bought, sold or marked Done today</span>`;
-  btn.addEventListener('click', () => {
-    state.recentBuyExpanded = !state.recentBuyExpanded;
-    renderGrid();
-  });
-  // "Move all to main list": undoes Done on every Done-only row in the band. Rows parked
-  // because you actually bought/sold today stay (those come from trade files).
-  const doneRows = (rows || []).filter(r => r._actionInfo);
-  const wrap = document.createElement('div');
-  wrap.style.cssText = 'display:flex;align-items:center;gap:12px;';
-  btn.style.width = 'auto'; btn.style.flex = '1';
-  wrap.appendChild(btn);
-  if (doneRows.length > 0) {
-    const mv = document.createElement('button');
-    mv.type = 'button';
-    mv.textContent = `Move all to main list (${doneRows.length})`;
-    mv.title = 'Move every row in this band back to the main list (undoes Done; bought/sold rows stay out of the band until you reload).';
-    mv.style.cssText = 'background:none;border:none;cursor:pointer;font-size:11px;font-weight:600;'
-      + 'color:#2563eb;text-decoration:underline;padding:2px 0;white-space:nowrap;';
-    mv.addEventListener('click', () => moveAllDoneToMain(doneRows, 0));
-    wrap.appendChild(mv);
+// Clickable header of one account (or of New adds) with its counts.
+function _groupRowEl(g, section, open) {
+  const count = side => g.items.filter(i => i.side === side).length;
+  let counts;
+  if (section === 'act') {
+    counts = [['sell', 'sell'], ['buy', 'buy']].filter(([s]) => count(s)).map(([s, w]) => `${count(s)} ${w}`).join(' · ');
+  } else if (section === 'new') {
+    const others = g.items.filter(i => i.other).length;
+    counts = String(g.items.length - others) + (others ? ` + ${others} other` : '');
+  } else {
+    counts = String(g.items.length + g.unrated.length);
   }
-  td.appendChild(wrap);
-  tr.appendChild(td);
+  const tr = _bandRowEl(
+    `<span style="display:inline-block;width:14px;">${open ? '&#9660;' : '&#9654;'}</span>`
+    + `${escapeHtml(g.title)}${section === 'hold' ? ' holds' : ''} <span style="font-weight:400;color:#64748b;">(${counts})</span>`,
+    'padding:5px 10px;font-size:11px;font-weight:700;color:#1e293b;cursor:pointer;background:#f1f5f9;'
+    + 'border-bottom:1px solid #e2e8f0;');
+  tr.dataset.group = g.key;
+  tr.addEventListener('click', () => { state.secOpen[g.key] = !open; renderGrid(); });
   return tr;
 }
 
-async function moveAllDoneToMain(doneRows, staying) {
-  const day = doneRows[0] && doneRows[0]._actionInfo.date;
-  const set = _unparkedSet(day);
-  for (const r of doneRows) if (!r._actionInfo.doneOnly) set.add(r.tos_symbol);
-  try { localStorage.setItem('act_unparked_' + day, JSON.stringify([...set])); } catch (e) {}
-  const toUndo = doneRows.filter(r => r._actionInfo.doneOnly || r.done_today);
-  const res = await Promise.allSettled(toUndo.map(r =>
-    fetchJson(`/api/actionable/${encodeURIComponent(r.tos_symbol)}/action?date=${encodeURIComponent(state.date)}`, { method: 'DELETE' })));
-  const failed = res.filter(x => x.status !== 'fulfilled').length;
-  const ok = doneRows.length - failed;
-  showStatus(`Moved ${ok} to main list`
-    + (failed ? `; ${failed} failed` : ''), failed ? 'error' : 'success', 3500);
-  await loadActionable({ preserveState: true });
+// A holding the dashboard does not rate (no row in /api/actionable), e.g. a mutual fund.
+function _unratedRowEl(u) {
+  return _bandRowEl(`<strong>${escapeHtml(u.symbol)}</strong> &nbsp; ${_amtK(u.value)} held &nbsp; `
+    + '<span style="color:#94a3b8;">No call</span>', 'padding:5px 24px;font-size:11px;color:#475569;');
 }
 
 // Td/Tn diagonal-arrow chip — same convention as the macro rail at the
@@ -5348,16 +5135,26 @@ function _technicalDurHtml(r) {
   return `<div style="display:flex;gap:4px;">${_durArrow(tradeSig, 'Td')}${_durArrow(trendSig, 'Tn')}</div>`;
 }
 
-// Builds one <tr> for the main grid or an expanded Watchlist band row.
-// Extracted from renderGrid (TASK_120) so both share identical row markup.
-function _buildRowEl(r) {
+// Builds one <tr> of the grid. ctx = {section, account, warn}: in an account's section the dollar cells are
+// that account's (a stock held in two accounts has two rows).
+function _buildRowEl(r, ctx) {
+    const acct = (ctx && ctx.account) || '';
+    if (!acct) return _rowEl(r, ctx);
+    const picked = _pickedAccountShort();
+    r._ctxAcct = acct;
+    if (!picked) _setRowAmt(r, acct);
+    try { return _rowEl(r, ctx); }
+    finally { delete r._ctxAcct; if (!picked) _setRowAmt(r, ''); }
+}
+
+function _rowEl(r, ctx) {
     const tr = document.createElement('tr');
     const _ua = (r.last_user_action || '').toUpperCase();
     const isActed = r._rowActed || _ua === 'DONE' || _ua === 'SKIPPED' || _ua === 'OVERRIDDEN';
     if (isActed) tr.classList.add('row-acted');
     // Dim only where the row stays in the main list (non-Trade views); in Trade view the
     // parked row already sits in its own band, so no dim there (user, 2026-10-01).
-    if (r._actionInfo) { tr.classList.add('row-actioned-today'); if (!r._parkedActioned) tr.style.opacity = '0.6'; }
+    if (r._actionInfo) { tr.classList.add('row-actioned-today'); tr.style.opacity = '0.6'; }
     if (r.stop_breached) tr.classList.add('row-stop-breach');
     if (_heldAtTarget(r)) { tr.classList.add('row-at-target'); if (!tr.style.opacity) tr.style.opacity = '0.55'; }
     if (r.conviction_hold && r.conviction_direction === 'AVOID' && r._fc_side === 'buy') {
@@ -5368,7 +5165,16 @@ function _buildRowEl(r) {
     if (r.watch_triggered && !r.watch_reviewed) tr.classList.add('row-watch-triggered');
     tr.dataset.sym = r.tos_symbol;
 
-    const hitRateBadge = state.filters.trade_mode ? _sourceHitRateBadge(r) : '';
+    const hitRateBadge = ctx && (ctx.section === 'act' || ctx.section === 'new') && !ctx.other ? _sourceHitRateBadge(r) : '';
+    const otherHtml = ctx && ctx.other
+      ? '<div style="font-size:9px;color:#94a3b8;white-space:nowrap;" title="Nobody holds it and it did not pass the New add tests">not a new add</div>'
+      : '';
+    const warn = ctx && ctx.warn;
+    const warnHtml = warn
+      ? `<div style="font-size:9px;font-weight:700;color:#b45309;cursor:help;white-space:nowrap;" title="${escapeHtml(
+          '• Today\'s actions' + (warn.listedOn ? ' (' + warn.listedOn + ' list)' : '') + ' says something else\n• ' + warn.text)}">`
+        + `⚠ Today: ${warn.side === 'sell' ? 'sell' : 'buy'}</div>`
+      : '';
 
     // TrTnBBRskRng cell: run action through actionDisplay; attach rr-action-cell for hover tooltip
     const rrRaw = r.rr_action || '';
@@ -5511,6 +5317,8 @@ function _buildRowEl(r) {
             : ''}
           ${hitRateBadge ? '<div style="margin-top:1px;">' + hitRateBadge + '</div>' : ''}
           ${_actionTagHtml(r)}
+          ${warnHtml}
+          ${otherHtml}
         </div>
       </td>
       <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}</div></td>
@@ -5724,7 +5532,7 @@ async function inlineAction(sym, action, opts) {
 
 // ── Pass 3: Focus mode ─────────────────────────────────────────────────────
 function _focusRows() {
-  return state.rows.filter(r => !r._rowActed);
+  return state.actionRows.filter(r => !r._rowActed);
 }
 
 function openFocusMode() {
@@ -7346,22 +7154,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (e.target.closest('#emptyClearFiltersBtn')) clearAllFilters();
   });
 
-  // TASK_124: Trade always starts ON on entering the screen — not
-  // persisted across visits (the user explicitly wants it re-armed every
-  // time, not remembered from a prior session). 2026-08-28: Strict is no
-  // longer a separate sub-toggle (state.filters.trade_mode_strict retired)
-  // -- Trade's own gate is always the strict one now; trade_mode_diff
-  // (the Trade2 button) is its alternate view, off by default same
-  // re-armed-every-visit convention. 2026-09-10: the three (Trade/Trade2/
-  // WL) are no longer forced mutually exclusive (see matchesBaseFilters).
-  // WL (watchlist_only) off by default, same convention.
-  // TASK_153 (2026-10-12, user): one combined "Today's actions" list -- Buy ideas
-  // there are the Trade buys, so Trade no longer starts ON (and its toolbar
-  // button is gone). Trade2 and WL keep working; _isTradeModeQualifyingBuy and
-  // the other Trade helpers stay (Buy ideas / Trade2 / WL / the nightly email use them).
-  // 2026-10-15, user: Trade starts ON again (the button is back in the toolbar).
-  state.filters.trade_mode = true;
-  state.filters.trade_mode_diff = false;
   state.filters.watchlist_only = false;
   state.filters.my_only = false;
 
@@ -7467,10 +7259,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('accountFilter').addEventListener('change', async (e) => {
     // 2026-10-22, user: account is applied on top of the existing filters (no toggle reset).
     state.filters.account = e.target.value;
+    _resetHoldToggles();
     await _fetchAcctRoom();           // 2026-11-20: the account's Held / Max / Bucket / Planned columns
     applyClientFilter();
   });
-  if ($('showUnheld')) $('showUnheld').addEventListener('change', (e) => { state.filters.show_unheld = e.target.checked; applyClientFilter(); });
+  for (const [id, key] of Object.entries(_VIEW_CHECKS)) {
+    const c = $(id);
+    if (c) c.addEventListener('change', (e) => { state.filters[key] = e.target.checked; applyClientFilter(); });
+  }
   $('heldOnly').addEventListener('click', () => {
     state.filters.held_only = !state.filters.held_only;
     $('heldOnly').classList.toggle('active', state.filters.held_only);
@@ -7479,15 +7275,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   $('showHidden').addEventListener('click', () => {
     const f = state.filters;
-    if (f.trade_mode || f.trade_mode_diff || f.watchlist_only) {
-      // Trade / Trade2 / WL override Show hidden; clicking it switches to that view.
-      f.trade_mode = false;
-      f.trade_mode_diff = false;
-      f.watchlist_only = false;
-      f.show_hidden = true;
-    } else {
-      f.show_hidden = !f.show_hidden;
-    }
+    f.show_hidden = !f.show_hidden;
     if (f.show_hidden) f.actionable_only = false;     // 2026-11-20, user: Hidden does not switch Actionable on (it would drop the rows Hidden is meant to show)
     syncFilterUi();
     // H column (U4) only renders when show_hidden is on.
@@ -7527,37 +7315,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
   _syncQuadButtons();
-  // TASK_124: Trade toggle — always starts ON (see above); not persisted,
-  // so toggling off only lasts for the current page session. 2026-09-10:
-  // renamed from "Trade Mode"/"Non-Strict" to Trade/Trade2, and no longer
-  // forced mutually exclusive with Trade2 — both active at once shows rows
-  // matching either set (see matchesBaseFilters). Active-class sync moved
-  // into the shared _syncTradeModeButtons().
-  const tradeModeBtn = $('tradeModeBtn');
-  if (tradeModeBtn) {
-    tradeModeBtn.addEventListener('click', () => {
-      state.filters.trade_mode = !state.filters.trade_mode;
-      _syncTradeModeButtons();
-      // Trade also controls whether suppressed rows (e.g. STOP BREACHED)
-      // are fetched from the API — needs a full reload, not just a re-filter.
-      loadActionable();
-    });
-  }
-  // 2026-08-28: Trade2 button -- current Trade stocks WITHOUT the ones
-  // Strict also keeps (was the old Strict sub-toggle's DOM slot; Strict
-  // itself is no longer optional, see _isTradeModeQualifyingBuy). 2026-09-10:
-  // no longer forced mutually exclusive with Trade -- see Trade's own click
-  // handler comment above. Still needs the same full reload Trade's own
-  // toggle does (same show_suppressed fetch-param dependency), not just a
-  // re-filter.
-  const tradeModeDiffBtn = $('tradeModeDiffBtn');
-  if (tradeModeDiffBtn) {
-    tradeModeDiffBtn.addEventListener('click', () => {
-      state.filters.trade_mode_diff = !state.filters.trade_mode_diff;
-      _syncTradeModeButtons();
-      loadActionable();
-    });
-  }
   // 2026-09-10: "WL" button -- same seg-ctrl group as Trade/Trade2, exposes
   // the collapsed "Watchlist (n)" band's own gate (_buyNoiseGated) as its
   // own toggle so it can be combined with Trade/Trade2 instead of only
@@ -7569,7 +7326,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (watchlistOnlyBtn) {
     watchlistOnlyBtn.addEventListener('click', () => {
       state.filters.watchlist_only = !state.filters.watchlist_only;
-      _syncTradeModeButtons();
+      _syncViewButtons();
       applyClientFilter();
     });
   }
@@ -7579,7 +7336,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (myOnlyBtn) {
     myOnlyBtn.addEventListener('click', () => {
       state.filters.my_only = !state.filters.my_only;
-      _syncTradeModeButtons();
+      _syncViewButtons();
       applyClientFilter();
     });
   }
@@ -7681,15 +7438,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Actionable-only toggle
   $('actionableOnlyBtn').addEventListener('click', () => {
     const f = state.filters;
-    if (f.trade_mode || f.trade_mode_diff) {
-      // Trade / Trade2 override Actionable; clicking it switches to the Actionable view.
-      f.trade_mode = false;
-      f.trade_mode_diff = false;
-      f.actionable_only = true;
-      syncFilterUi();
-      loadActionable();   // Trade also controls whether suppressed rows are fetched
-      return;
-    }
     f.actionable_only = !f.actionable_only;
     syncFilterUi();
     applyClientFilter();

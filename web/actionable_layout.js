@@ -1,0 +1,115 @@
+/* Actionable grid order (2026-11-29): each account's sells and buys, then new adds (followed by the other stocks
+ * nobody holds, marked other), then each account's holds. Pure functions (no DOM) so they can be tested with node. The daily brief email uses the
+ * same order (etl/daily_brief.py) -- keep the two in step. See docs/actionable_logic.md. */
+(function (root) {
+  'use strict';
+
+  const SELL = ['SA', 'SS', 'STM'];
+  const BUY = ['BM', 'BS', 'BMN'];
+  const NEW_ORDER = { BM: 0, BS: 1, BMN: 2 };
+
+  function sideOf(code) {
+    const c = String(code || '').toUpperCase();
+    return SELL.includes(c) ? 'sell' : BUY.includes(c) ? 'buy' : 'hold';
+  }
+
+  function heldAccounts(r) {
+    return (r.held_by_account || []).filter(h => Number(h.qty) > 0).map(h => h.name);
+  }
+
+  // symbol -> {text, lines, listedOn} for the "Today's actions" Do today / Consider lists (the live payload)
+  function todaysEntries(live) {
+    const today = (live && live.today) || {};
+    const stocks = (live && live.stocks) || {};
+    const out = {};
+    for (const e of (today.must || []).concat(today.consider || [])) {
+      const lines = ((stocks[e.symbol] || {}).lines || [])
+        .filter(l => !l.small && (l.tier === 'MUST' || l.tier === 'CONSIDER'));
+      out[e.symbol] = { text: e.text || '', lines: lines, listedOn: (live && live.plan_date) || '' };
+    }
+    return out;
+  }
+
+  // The Today's-actions line for this account when it says something else than the Final Call, else null.
+  function warnFor(entry, account, code) {
+    const c = String(code || '').toUpperCase();
+    for (const l of (entry && entry.lines) || []) {
+      if (l.account !== account) continue;
+      const sellAllDiffers = l.side === 'sell' && (l.signal === 'SELL_ALL') !== (c === 'SA');
+      if (l.side !== sideOf(c) || sellAllDiffers) return { side: l.side, text: entry.text, listedOn: entry.listedOn };
+    }
+    return null;
+  }
+
+  // A stock nobody holds that passes the shared buy tests (o.qualifies); no futures.
+  function isNewAdd(r, o) {
+    return !heldAccounts(r).length && !r.held_today && !String(r.tos_symbol || '').startsWith('/') && !!o.qualifies(r);
+  }
+
+  /* rows: already filtered and sorted. o: {codeOf(r), qualifies(r), picked: account short name or '',
+   * show: {sell, buy, neu, hold} (a part shows unless its flag is false), entries: todaysEntries(), unrated: [{account, symbol, value}]}.
+   * Returns [{key, groups: [{key, title, items: [{row, account, warn, side, other}], unrated: []}]}]. */
+  function build(rows, o) {
+    const show = k => (o.show || {})[k] !== false;
+    const top = {}, holds = {}, adds = [], rest = [];
+    const bucket = (map, acct) => map[acct] || (map[acct] = []);
+    for (const r of rows) {
+      const accts = heldAccounts(r);
+      if (!accts.length) {
+        if (isNewAdd(r, o)) adds.push({ row: r, account: '', warn: null, side: 'buy' });
+        else rest.push({ row: r, account: '', warn: null, side: '', other: true });
+        continue;
+      }
+      const code = String(o.codeOf(r) || '').toUpperCase();
+      for (const acct of accts) {
+        if (o.picked && acct !== o.picked) continue;
+        const warn = warnFor((o.entries || {})[r.tos_symbol], acct, code);
+        let side = sideOf(code);
+        if (side === 'hold' && warn) side = warn.side;      // a hold with a warning stays with the sells and buys
+        const item = { row: r, account: acct, warn: warn, side: side };
+        if (r.is_cash_like || side === 'hold') bucket(holds, acct).push(item);
+        else bucket(top, acct).push(item);
+      }
+    }
+    const unrated = {};
+    for (const u of o.unrated || []) {
+      if (!o.picked || u.account === o.picked) bucket(unrated, u.account).push(u);
+    }
+
+    const sections = [];
+    const section = (key, groups) => { if (groups.length) sections.push({ key: key, groups: groups }); };
+    section('act', Object.keys(top).sort().map(a => ({
+      key: 'act:' + a, title: a, unrated: [],
+      items: ['sell', 'buy'].filter(show).reduce((all, s) => all.concat(top[a].filter(i => i.side === s)), []),
+    })).filter(g => g.items.length));
+    if (show('neu')) {
+      const rank = i => { const n = NEW_ORDER[String(o.codeOf(i.row) || '').toUpperCase()]; return n === undefined ? 9 : n; };
+      const sorted = adds.slice().sort((a, b) => rank(a) - rank(b));     // stable: the column sort holds inside a call
+      const items = sorted.concat(rest);                        // other unowned stocks follow the new adds
+      section('new', items.length ? [{ key: 'new', title: 'New adds', items: items, unrated: [] }] : []);
+    }
+    if (show('hold')) {
+      const names = Array.from(new Set(Object.keys(holds).concat(Object.keys(unrated)))).sort();
+      section('hold', names.map(a => ({ key: 'hold:' + a, title: a, items: holds[a] || [], unrated: unrated[a] || [] })));
+    }
+    return sections;
+  }
+
+  // Unique rows in the sections, in screen order. keys / keep (optional) limit it to those sections / items.
+  function rowsIn(sections, keys, keep) {
+    const seen = new Set(), out = [];
+    for (const s of sections) {
+      if (keys && !keys.includes(s.key)) continue;
+      for (const g of s.groups) {
+        for (const i of g.items) {
+          if ((!keep || keep(i)) && !seen.has(i.row)) { seen.add(i.row); out.push(i.row); }
+        }
+      }
+    }
+    return out;
+  }
+
+  const api = { sideOf, heldAccounts, todaysEntries, warnFor, isNewAdd, build, rowsIn };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.ActLayout = api;
+})(typeof window !== 'undefined' ? window : this);

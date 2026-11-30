@@ -961,8 +961,8 @@ With an account picked in the toolbar's **Acct** box, four columns appear after 
 **Max $** (the most this one stock can still be bought: its amount rule less what is held; ETFs count as equities, no per-stock rule = dash), **Bucket $** (room left in cash / asset class / sector /
 style / beta after the planned buys; a $0 shows which bucket is full) and **Planned $** (the active plan's buy still to do: saved amount less shares bought since it was saved). Data:
 `GET /api/builder/acct-room?account=<short_name>&date=` -> `etl/plan_store.py::acct_room_page` (same maths as the Builder, `etl/plan_check.py::room_for`); rows = held, planned or Buy-call stocks.
-Information only: never changes the Final Call. The Plan column shows only the picked account's tags (`_planItems`). The **+ unheld** checkbox (`state.filters.show_unheld`, default on) keeps stocks
-that NO account holds visible while an account is picked (buy candidates); stocks held only in another account are still hidden. JS: `_fetchAcctRoom`, `_acctCellHtml` in `web/actionable.js`.
+Information only: never changes the Final Call. The Plan column shows only the picked account's tags (`_planItems`). With an account picked, stocks no account holds stay
+visible and stocks held only in another account are hidden (the old **+ unheld** checkbox was removed 2026-11-29). JS: `_fetchAcctRoom`, `_acctCellHtml` in `web/actionable.js`.
 
 ## Done with an amount (2026-11-20)
 Pressing **Done** on a stock the picked account's plan buys or sells asks "how much did you buy/sell?" (pre-filled with what is left; Cancel aborts) and records it in `user_plan_done`
@@ -1006,3 +1006,26 @@ accounts. Holdings are added only in summaries (total value, sector totals, the 
 - Display (screen, popup, detail window): thousands as `7.2K`, hundreds as `720`; suggested amounts are prefixed
   `Act $`; `Act $0` carries a hover saying why (e.g. "$0: holdings are below the minimum").
 - `Act $...` uses the Action button's colour (grid, popup, detail window, LIVE popup, Trade Mode email).
+
+## Grid order: account by account (2026-11-29)
+
+Replaces the Trade / Trade2 buttons, the "+ unheld" checkbox and the Watchlist / "Actioned today" bands. Wherever an
+older section above mentions those, this one wins. Order (logic in `web/actionable_layout.js`; the daily brief email
+uses the same order):
+
+| Part | Contents | Starts |
+|---|---|---|
+| Sells and buys, per account | held stocks whose Final Call is a sell or buy, plus holds where "Today's actions" says otherwise | open |
+| New adds | unheld, passes `_isTradeModeQualifyingBuyLoose`, no futures; Buy More, Buy Some, Buy To Min. Then every other unheld row, marked "not a new add" | open |
+| Holds, per account | other holdings, cash-like bond funds (`is_cash_like` = theme `Cash/short FI`), holdings with no row (`/api/actionable/unrated`) | closed |
+
+- **Sell / Buy / New / Hold** checkboxes are all ticked by default; unticking one hides that part (**New** covers the whole
+  New adds group, "not a new add" rows included). With only **Hold** ticked, or an account picked, the holds groups open; going back
+  to **Acct** closes them again. A hold with a
+  "⚠ Today" mark is listed under Sell / Buy, not Hold. **Acct** limits the per-account parts.
+- A stock held in two accounts has a row under each; AMT$ and the "at target" test follow that account.
+- "⚠ Today" marks a row where the Today's-actions line for that account differs from the Final Call. The Final Call leads.
+- Holdings and New adds always show. **Hidden** and **Actionable** narrow only the "not a new add" rows.
+- Done rows stay in place, dimmed. The column sort applies inside each group.
+- The Trade buy tests stay in code: New adds, sort priority, the win-% badge, Today's actions and the email use them.
+

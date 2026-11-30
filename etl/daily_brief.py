@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 
 _SELL = ("SA", "SS", "STM")
 _BUY = ("BM", "BS", "BMN")
-_NEW_ORDER = {"BMN": 0, "BM": 1, "BS": 2}
+_NEW_ORDER = {"BM": 0, "BS": 1, "BMN": 2}
 _COLORS = {"SA": "#e5484d", "SS": "#e07c1a", "STM": "#e07c1a", "BM": "#2f9e2f", "BS": "#1d9e75", "BMN": "#1f7af2"}
 _MARKET_NAMES = ("S&P 500", "Nasdaq", "Russell", "VIX", "10Y", "US Dollar", "Gold", "Oil")
 _EARNINGS_WINDOW = 10   # trading days
@@ -161,16 +161,23 @@ def todays_entries(live: dict) -> dict:
     return out
 
 
-def disagreement(entry: Optional[dict], account: str, code) -> str:
-    """The Today's-actions text when its line for this account says something else than the Final Call."""
+def _differing_line(entry: Optional[dict], account: str, code) -> Optional[dict]:
+    """The Today's-actions line for this account when it says something else than the Final Call."""
     code = str(code or "").upper()
     for ln in (entry or {}).get("lines", []):
         if ln.get("account") != account:
             continue
         sell_all_differs = ln.get("side") == "sell" and (ln.get("signal") == "SELL_ALL") != (code == "SA")
         if ln.get("side") != side_of(code) or sell_all_differs:
-            return f"⚠ {entry.get('label', 'Today' + chr(39) + 's actions')}: {entry['text']}"
-    return ""
+            return ln
+    return None
+
+
+def disagreement(entry: Optional[dict], account: str, code) -> str:
+    """The warning note for that difference, or ""."""
+    if not _differing_line(entry, account, code):
+        return ""
+    return f"⚠ {entry.get('label', 'Today' + chr(39) + 's actions')}: {entry['text']}"
 
 
 # ---------------------------------------------------------------------------
@@ -178,11 +185,13 @@ def disagreement(entry: Optional[dict], account: str, code) -> str:
 # ---------------------------------------------------------------------------
 
 def held_line(pos: dict, row: Optional[dict], entry: Optional[dict], anchor: date, holidays) -> dict:
+    """One holding in one account. "top" = where it goes: "sell" / "buy" (the upper sections) or "" (holds):
+    cash-like bond funds, unrated holdings and holds without a warning are holds."""
     acct, sym = pos["account"], pos["sym"]
     value = _num(pos.get("value"))
     if row is None:
-        return {"symbol": sym, "group": "unrated", "code": "", "action": "No call", "held": _money(value),
-                "act": "", "row": {}, "notes": []}
+        return {"symbol": sym, "group": "unrated", "top": "", "code": "", "action": "No call",
+                "held": _money(value), "act": "", "row": {}, "notes": []}
     code = str(row.get("final_code") or "").upper()
     group = side_of(code)
     size = next((s for s in (row.get("account_sizes") or []) if s.get("name") == acct), None)
@@ -203,24 +212,40 @@ def held_line(pos: dict, row: Optional[dict], entry: Optional[dict], anchor: dat
         notes.append(why_text(row))
     notes += flag_texts(row, anchor, holidays)
     notes.append(disagreement(entry, acct, code))
-    return {"symbol": sym, "group": group, "code": code, "action": action_label(row), "held": _money(held),
-            "act": act, "row": row, "notes": [n for n in notes if n]}
+    warned = _differing_line(entry, acct, code)
+    top = group if group != "hold" else (warned or {}).get("side", "")
+    if row.get("is_cash_like"):
+        top = ""
+    return {"symbol": sym, "group": group, "top": top, "code": code, "action": action_label(row),
+            "held": _money(held), "act": act, "row": row, "notes": [n for n in notes if n]}
 
 
 def account_blocks(positions: list, rows: dict, today: dict, anchor: date, holidays) -> list:
-    """[(account, [line, ...])] -- each account sorted sells, buys, holds, not rated, then symbol."""
-    order = {"sell": 0, "buy": 1, "hold": 2, "unrated": 3}
+    """[(account, [line, ...])] -- each account: sells, buys, then holds and unrated, symbols A-Z inside each."""
+    order = {"sell": 0, "buy": 1, "": 2}
     blocks: dict = {}
     for p in positions:
         line = held_line(p, rows.get(p["sym"]), today.get(p["sym"]), anchor, holidays)
         blocks.setdefault(p["account"], []).append(line)
-    return [(a, sorted(ls, key=lambda x: (order[x["group"]], x["symbol"]))) for a, ls in sorted(blocks.items())]
+    return [(a, sorted(ls, key=lambda x: (order[x["top"]], x["group"] == "unrated", x["symbol"])))
+            for a, ls in sorted(blocks.items())]
+
+
+def holds_text(lines: list) -> str:
+    """One short line of an account's holds; a call other than Hold is named."""
+    parts = []
+    for x in lines:
+        extra = "" if x["group"] == "hold" else f" ({x['action'].lower() if x['group'] == 'unrated' else x['action']})"
+        parts.append(f"{x['symbol']} {x['held']}{extra}")
+    return ", ".join(parts)
 
 
 def new_buys(rows: list, anchor: date, holidays) -> list:
-    """Every unowned buy that passes the shared Trade tests (technical timing, macro, feasible); no futures."""
+    """Every unowned buy that passes the shared Trade tests (technical timing, macro, feasible); no futures and
+    no bond funds (the screen hides unheld Fixed Income)."""
     picks = [r for r in rows
              if not r.get("held_today") and not str(r.get("tos_symbol") or "").startswith("/")
+             and "fixed income" not in str(r.get("real_asset_class") or "").lower()
              and _is_qualifying_buy(r, False)]
     picks.sort(key=lambda r: (_NEW_ORDER.get(str(r.get("final_code")).upper(), 9), r.get("tos_symbol") or ""))
     out = []
@@ -346,15 +371,16 @@ def _table_plain(lines: list, ext: dict) -> list:
 
 
 def render(title: str, sections: list, ext: dict) -> tuple:
-    """sections: [(heading, kind, content)] with kind 'text' (list of str), 'held' or 'new' (list of lines)."""
+    """sections: [(heading, kind, content)]; kind 'text' / 'grey' (list of str), 'held' or 'new' (list of lines)."""
     h = [f'<div style="font-family:sans-serif;color:#111827;"><h2 style="margin:0 0 6px;">{html.escape(title)}</h2>']
     p = [title]
     for heading, kind, content in sections:
         h.append(f'<h3 style="margin:16px 0 4px;">{html.escape(heading)}</h3>')
         p += ["", heading.upper()]
-        if kind == "text" or not content:
+        if kind in ("text", "grey") or not content:
             items = content or ["None."]
-            h += [f'<div style="font-size:13px;margin:2px 0;">{html.escape(s)}</div>' for s in items]
+            style = "font-size:12px;color:#9ca3af;" if kind == "grey" else "font-size:13px;"
+            h += [f'<div style="{style}margin:2px 0;">{html.escape(s)}</div>' for s in items]
             p += items
         else:
             h.append(_table_html(content, ext, kind == "held"))
@@ -377,10 +403,15 @@ def _optional(path: str, default, missing: list, name: str):
         return default
 
 
+def held_positions(session, anchor: date) -> list:
+    """[{account, sym, qty, value}] from the latest broker position files up to `anchor` (cash excluded)."""
+    return [dict(r) for r in session.execute(text(_POSITIONS_SQL), {"d": anchor}).mappings()]
+
+
 def _db_inputs(anchor: date) -> list:
     from etl.db import session_scope
     with session_scope() as s:
-        return [dict(r) for r in s.execute(text(_POSITIONS_SQL), {"d": anchor}).mappings()]
+        return held_positions(s, anchor)
 
 
 def build(mode: str, today: Optional[date] = None) -> dict:
@@ -434,18 +465,21 @@ def build(mode: str, today: Optional[date] = None) -> dict:
                      ("Coming up", "text", cal)]
 
     held_lines = [x for _, ls in blocks for x in ls]
-    n_sell = len({x["symbol"] for x in held_lines if x["group"] == "sell"})
-    n_add = len({x["symbol"] for x in held_lines if x["act"].startswith("Buy ")})   # held buys with room
-    for account, lines in blocks:
-        if morning:
-            lines = [x for x in lines if x["group"] in ("sell", "buy")       # a hold stays only with a warning
-                     or any(n.startswith("⚠") for n in x["notes"])]
-        sections.append((f"Account {account}", "held" if lines else "text",
-                         lines or ["No sells or buys."]))
-    sections.append((f"New buys ({len(buys)})", "new", buys))
+    n_sell = len({x["symbol"] for x in held_lines if x["top"] == "sell"})
+    n_add = len({x["symbol"] for x in held_lines if x["act"].startswith("Buy ") and x["top"] == "buy"})
+    for account, lines in blocks:                                   # 1. each account's sells and buys
+        upper = [x for x in lines if x["top"]]
+        if upper:
+            sections.append((f"Sells and buys: {account}", "held", upper))
+    sections.append((f"New adds ({len(buys)})", "new", buys))      # 2. new adds
     extra = extra_today_buys(today_acts, rows)
     if extra:
-        sections.append(("Not in the new buys above", "text", extra))
+        sections.append(("Not in the new adds above", "text", extra))
+    if not morning:                                                 # 3. each account's holds, at the bottom
+        holds = [f"{account}: {holds_text(rest)}" for account, lines in blocks
+                 if (rest := [x for x in lines if not x["top"]])]
+        if holds:
+            sections.append(("Holds", "grey", holds))
     if missing:
         sections.append(("Missing from this email", "text", [f"Could not load: {', '.join(missing)}."]))
 

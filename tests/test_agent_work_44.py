@@ -38,10 +38,7 @@ JS = ACTIONABLE_JS.read_text(encoding="utf-8")
 REMOVED_IDS = [
     "buyToggle",
     "sellToggle",
-    "sectorFilter",
-    "assetClassFilter",
     "amtCtrl",
-    "moreFiltersBtn",
     "morePanel",
     "showNoAction",
     "showZeroAmt",
@@ -150,11 +147,6 @@ def test_clear_filters_btn_present():
     assert 'id="clearFiltersBtn"' in HTML, "clearFiltersBtn missing from actionable.html."
 
 
-def test_summary_chips_present():
-    """summaryChips element (action chips) must still be present."""
-    assert 'id="summaryChips"' in HTML, "summaryChips missing from actionable.html."
-
-
 # ---------------------------------------------------------------------------
 # Criterion 4 (JS): state.filters schema
 # ---------------------------------------------------------------------------
@@ -175,8 +167,6 @@ def test_state_filters_no_removed_keys():
     removed_keys = [
         "buys_only",
         "sells_only",
-        "sector",
-        "asset_class",
         "min_amt",
         "show_no_action",
         "show_zero_amt",
@@ -195,19 +185,14 @@ def test_state_filters_no_removed_keys():
 # ---------------------------------------------------------------------------
 
 def test_match_base_filters_uses_show_hidden():
-    """matchesBaseFilters must check state.filters.show_hidden."""
-    assert "show_hidden" in JS, "show_hidden not referenced in actionable.js."
-    # More specifically: the guard inside matchesBaseFilters
+    """The show_hidden guard lives in _passesElseRules (2026-11-29: it narrows only "Everything else")."""
     m = re.search(
-        r"function matchesBaseFilters\(.*?\).*?\{(.*?)^}",
+        r"function _passesElseRules\(.*?\).*?\{(.*?)^}",
         JS,
         re.DOTALL | re.MULTILINE,
     )
-    assert m, "Could not locate matchesBaseFilters function body."
-    body = m.group(1)
-    assert "show_hidden" in body, (
-        "matchesBaseFilters does not reference show_hidden."
-    )
+    assert m, "Could not locate _passesElseRules function body."
+    assert "show_hidden" in m.group(1), "_passesElseRules does not reference show_hidden."
 
 
 def test_match_base_filters_removed_old_five_flags():
@@ -356,17 +341,13 @@ def test_show_hidden_listener_triggers_load_actionable():
 # ---------------------------------------------------------------------------
 
 def test_sync_filter_ui_handles_show_hidden():
-    """syncFilterUi must sync the showHidden checkbox."""
-    m = re.search(
-        r"function syncFilterUi\(\).*?\{(.*?)^}",
-        JS,
-        re.DOTALL | re.MULTILINE,
-    )
-    assert m, "Could not locate syncFilterUi function body."
-    body = m.group(1)
-    assert "showHidden" in body, (
-        "syncFilterUi does not sync showHidden checkbox."
-    )
+    """syncFilterUi syncs the showHidden button (through _syncViewButtons)."""
+    bodies = ""
+    for name in ("syncFilterUi", "_syncViewButtons"):
+        m = re.search(r"function " + name + r"\(\).*?\{(.*?)^}", JS, re.DOTALL | re.MULTILINE)
+        assert m, "Could not locate " + name + " function body."
+        bodies += m.group(1)
+    assert "_syncViewButtons" in bodies and "showHidden" in bodies, "showHidden is not synced."
 
 
 # ---------------------------------------------------------------------------

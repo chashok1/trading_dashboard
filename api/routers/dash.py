@@ -434,6 +434,18 @@ def get_actionable_live(date: Optional[str] = Query(None)):
         return build_live_payload(s, pd_)
 
 
+@router.get("/api/actionable/unrated")
+def get_actionable_unrated(date: Optional[str] = Query(None)):
+    """Holdings with no Actionable row (e.g. mutual funds), per account -- listed as "No call"."""
+    from etl.daily_brief import held_positions
+    d = _resolve_date(date)
+    with session_scope() as s:
+        rated = set(s.execute(text("SELECT tos_symbol FROM drv_actionable WHERE as_of_date = :d"),
+                              {"d": d}).scalars())
+        return [{"account": p["account"], "symbol": p["sym"], "value": float(p["value"] or 0)}
+                for p in held_positions(s, d) if p["sym"] not in rated]
+
+
 @router.post("/api/actionable/email-trade-mode")
 def post_email_trade_mode():
     """Manual, on-demand send of the evening daily brief (etl/daily_brief.py).
@@ -1420,9 +1432,15 @@ def get_actionable(
     except Exception:
         _acct_sizes = {}
 
+    # Cash-like bond funds (BUXX / CLOX / CLOZ): listed with the holds, whatever their call.
+    with session_scope() as _cs:
+        _cash_like = set(_cs.execute(text(
+            "SELECT symbol FROM ref_symbol_theme WHERE theme = 'Cash/short FI'")).scalars())
+
     out = []
     for r in rows:
         d_ = dict(r)
+        d_["is_cash_like"] = d_.get("tos_symbol") in _cash_like
         d_["account_sizes"] = _acct_sizes.get(d_.get("tos_symbol"), [])
         d_["driver_flags"] = _driver_flags.get(d_.get("tos_symbol"), [])
         _t = _trades.get(d_.get("tos_symbol")) or {}

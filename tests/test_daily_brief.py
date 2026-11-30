@@ -23,8 +23,15 @@ def test_accounts_list_every_holding_sells_first():
     positions = [_pos(s) for s in ("AAA", "BBB", "CCC", "FUND")]
     [(account, lines)] = b.account_blocks(positions, rows, {}, D, set())
     assert account == "A1"
-    assert [(x["symbol"], x["group"]) for x in lines] == [
-        ("CCC", "sell"), ("BBB", "buy"), ("AAA", "hold"), ("FUND", "unrated")]
+    assert [(x["symbol"], x["top"]) for x in lines] == [("CCC", "sell"), ("BBB", "buy"), ("AAA", ""), ("FUND", "")]
+    assert "FUND $1K (no call)" in b.holds_text([x for x in lines if not x["top"]])
+
+
+def test_cash_like_funds_stay_with_the_holds_and_warned_holds_move_up():
+    rows = {"CSH": _row("CSH", "SS", is_cash_like=True), "WRN": _row("WRN", "HOLD")}
+    today = {"WRN": _entry("sell", "TRIM")}
+    [(_, lines)] = b.account_blocks([_pos("CSH"), _pos("WRN")], rows, today, D, set())
+    assert [(x["symbol"], x["top"]) for x in lines] == [("WRN", "sell"), ("CSH", "")]
 
 
 def test_sell_all_without_a_size_says_all_shares():
@@ -32,10 +39,11 @@ def test_sell_all_without_a_size_says_all_shares():
     assert line["act"] == "All 10 sh"
 
 
-def test_new_buys_keep_every_buy_to_min_first_and_skip_futures_held_and_macro_sells():
+def test_new_buys_order_buy_more_before_buy_to_min_and_skip_futures_held_and_macro_sells():
     rows = [_row("MORE", "BM"), _row("MIN", "BMN"), _row("/NG", "BMN"), _row("MINE", "BMN", held_today=True),
-            _row("MAC", "BMN", macro_value="SA"), _row("SELL", "SA")]
-    assert [x["symbol"] for x in b.new_buys(rows, D, set())] == ["MIN", "MORE"]
+            _row("MAC", "BMN", macro_value="SA"), _row("SELL", "SA"),
+            _row("BOND", "BM", real_asset_class="Domestic Fixed Income")]
+    assert [x["symbol"] for x in b.new_buys(rows, D, set())] == ["MORE", "MIN"]
 
 
 def _entry(side, signal):
