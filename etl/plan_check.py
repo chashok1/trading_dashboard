@@ -555,8 +555,40 @@ def cash_summary(plan: dict, account: dict, info: dict, style_groups: Optional[d
     return {"cash": cash, "sells": sells, "keep": p["cash_keep"], "spendable": cash_to_spend(cash, sells, value, p)}
 
 
+def grid_sells(rows: list, picked: set) -> dict:
+    """{sym: dollars} the Builder picks grid says to sell (mirrors web/builder.js S.gridSell): a held stock that is not
+    picked is sold in full; a picked one whose "To match" says Sell is sold down to its pick. Kept holdings never.
+    rows = vs_account()["rows"]."""
+    out = {}
+    for r in rows or []:
+        held = float(r.get("hold") or 0.0)
+        if r.get("kept") or held <= 0:
+            continue
+        if r["sym"] not in picked:
+            out[r["sym"]] = held
+        elif str(r.get("trade") or "").startswith("Sell "):
+            out[r["sym"]] = min(held, max(0.0, -float(r.get("gap") or 0.0)))
+    return out
+
+
+def after_sales(account: dict, sells: Optional[dict]) -> tuple:
+    """The account once `sells` {sym: dollars} are done: (account, dollars sold). Holdings shrink, cash grows."""
+    holdings = dict(account.get("holdings") or {})
+    sold = 0.0
+    for sym, amt in (sells or {}).items():
+        h = holdings.get(sym)
+        if not h:
+            continue
+        v = float(h.get("value") or 0.0)
+        a = min(max(float(amt or 0.0), 0.0), v)
+        holdings[sym] = dict(h, value=v - a)
+        sold += a
+    return dict(account, holdings=holdings, cash=float(account.get("cash") or 0.0) + sold), sold
+
+
 def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: Optional[dict] = None,
-             caps: Optional[dict] = None, buyers: Optional[set] = None, default_cap: Optional[dict] = None) -> dict:
+             caps: Optional[dict] = None, buyers: Optional[set] = None, default_cap: Optional[dict] = None,
+             sells: Optional[dict] = None) -> dict:
     """Max $ per stock for the Builder picks grids (2026-11-17). WARN-ONLY: nothing here blocks anything.
 
     account = {value, cash, holdings {sym: {value, bucket}}}
@@ -565,6 +597,9 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
 
     default_cap = the account's usual per-stock rule {min, max, unit}: an Equities name (ETFs count as equities) with no rule of
                 its own uses it. Other classes without a rule have no per-stock limit.
+    sells   = {sym: dollars} the Builder grid shows as sales (2026-11-30, user): assumed done -- their money is cash to spend
+              and they no longer count against any class / sector / style / beta / Quad limit. The per-stock limit still uses
+              what you hold today.
 
     Returns {sym: {stock, bucket, max, binding, bucket_binding, start}}:
       stock   = the most this ONE stock can still be bought (its Max rule minus what is held; None = no per-stock rule).
@@ -581,11 +616,12 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
     value = float(account.get("value") or 0.0)
     cash = float(account.get("cash") or 0.0)
     holdings = account.get("holdings") or {}
-    now = now_lines(holdings, info, cash, sg)
+    after, sold = after_sales(account, sells)
+    now = now_lines(after.get("holdings") or {}, info, after.get("cash", cash), sg)
     # 2026-11-17, user: count selling whatever sits above its asset class target as cash you can spend (class level only: which stocks
     # would be sold is not known, so sector / style / beta room is left as it is). Cash floor and the plan's Cash % still apply.
-    summ = cash_summary(plan, account, info, sg)
-    sell_cash = summ["sells"]
+    summ = cash_summary(plan, after, info, sg)
+    sell_cash = summ["sells"] + sold
     cash0 = summ["spendable"]
     used = {"cls": {}, "sector": {}, "style": {}, "beta": {}, "quad": {}}
     lines = {}

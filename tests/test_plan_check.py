@@ -248,6 +248,18 @@ def test_room_for_counts_selling_over_target_classes_as_cash():
     assert pc.room_for(_plan(Equities=40, **{"Fixed Income": 40, "Gold": 10}), _acct(), c, info)["AGG"]["sells"] == 0
 
 
+def test_room_for_counts_the_grid_sales_as_cash_and_frees_their_limits():
+    c = [{"sym": "MSFT", "bucket": "Equities", "amt": 0, "pick": True}]
+    plan = _plan(Equities=40, Cash=0, **{"Fixed Income": 60})               # equities 40,000 held = full, no class sale
+    assert pc.room_for(plan, _acct(), c, INFO)["MSFT"]["bucket"] == 0
+    rows = [{"sym": "SPY", "hold": 40000.0, "trade": "Sell $10,000", "gap": -10000.0, "kept": False}]
+    sells = pc.grid_sells(rows, {"SPY"})
+    assert sells == {"SPY": 10000.0} and pc.grid_sells(rows, set()) == {"SPY": 40000.0}
+    after, sold = pc.after_sales(_acct(), sells)
+    assert sold == 10000.0 and after["cash"] == _acct()["cash"] + 10000.0
+    assert pc.room_for(plan, _acct(), c, INFO, sells=sells)["MSFT"]["bucket"] > 0
+
+
 def test_room_for_held_stocks_do_not_take_the_starting_money_first():
     plan = _room_plan()
     info = INFO

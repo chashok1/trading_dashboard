@@ -98,3 +98,19 @@ saved sets (`user_builder_set`), Portfolios list / detail views, the top-bar pla
 ## Apply
 `python -m db.init_db` (drops the removed tables), apply `db/seeds_portfolio_builder.sql`, set each account's type on Ref Data, restart the server
 (`etl/` is not hot-reloaded).
+
+## Room Left counts the grid's sales (2026-11-30)
+
+On the Builder screen, **Room Left $** (and the money line above the grids) assumes the sales the picks grid shows are
+made: a held stock that is not picked is sold in full, a picked one whose "To match" says Sell is sold down to its
+pick. Their money is cash to spend and they come off the class / sector / style / beta / Quad figures
+(`plan_check.grid_sells`, `after_sales`, `room_for(sells=...)`). Stk Room $ still uses today's holding. The Actionable
+screen's Can Buy $ and the To do list are unchanged (they use the saved plan's own sales).
+
+## Changing a class target keeps the picks (2026-11-30)
+
+Typing a new asset class % (or using the Asset class grid's by-held / by-picks buttons) leaves every pick's dollars as
+they were: a typed Picks % is re-worked against the new target (`keepPickDollars`, `web/builder.js`), so the % box
+changes while the money does not. The difference shows on the class's "Left to set" / "Over target" line. Exception: a
+target of 0.
+

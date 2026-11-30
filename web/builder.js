@@ -762,6 +762,19 @@
   }
   const tgtOf = key => (S.targets[key] == null ? null : S.targets[key]);
 
+  // 2026-11-30, user: a new asset class target must not change the picks. A pick's % is a share of its class, so each typed
+  // % is re-worked against the new target to keep the same dollars; the difference shows on "Left to set" / "Over target".
+  // A target of 0 has no share to express the dollars in, so those picks are left alone.
+  function keepPickDollars(newMix) {
+    const res = S.preview || {}, amt = res.amount || 0, old = S.mix || res.mix_final || res.mix_target || {};
+    Object.keys(newMix).forEach(b => {
+      const kept = (((res.buckets || {})[b]) || {}).kept_dollars || 0;
+      const was = Math.max(0, (old[b] || 0) / 100 * amt - kept), now = Math.max(0, (newMix[b] || 0) / 100 * amt - kept);
+      if (!(was > 0) || !(now > 0) || Math.abs(was - now) < 0.005) return;
+      S.picks.forEach(p => { if (p.bucket === b && p.pct != null) p.pct = p.pct * was / now; });
+    });
+  }
+
   // an asset class target typed in the table: it becomes the custom mix (the rest stays Cash; the classes cannot add to more than 100)
   function setAssetTarget(b, raw) {
     const res = S.preview || {};
@@ -769,6 +782,7 @@
     delete base.Cash;
     // 2026-11-18, user: keep the number typed (0 to 100). If the classes then add to more than 100 the Cash row turns red and says so; Save still asks for 100.
     base[b] = raw === '' ? 0 : Math.max(0, Math.min(parseFloat(raw) || 0, 100));
+    keepPickDollars(base);
     S.mix = base; S.preset = 'custom'; planDirty(); schedule(0);
   }
 
@@ -822,6 +836,7 @@
       const hm = (S.heldMap || {})[b.dataset.byholdgrid] || {}, tot = Object.values(hm).reduce((a, v) => a + v, 0);
       if (b.dataset.byholdgrid === 'Asset class') {
         const mix = {}; Object.keys(hm).forEach(k => { if (k.startsWith('asset:')) mix[k.slice(6)] = Math.round(hm[k] * 10) / 10; });
+        keepPickDollars(mix);
         S.mix = mix; S.preset = 'custom';
       } else Object.keys(hm).forEach(k => { S.targets[k] = Math.round(hm[k] * 10) / 10; });
       planDirty(); drawCmpSoon(); schedule(0);
@@ -831,6 +846,7 @@
       const grid = b.dataset.bypickgrid, pm = (S.pickMap || {})[grid] || {};
       if (grid === 'Asset class') {
         const mix = {}; Object.keys(pm).forEach(k => { const v = Math.round(pm[k] * 10) / 10; if (k.startsWith('asset:') && v > 0) mix[k.slice(6)] = v; });
+        keepPickDollars(mix);
         S.mix = mix; S.preset = 'custom'; S.allocNext = false;
         planDirty(); drawCmpSoon(); schedule(0); return;
       }
@@ -1060,7 +1076,7 @@
     const tbl = (rowsHtml, noHead) => rowsHtml ? (noHead ? head.replace(/<thead>.*<\/thead>/, '') : head) + rowsHtml + '</tbody></table>' : '';
     // 2026-11-17, user: one line saying where the Stk Room $ money comes from (real cash vs money from selling over-target classes)
     const rmeta = res.room_meta;
-    const money = rmeta ? `<div class="bld-muted bld-money" title="Stk Room $ spends from this. Spendable keeps your cash reserve (${usd(rmeta.keep)}) and the plan's Cash %. Sale money assumes you sell whatever sits above its asset class target. Information only.">Cash <b>${usd(rmeta.cash)}</b> · From selling over-target classes <b>${usd(rmeta.sells)}</b> · Spendable <b>${usd(rmeta.spendable)}</b></div>` : '';
+    const money = rmeta ? `<div class="bld-muted bld-money" title="Room Left $ spends from this. Spendable keeps your cash reserve (${usd(rmeta.keep)}) and the plan's Cash %. Sale money assumes you make the sales the grids below show, and sell anything still above its asset class target. Information only.">Cash <b>${usd(rmeta.cash)}</b> · From sales <b>${usd(rmeta.sells)}</b> · Spendable <b>${usd(rmeta.spendable)}</b></div>` : '';
     const lim = (S.limitOvers || []);
     const limMsg = lim.length ? `<div class="bld-over" style="font-size:10px;margin:4px 0" title="Picks above the limit you set on those rows. Warning only: nothing is cut.">Your picks go over ${lim.length} limit${lim.length === 1 ? '' : 's'}: ${lim.map(l => esc(l.label) + ' +' + usd(l.by)).join(', ')}</div>`
       : (S.picks.length && !overs.length ? '<div class="bld-up" style="font-size:10px;margin:4px 0">All limits OK</div>' : '');

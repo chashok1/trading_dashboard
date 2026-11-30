@@ -155,12 +155,15 @@ def post_preview(body: dict = Body(...), date: Optional[str] = Query(None)):
                 missing = [x for x in syms if x not in info]
                 if missing:
                     info.update(bd.name_info(s, d, missing, ctx["problems"]))
-                res["room"] = pc.room_for(body["plan"], {"value": acct["value"], "cash": acct.get("cash") or 0.0, "holdings": acct["holdings"]},
-                                          cands, info, ps.style_groups(), ps.sizes_for(s, d, account, syms), None,
-                                          ps.account_default_size(s, d, account))
+                holder = {"value": acct["value"], "cash": acct.get("cash") or 0.0, "holdings": acct["holdings"]}
+                # 2026-11-30, user: the sales the picks grid shows count as cash and come off every group limit
+                sells = pc.grid_sells((res.get("vs_account") or {}).get("rows"), picked)
+                res["room"] = pc.room_for(body["plan"], holder, cands, info, ps.style_groups(), ps.sizes_for(s, d, account, syms), None,
+                                          ps.account_default_size(s, d, account), sells)
                 res["room_default"] = ps.account_default_size(s, d, account)
-                res["room_meta"] = pc.cash_summary(body["plan"], {"value": acct["value"], "cash": acct.get("cash") or 0.0, "holdings": acct["holdings"]},
-                                                   info, ps.style_groups())
+                after, sold = pc.after_sales(holder, sells)
+                meta = pc.cash_summary(body["plan"], after, info, ps.style_groups())
+                res["room_meta"] = dict(meta, cash=holder["cash"], sells=meta["sells"] + sold)
             except Exception as e:      # never break the preview over the Max $ column
                 res["room"] = {}
                 res["problems"].append("Max $ could not be worked out: %s" % e)
