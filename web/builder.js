@@ -222,7 +222,7 @@
       S.picks.forEach(p => { if (hold[p.sym] > 0) tot[p.bucket] = (tot[p.bucket] || 0) + hold[p.sym]; });
       S.picks.forEach(p => { if (hold[p.sym] > 0) p.pct = null; });      // held stocks keep what they hold: no % share
       S.fillGapNext = !auto;
-      // opening an account with no saved plan starts the same way (limits = holdings, so the bars are green); it never
+      // opening an account with no saved plan starts the same way (limits = holdings, so the bars show no room and no excess); it never
       // overwrites limits you already typed and does not count as an unsaved change
       if (auto && S.preview && !Object.keys(S.targets).length) seedTargets(S.preview);
       if (!auto) {
@@ -570,13 +570,13 @@
       const r = rows[+i];
       if (!r || (r.pv == null && r.hv == null && r.tv == null)) return '<td class="bld-bar"></td>';
       const pv = r.pv, tv = r.tv;
-      // 2026-11-17, user: the bar shows what you HOLD: green = held (up to the target), amber = still to add, red = held beyond the target;
-      // grey when there is no target. Picks are the thin blue line underneath; the black tick is the target.
+      // 2026-11-17, user: the bar shows what you HOLD. 2026-11-30, user (same colours as the Actionable header): grey = held,
+      // green = room to buy (up to the target), red = held beyond the target. Picks are the thin blue line underneath; the black tick is the target.
       const hv = r.hv, seg = (a, b, c, thin) => b > a ? `<div class="vfill" style="left:${w(a)}%;width:${w(b) - w(a)}%;background:${c}${thin ? ';top:1.5px;height:4px' : ''}"></div>` : '';
       let main = '';
       if (hv != null) {
-        if (tv == null) main = seg(0, hv, '#9ca3af');
-        else main = seg(0, Math.min(hv, tv), '#16a34a') + seg(hv, tv, '#d97706', true) + seg(tv, hv, '#dc2626', true);
+        if (tv == null) main = seg(0, hv, '#94a3b8');
+        else main = seg(0, Math.min(hv, tv), '#94a3b8') + seg(hv, tv, '#16a34a', true) + seg(tv, hv, '#dc2626', true);
       }
       return '<td class="bld-bar"><div class="bld-viz"><div class="vrow">' +
         `<div class="vtrack2">${main}${pv != null && pv > 0 ? `<div class="vhold" style="width:${w(pv)}%;background:#2563eb" title="Picks ${pv.toFixed(1)}%"></div>` : ''}` +
@@ -745,7 +745,7 @@
     for (let i = 1; i < parts.length; i += 2) {
       const title = parts[i], first = i === 1;
       const skey = title.split(' ·')[0], shut = false;
-      tables[skey] = `<div class="bld-sec${shut ? ' collapsed' : ''}" data-sec="${esc(skey)}">` + `<table class="bld-t bld-exp"><thead><tr><th${first ? ` class="bld-tip" data-tip="${esc(generalTip)}"` : ''}>${title.replace(/^Asset class/, 'Asset').replace(/^Sectors/, 'SCTR')}<span style="white-space:nowrap;margin-left:2px">${heldMap[skey] && Object.keys(heldMap[skey]).length ? `<button type="button" class="bld-clr" data-byholdgrid="${esc(skey)}" style="margin-right:4px" title="Set every Target in this grid to what you hold now (rounded to 0.1%). Nothing is saved until you press Save.">Hlds</button>` : ''}<button type="button" class="bld-clr" style="float:none" data-clear="${esc(skey)}" title="Clear the Target boxes in this grid only">Clear</button></span></th><th class="bld-bar-h" title="Bar = what you hold: green = held (up to the target), amber = still to add, red = held beyond the target, grey = no target. Thin blue line = picks. Black line = target."><button type="button" class="bld-clr" style="float:none" data-bypickgrid="${esc(skey)}" title="${skey === 'Sectors' ? 'Set every sector Target to the share your picks have in it (kept to 0.01%, shown to 0.1%); sectors with no picks are cleared.' : 'Set every Target in this grid to what your picks add up to (kept to 0.01%); rows with no picks are cleared.'} Nothing is saved until you press Save.">From picks</button></th>` +
+      tables[skey] = `<div class="bld-sec${shut ? ' collapsed' : ''}" data-sec="${esc(skey)}">` + `<table class="bld-t bld-exp"><thead><tr><th${first ? ` class="bld-tip" data-tip="${esc(generalTip)}"` : ''}>${title.replace(/^Asset class/, 'Asset').replace(/^Sectors/, 'SCTR')}<span style="white-space:nowrap;margin-left:2px">${heldMap[skey] && Object.keys(heldMap[skey]).length ? `<button type="button" class="bld-clr" data-byholdgrid="${esc(skey)}" style="margin-right:4px" title="Set every Target in this grid to what you hold now (rounded to 0.1%). Nothing is saved until you press Save.">Hlds</button>` : ''}<button type="button" class="bld-clr" style="float:none" data-clear="${esc(skey)}" title="Clear the Target boxes in this grid only">Clear</button></span></th><th class="bld-bar-h" title="Bar = what you hold: grey = held, green = room to buy (up to the target), red = held beyond the target. Thin blue line = picks. Black line = target."><button type="button" class="bld-clr" style="float:none" data-bypickgrid="${esc(skey)}" title="${skey === 'Sectors' ? 'Set every sector Target to the share your picks have in it (kept to 0.01%, shown to 0.1%); sectors with no picks are cleared.' : 'Set every Target in this grid to what your picks add up to (kept to 0.01%); rows with no picks are cleared.'} Nothing is saved until you press Save.">From picks</button></th>` +
         `<th class="n bld-tip" style="white-space:nowrap !important" data-tip="Type your target % on any row. Blank = no target. Targets guide you; they never pick stocks."><span style="display:inline-block;width:68px;white-space:nowrap">Target</span><span style="margin-left:3px;font-weight:600;color:var(--text-1);font-size:9px;text-transform:none;letter-spacing:0;white-space:nowrap" title="${esc(skey === 'Sectors' && fin.Equities > 0 ? 'The Equities target in dollars: 100% of this grid' : 'The account amount: 100% of this grid')}">${amt && (skey === 'Asset class' || skey === 'Sectors') ? '$' + Math.round((skey === 'Sectors' && fin.Equities > 0 ? amt * fin.Equities / 100 : amt) / 1000) + 'K' : ""}</span></th><th class="n">Held</th><th class="n" title="Held in dollars (K = thousands)">Held $</th>${first ? '<th class="n bld-tip" data-tip="What the account must do to reach the Target, in dollars: Sell all, Sell, or Room to buy. Information only; nothing trades.">To plan</th>' : '<th class="n bld-tip" data-tip="Room left under the limit, in dollars (or how far held is over it).">Room</th>'}<th class="n">Picks</th><th class="n" title="Picks in dollars (K = thousands)">Picks $</th><th class="n bld-tip" data-tip="Picks against the Target, in points of the account. A minus = your picks are below the target; a plus = above it. Without a target it is Picks minus Held. The dollars are the points times the account amount.">Gap <span class="bld-muted" style="font-weight:400;font-size:9px;text-transform:none;letter-spacing:0">$K</span></th></tr></thead><tbody>${barCells(parts[i + 1], skey, vizRows[skey])}${skey === 'Asset class' || skey === 'Sectors' ? totRow(skey) : ''}</tbody></table></div>`;
     }
     S.heldMap = heldMap; S.pickMap = pickMap;
@@ -1239,7 +1239,7 @@
   }
 
   // 'Start from my holdings' (and the first view of an account with no saved plan): the sector / style / beta limits become what the account holds now.
-  // Opening an account with no saved plan does this too (limits = holdings, bars green); clear a box to leave that line without a limit.
+  // Opening an account with no saved plan does this too (limits = holdings, so no room and no excess); clear a box to leave that line without a limit.
   function seedTargets(res) {
     const H = (res.exposure || {}).held || {};
     if (!(H.total > 0)) return;
@@ -1560,9 +1560,14 @@
     if (!rows) b += '<tr><td colspan="3" class="bld-muted">No planned buys yet. Picks with room under their Stk Room $ appear here at once and are saved when you press Save.</td></tr>';
     $('tdBuys').innerHTML = b + '</tbody>';
     // what is left
-    const bar = (now, used, plan, hard) => {
-      const after = now + used, w = plan > 0 ? Math.min(after / plan * 100, 100) : (after > 0 ? 100 : 0), nw = plan > 0 ? Math.min(now / plan * 100, 100) : (now > 0 ? 100 : 0);
-      return `<div class="td-bar"><i class="${hard ? 'h' : after > plan + 1 ? 'o' : ''}" style="width:${w}%"></i><b style="width:${nw}%"></b></div>`;
+    // 2026-11-30, user: grey = held, blue = planned buys, green = room to buy, red = held beyond the plan; black line = the plan
+    // when something runs past it
+    const bar = (now, used, plan) => {
+      const after = now + used, scale = Math.max(plan, after) || 1, w = v => v / scale * 100;
+      const seg = (a, b, c) => b > a ? `<i style="left:${w(a)}%;width:${w(b) - w(a)}%;background:${c}"></i>` : '';
+      const tick = plan > 0 && after > plan + 1 ? `<u style="left:calc(${w(plan)}% - 2px)"></u>` : '';
+      return `<div class="td-bar">${seg(0, Math.min(now, plan), '#94a3b8')}${seg(plan, now, '#dc2626')}`
+        + `${seg(now, after, '#2563eb')}${seg(after, plan, '#16a34a')}${tick}</div>`;
     };
     let L = '';
     // a line within the on-plan band (the smaller of $500 and 0.5% of the account) counts as matched: "$0 left"
@@ -1571,14 +1576,17 @@
     const lf = v => (Math.abs(v) <= tol ? 0 : v);
     (t.lines || []).filter(r => r.kind === 'cls' && r.key !== 'Cash' && (r.plan > 0 || r.now > 500)).forEach(r => {
       const left = lf(r.left), over = left < -1;
-      L += `<div><div class="bld-line"><b>${esc(r.key)}</b><span style="margin-left:auto;color:${over ? '#b45309' : '#16a34a'}">${over ? 'over by ' + usd(-left) + ' (warning)' : usd(left) + ' left'}</span></div>${bar(r.now, r.used, r.plan, false)}<div class="bld-muted">Plan ${r.plan_pct}% = ${usd(r.plan)}</div></div>`;
+      L += `<div><div class="bld-line"><b>${esc(r.key)}</b><span style="margin-left:auto;color:${over ? '#dc2626' : '#16a34a'}">${over ? 'over by ' + usd(-left) + ' (warning)' : usd(left) + ' left'}</span></div>${bar(r.now, r.used, r.plan)}<div class="bld-muted">Plan ${r.plan_pct}% = ${usd(r.plan)}</div></div>`;
     });
     const hard = t.cash_left <= 0;
+    // blue = cash going to planned buys (red once none is left), green = still free to spend
+    const cashBar = (spent, none) => `<div class="td-bar"><i style="left:0;width:${spent}%;background:${none ? '#dc2626' : '#2563eb'}"></i>`
+      + `<i style="left:${spent}%;width:${100 - spent}%;background:#16a34a"></i></div>`;
     L += `<div><div class="bld-line"><b>Cash you can spend</b><span style="margin-left:auto;color:${hard ? '#9e3636' : '#16a34a'}">${usd(t.cash_left)} left</span></div>` +
-      `<div class="td-bar"><i class="${hard ? 'h' : ''}" style="width:${t.cash_to_spend > 0 ? Math.min((t.cash_to_spend - t.cash_left) / t.cash_to_spend * 100, 100) : 100}%"></i></div>` +
+      cashBar(t.cash_to_spend > 0 ? Math.max(0, Math.min((t.cash_to_spend - t.cash_left) / t.cash_to_spend * 100, 100)) : 100, hard) +
       `<div class="bld-muted">Cash ${usd(t.cash)}${t.sell_cash ? ' + ' + usd(t.sell_cash) + ' counted from selling over-target classes' : ''}. Keeps the plan's Cash % and ${usd(t.cash_keep)}. A warning only: nothing is cut.</div></div>`;
     // two columns: Asset class (with Cash) on the left, Sectors on the right; the other optional lines (style, beta, Quad) stay below as before
-    const optRow = r => { const left = lf(r.left), over = left < -1; return `<div><div class="bld-line"><span>${esc(r.label)}</span><span style="margin-left:auto;color:${over ? '#b45309' : '#16a34a'}">${over ? 'over by ' + usd(-left) : usd(left) + ' left'}</span></div>${bar(r.now, r.used, r.plan, false)}</div>`; };
+    const optRow = r => { const left = lf(r.left), over = left < -1; return `<div><div class="bld-line"><span>${esc(r.label)}</span><span style="margin-left:auto;color:${over ? '#dc2626' : '#16a34a'}">${over ? 'over by ' + usd(-left) : usd(left) + ' left'}</span></div>${bar(r.now, r.used, r.plan)}</div>`; };
     const sectors = (t.lines || []).filter(r => r.kind === 'sector');
     const opt = (t.lines || []).filter(r => r.kind !== 'cls' && r.kind !== 'sector');
     const col = h => h ? `<div style="display:flex;flex-direction:column;gap:8px">${h}</div>` : '<div></div>';

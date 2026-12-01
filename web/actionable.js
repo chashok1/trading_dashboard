@@ -4054,18 +4054,15 @@ function _plannedBuy(sym, acct) {
   return Object.entries(state.acctHeader || {}).some(([a, h]) => (!only || a === only)
     && (h.lines || []).some(l => l.side === 'BUY' && l.sym === sym));
 }
-// An account's header line (2026-11-29, user), in three spaced groups: today's change, held, cash; PLAN: planned cash and
-// what is left to invest, plan - held = room per asset class, full sectors; CALLS: sell calls, full sectors, an old-positions warning and stocks over their max.
+// An account's header line (2026-11-30, user), all on ONE line: today's change, held, cash, then PLAN (cash and asset type
+// bars), then the SECTORS bars. The CALLS group (sell calls, stocks over their max) was removed the same day.
 // Whole numbers only; what does not fit is cut off and listed on hover. Returns [{text, red, green}] ([] = nothing known).
 function _hdrRound(v) { const n = Number(v) || 0; return Math.abs(n) >= 1000 ? Math.round(n / 1000) * 1000 : Math.round(n); }
 function _hdrUsd(v) {
   const n = _hdrRound(v), a = Math.abs(n);
   return (n < 0 ? '-$' : '$') + (a >= 1000 ? Math.round(a / 1000) + 'K' : a);
 }
-// Stock names in the line follow the grid (`order` = this account's symbols as listed on screen; others go last).
-function _acctHeaderParts(account, order) {
-  const at = sym => { const i = (order || []).indexOf(sym); return i < 0 ? 1e9 : i; };
-  const inGridOrder = (a, b) => at(a[0]) - at(b[0]) || a[0].localeCompare(b[0]);
+function _acctHeaderParts(account) {
   const h = (state.acctHeader || {})[account];
   if (!h) return [];
   const parts = [], active = h.state === 'active';
@@ -4078,46 +4075,30 @@ function _acctHeaderParts(account, order) {
   if (!active) plan(h.state === 'draft' ? 'draft only, not active' : 'none');
   else if (h.cash_plan != null) parts.push(_cashBarPart(h));
   const names = { Equities: 'Stocks', 'Fixed Income': 'Bonds' };
-  for (const x of (active && h.assets) || []) {
-    const room = _hdrRound(x.plan) - _hdrRound(x.held);       // from the rounded figures, so the bars add up to Inv
-    parts.push(_assetBarPart(names[x.cls] || x.cls, x, room));
-  }
-  for (const x of (active && h.sectors) || []) {
-    // 2026-11-29, user: only when over by $1,000 or more (smaller is price drift; full is nothing to act on)
-    if (x.left <= -1000) plan(`${x.name} over by ${_hdrUsd(-x.left)}`, true);
-  }
+  for (const x of (active && h.assets) || []) parts.push(_bucketBarPart('PLAN', names[x.cls] || x.cls, names[x.cls] || x.cls, x));
   if (h.stale) parts.push({ text: '⚠ Positions out of date', red: true });     // not tied to the plan: first group
-  const sells = [], over = [];
-  let sellTotal = 0;
-  for (const r of state.allRows) {
-    const z = (r.account_sizes || []).find(a => a.name === account);
-    if (!z) continue;
-    if (z.over && z.held > z.max) over.push([r.tos_symbol, z.held - z.max]);
-    if (!r.is_cash_like && Number(z.sell) > 0 && finalCall(r).side === 'sell'
-        && ActLayout.heldAccounts(r).includes(account)) { sells.push([r.tos_symbol]); sellTotal += Number(z.sell); }
+  // SECTORS: after the asset bars (2026-11-30, user), one bar per sector limit, over first, then the least room
+  const stocks = ((active && h.assets) || []).find(x => x.cls === 'Equities');
+  const stocksFree = stocks ? stocks.plan - stocks.held - (stocks.planned || 0) + (stocks.selling || 0) : null;
+  const stocksNote = free => (stocksFree == null || stocksFree >= free ? ''
+    : stocksFree < 1000 ? 'But Stocks has nothing free' : 'But Stocks has only ' + _hdrUsd(stocksFree) + ' free');
+  for (const x of [...((active && h.sectors) || [])].sort((a, b) => (a.plan - a.held) - (b.plan - b.held))) {
+    if (x.plan > 0 || x.held > 0 || x.planned > 0) {
+      parts.push(_bucketBarPart('SECTORS', x.name, _SECTOR_SHORT[x.name] || x.name, x, stocksNote));
+    }
   }
-  // CALLS group: today's Final Call and the dashboard's per-stock maximums (not the plan)
-  const calls = text => parts.push({ group: 'CALLS', text });
-  if (sells.length) calls(`Sell ${_hdrUsd(sellTotal)} (${sells.sort(inGridOrder).map(x => x[0]).join(', ')})`);
-  if (over.length) calls('Over max: ' + over.sort(inGridOrder).map(([sym, v]) => `${sym} ${_hdrUsd(v)}`).join(', '));
   return parts;
 }
-// A header bar: segments are [dollars, colour] drawn against `scale`; the rest of the bar stays grey.
-function _hdrBar(segments, scale) {
-  const segs = segments.map(([v, color]) => v > 0 ? `<span style="width:${(v / scale * 100).toFixed(2)}%;background:${color};"></span>` : '').join('');
-  return `<span style="display:inline-flex;width:64px;height:8px;vertical-align:middle;background:#cbd5e1;`
-    + `border-radius:2px;overflow:hidden;margin:0 3px;">${segs}</span>`;
-}
 function _hdrTip(lines) { return escapeHtml(lines.map((t, i) => (i ? '• ' : '') + t).join('\n')); }
-// 2026-11-30, user: cash bar -- dark = cash the plan keeps, light = extra going to planned buys (after planned sales),
-// green = extra not yet assigned. Short of the plan: the missing part is grey and the figure red.
+// 2026-11-30, user: cash bar, drawn like the bucket bars -- grey = cash the plan keeps, green = extra above it (red = short),
+// blue underneath = extra going to planned buys (after planned sales), tick = what the plan keeps.
 function _cashBarPart(h) {
   const cash = Math.max(0, Number(h.cash) || 0), keep = Math.max(0, Number(h.cash_plan) || 0);
   const total = side => (h.lines || []).filter(l => l.side === side).reduce((s, l) => s + (Number(l.amount) || 0), 0);
   const buys = total('BUY'), sells = total('SELL'), extra = Math.max(0, cash - keep);
   const used = Math.min(extra, Math.max(0, buys - sells));
-  const bar = _hdrBar([[Math.min(cash, keep), '#2563eb'], [used, '#93c5fd'], [extra - used, '#22c55e']],
-    Math.max(cash, keep) || 1);
+  const bar = _gridBar(Math.min(cash, keep), [[keep, cash, _BAR_C.add], [cash, keep, _BAR_C.over]], [[keep, keep + used]],
+    keep, Math.max(cash, keep));
   const inv = _hdrRound(cash) - _hdrRound(keep);
   const left = cash + sells - buys - keep;
   const tip = _hdrTip(['Cash ' + _hdrUsd(cash), 'Plan keeps ' + _hdrUsd(keep),
@@ -4128,35 +4109,75 @@ function _cashBarPart(h) {
     + `${inv < 0 ? _hdrUsd(inv) : 'Inv ' + _hdrUsd(inv)}</span></span>`;
   return { group: 'PLAN', html, text: `Cash: keep ${_hdrUsd(keep)}, Inv ${_hdrUsd(inv)}` };
 }
-// 2026-11-29, user: one bar per asset type -- solid = held, lighter = planned buys, empty = still free; what is held
-// past the plan is red. The signed figure is plan - held (+ room to buy, - over). Hover lists the dollars.
-function _assetBarPart(label, x, room) {
-  const plan = Math.max(0, Number(x.plan) || 0), held = Math.max(0, Number(x.held) || 0);
-  const planned = Math.max(0, Number(x.planned) || 0);
-  const scale = Math.max(plan, held) || 1;
-  const bar = _hdrBar([[Math.min(held, plan), '#2563eb'], [Math.max(0, held - plan), '#dc2626'],
-    [Math.min(planned, Math.max(0, plan - held)), '#93c5fd']], scale);
-  const sign = room > 0 ? '+' : '';
-  const tip = [label, 'Plan ' + _hdrUsd(plan), 'Held ' + _hdrUsd(held), 'Planned buys ' + _hdrUsd(planned),
-    (room < 0 ? 'Over the plan by ' + _hdrUsd(-room) : 'Room (plan - held) ' + _hdrUsd(room)),
-    'Not yet assigned ' + _hdrUsd(Math.max(0, plan - held - planned))];
-  const color = room < 0 ? '#b91c1c' : room > 0 ? '#15803d' : '#334155';
-  const html = `<span title="${escapeHtml(tip.map((t, i) => (i ? '• ' : '') + t).join('\n'))}">${escapeHtml(label)} `
-    + `${bar} <span style="color:${color};">${sign}${_hdrUsd(room)}</span></span>`;
-  return { group: 'PLAN', html, text: `${label} ${_hdrUsd(plan)} - ${_hdrUsd(held)} = ${_hdrUsd(room)}` };
+// 2026-11-30, user: header bars drawn like the Builder's grid bars. Thick grey = held (up to the plan), thin green = room to
+// buy, thin red = over the plan, thin blue underneath = planned buys (past the held part) or sales (the end of it), black
+// tick = the plan. Any part drawn is at least 3px.
+const _BAR_W = 66, _BAR_H = 12;
+const _BAR_C = { held: '#94a3b8', add: '#16a34a', over: '#dc2626', plan: '#2563eb', track: '#f1f0ec' };   // add = room to buy
+// fill = end of the thick part; thin = [[from, to, colour]]; under = [[from, to]]; all in dollars, `reach` = the largest one.
+function _gridBarParts(fill, thin, under, tickAt, reach) {
+  const x = v => Math.max(0, v) / ((reach || 1) * 1.08) * _BAR_W;     // a little room past the longest part, as in the Builder
+  const part = (from, to, color, top, height) => {
+    if (!(to > from)) return null;
+    const width = Math.max(3, x(to) - x(from));
+    return { left: Math.min(x(from), _BAR_W - width), width, color, top, height };
+  };
+  const parts = [part(0, fill, _BAR_C.held, 0, 7)].concat(thin.map(t => part(t[0], t[1], t[2], 1.5, 4)),
+    under.map(u => part(u[0], u[1], _BAR_C.plan, 8, 4))).filter(Boolean);
+  return { parts, tick: tickAt > 0 ? Math.max(0, x(tickAt) - 1) : null };
 }
-function _acctHeaderHtml(account, order) {
-  const parts = _acctHeaderParts(account, order);
+function _gridBar(fill, thin, under, tickAt, reach) {
+  const b = _gridBarParts(fill, thin, under, tickAt, reach);
+  const parts = b.parts.map(p => `<span style="position:absolute;left:${p.left.toFixed(1)}px;top:${p.top}px;`
+    + `width:${p.width.toFixed(1)}px;height:${p.height}px;border-radius:2px;background:${p.color};"></span>`).join('');
+  const tick = b.tick == null ? '' : `<span style="position:absolute;left:${b.tick.toFixed(1)}px;top:-2px;width:2px;`
+    + `height:${_BAR_H + 4}px;background:var(--text-1,#1c1917);"></span>`;
+  return `<span style="display:inline-block;position:relative;width:${_BAR_W}px;height:${_BAR_H}px;vertical-align:middle;`
+    + `margin:0 3px;border-radius:3px;background:${_BAR_C.track};">${parts}${tick}</span>`;
+}
+function _bucketBar(plan, held, buys, sells) {
+  const h = Math.abs(plan - held) < 1000 ? plan : held;      // a gap under $1,000 is drawn as full
+  return _gridBar(Math.min(h, plan), [[h, plan, _BAR_C.add], [plan, h, _BAR_C.over]],
+    [[h, h + buys], [h - Math.min(sells, h), h]], plan, Math.max(plan, h + buys));
+}
+// One bucket (asset type or sector): the bar, then what remains (plan - held; negative = over). Hover lists the dollars.
+function _bucketBarPart(group, name, label, x, note) {
+  const plan = Math.max(0, Number(x.plan) || 0), held = Math.max(0, Number(x.held) || 0);
+  const buys = Math.max(0, Number(x.planned) || 0), sells = Math.max(0, Number(x.selling) || 0);
+  const full = Math.abs(plan - held) < 1000;
+  const room = full ? 0 : _hdrRound(plan) - _hdrRound(held);     // from the rounded figures, so the bars add up to Inv
+  const figure = full ? '$0' : (room > 0 ? '+' : '') + _hdrUsd(room);
+  const free = plan - held - buys + sells;
+  const tip = [name, 'Plan ' + _hdrUsd(plan), 'Held ' + _hdrUsd(held),
+    full ? 'Remaining: none (full)' : (room < 0 ? 'Over the plan by ' + _hdrUsd(-room) : 'Remaining ' + _hdrUsd(room)),
+    'Planned buys ' + _hdrUsd(buys), 'Planned sales ' + _hdrUsd(sells),
+    free <= -1000 ? 'After planned trades: over by ' + _hdrUsd(-free) : 'Free after planned trades ' + _hdrUsd(Math.max(0, free))];
+  const extra = note && free >= 1000 ? note(free) : '';
+  if (extra) tip.push(extra);
+  const color = room < 0 ? '#b91c1c' : room > 0 ? '#15803d' : '#334155';
+  const html = `<span title="${_hdrTip(tip)}">${escapeHtml(label)} ${_bucketBar(plan, held, buys, sells)} `
+    + `<span style="color:${color};">${figure}</span></span>`;
+  return { group, html, text: `${name} ${figure}` };
+}
+const _SECTOR_SHORT = { 'Consumer Staples': 'Staples', 'Consumer Discretionary': 'Discr', 'Information Technology': 'Tech',
+  'Health Care': 'Health', 'Real Estate': 'RE', 'Communication Services': 'Comm', 'Financials': 'Fin', 'Utilities': 'Util',
+  'Industrials': 'Indu', 'Materials': 'Matl' };
+// One line (2026-11-30, user); bar groups are spaced rather than separated by bars so that more of it fits.
+function _acctHeaderHtml(account) {
+  const parts = _acctHeaderParts(account);
   if (!parts.length) return '';
-  const groups = ['', 'PLAN', 'CALLS'].map(name => [name, parts.filter(x => (x.group || '') === name)]).filter(g => g[1].length);
+  const of = name => parts.filter(x => (x.group || '') === name);
+  const groups = ['', 'PLAN', 'SECTORS'].map(name => [name, of(name)]).filter(g => g[1].length);
   const tip = escapeHtml(groups.map(([name, xs]) => (name ? name + '\n' : '') + xs.map(x => '• ' + x.text).join('\n')).join('\n'));
   const one = x => x.html || `<span${x.red || x.green ? ` style="color:${x.red ? '#b91c1c' : '#15803d'};"` : ''}>${escapeHtml(x.text)}</span>`;
-  const html = groups.map(([name, xs], i) => `<span style="margin-left:${i ? 28 : 0}px;">`
+  const sep = '<span style="color:#94a3b8;"> | </span>', gap = '<span style="display:inline-block;width:9px;"></span>';
+  const label = name => (name === 'PLAN'
     // PLAN opens the Builder on this account (stopPropagation: the line itself opens / closes the group)
-    + (name === 'PLAN' ? `<a href="/builder?account=${encodeURIComponent(account)}" onclick="event.stopPropagation()" `
+    ? `<a href="/builder?account=${encodeURIComponent(account)}" onclick="event.stopPropagation()" `
         + `title="Open ${escapeHtml(account)}'s plan in the Builder" style="font-weight:800;color:#2563eb;text-decoration:underline;">PLAN:</a> `
-      : name ? `<span style="font-weight:800;color:#64748b;">${name}:</span> ` : '')
-    + xs.map(one).join('<span style="color:#94a3b8;"> &nbsp;|&nbsp; </span>') + '</span>').join('');
+    : name ? `<span style="font-weight:800;color:#64748b;">${name}:</span> ` : '');
+  const html = groups.map(([name, xs], i) => `<span style="margin-left:${i ? 18 : 0}px;">` + label(name)
+    + xs.map(one).join(name ? gap : sep) + '</span>').join('');
   return `<span title="${tip}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`
     + `font-size:9.5px;font-weight:500;color:#334155;margin-left:14px;">${html}</span>`;
 }
@@ -5250,9 +5271,7 @@ function renderGrid() {
       const open = _groupOpen(g.key, sec.key);
       let summary = '';
       if (sec.key !== 'new' && !summed.has(g.title)) {
-        const order = sections.filter(x => x.key !== 'new').flatMap(x => x.groups).filter(x => x.title === g.title)
-          .flatMap(x => x.items.map(i => i.row.tos_symbol));
-        summary = _acctHeaderHtml(g.title, order); summed.add(g.title);
+        summary = _acctHeaderHtml(g.title); summed.add(g.title);
       }
       tb.appendChild(_groupRowEl(g, sec.key, open, summary));
       if (!open) continue;

@@ -419,7 +419,7 @@ def _plan_lines(t: dict) -> list:
 @router.get("/api/builder/header")
 def get_account_header(date: Optional[str] = Query(None)):
     """Actionable account header lines: per account its cash, and for an account with an active plan the planned trades
-    still to do, plan vs held by asset class, planned cash, and sectors at or over their limit. Read only."""
+    still to do, plan vs held by asset class, planned cash, and every sector limit. Read only."""
     d = _resolve_date(date)
     out: dict = {}
     with session_scope() as s:
@@ -440,10 +440,14 @@ def get_account_header(date: Optional[str] = Query(None)):
                           "cash_plan": next((x["plan"] for x in limits if x.get("key") == "Cash"), None),
                           # held = today's holdings; the lines' own "now" already has the planned sells taken off
                           "assets": [{"cls": x["key"], "plan": x["plan"], "held": t["now"]["cls"].get(x["key"], 0.0),
-                                      "planned": x.get("used") or 0.0} for x in limits      # planned = buys still to do
+                                      "planned": x.get("used") or 0.0,                      # planned = buys still to do
+                                      "selling": max(0.0, t["now"]["cls"].get(x["key"], 0.0) - (x.get("now") or 0.0))} for x in limits
                                      if x.get("kind") == "cls" and x.get("key") != "Cash"],
-                          "sectors": [{"name": x["key"], "left": x["left"]} for x in limits
-                                      if x.get("kind") == "sector" and x["left"] < 1]}
+                          # every sector the plan limits (2026-11-30, user); selling = planned sales still to do
+                          "sectors": [{"name": x["key"], "plan": x["plan"], "held": t["now"]["sector"].get(x["key"], 0.0),
+                                       "planned": x.get("used") or 0.0,
+                                       "selling": max(0.0, t["now"]["sector"].get(x["key"], 0.0) - (x.get("now") or 0.0))}
+                                      for x in t.get("lines") or [] if x.get("kind") == "sector"]}
             except Exception as e:      # one broken account must not hide the others
                 log.warning("account header %s: %s", a, e)
                 s.rollback()

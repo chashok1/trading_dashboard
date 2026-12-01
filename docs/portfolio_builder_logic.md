@@ -8,7 +8,7 @@ History: the first version (DESIGN_SPEC_9/10/11) built paper "model portfolios" 
 Account -> asset class % (required, Cash is a class, adds to 100) -> optional sector / style / beta limits -> optionally pick stocks or
 "buy any one of these" groups -> amounts -> **Save**. The **active** plan is the one the To do list and the Actionable "My plan" chip read.
 
-A new account opens already started from its holdings (classes, held stocks, limits = holdings, so the bars are green). **Start from my holdings**
+A new account opens already started from its holdings (classes, held stocks, limits = holdings, so no room and no excess). Bar colours (2026-11-30, same as the Actionable header): grey held, green room to buy, blue planned / picks, red over. **Start from my holdings**
 does the same on demand. All limits are a **% of the whole account** (one basis).
 
 ## Plans (per account)

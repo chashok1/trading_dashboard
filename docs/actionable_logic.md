@@ -1044,11 +1044,16 @@ uses the same order):
 - "⚠ Today" marks a row where the Today's-actions line for that account differs from the Final Call. The Final Call leads.
 - Holdings and New adds always show. **Hidden** and **Actionable** narrow only the "not a new add" rows.
 - The **Held** button is gone: unticking **New** shows exactly what you own.
-- Each account's first header line (`_acctHeaderParts`; whole numbers, overflow cut off and listed on hover; three spaced groups -- positions, PLAN: (a link to `/builder?account=<name>`), CALLS:; a sector shows only when over by $1,000 or more; cash and each asset type are bars (cash: kept, going to
-  planned buys, unassigned in green) -- held solid, planned buys
-  lighter, free empty, over red -- with plan - held beside it): today's change, held $ (holdings without cash), cash
-  (with an active plan: planned cash and Inv = cash - planned; else "No plan" / "draft only"), plan - held = room per asset class,
-  sell calls, sectors at or over their limit, old-positions warning, stocks over max (`GET /api/builder/header`). A planned buy of a stock the account does not
+- Each account's header (`_acctHeaderParts`; whole numbers, overflow cut off and listed on hover; `GET /api/builder/header`),
+  one line since 2026-11-30:
+  - Today's change, held $ (holdings without cash), cash, old-positions warning, then **PLAN:** (a link to
+    `/builder?account=<name>`; "none" / "draft only" without an active plan): the cash bar (grey kept, blue going to planned buys,
+    green free to invest) with Inv = cash - planned cash, and one bar per asset type.
+  - Then **SECTORS:** one bar per sector limit (short names), most over first, then the least room.
+  - Header bars are drawn like the Builder's grid bars (`_gridBar` / `_bucketBar`): thick grey held, thin green room to buy,
+    thin red over, thin blue underneath = planned buy or sale (a buy can run past the tick), black tick = plan; figure =
+    plan - held; a gap under $1,000 = full. The cash bar: grey kept, green extra (red short), blue = extra going to buys.
+  - The CALLS group (sell calls, stocks over max) was removed 2026-11-30. A planned buy of a stock the account does not
   own is listed with that account's holds ("planned buy"); a planned name with no row shows as a "No call" line.
 - **Can Buy $** (two lines: "This stock" and the tightest group by name; the smaller number big) and **Planned $** show on every row for that row's account (only with an active plan; New adds
   rows show them only with an account picked). The Plan tag column is hidden. There is no Held $ column: **POS$**
