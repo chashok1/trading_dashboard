@@ -10,10 +10,11 @@
 -- as_of_date; `updated_at` (a timestamp) is used instead — see baseline.sql.
 -- =====================================================
 
+-- 2026-11-30, user: drv_rule_outcome allows one more day (4) -- a holiday plus missed price files tripped it by one day.
 INSERT INTO ref_freshness_contract
     (table_name, date_column, max_lag_days, maturity_lag_days, refreshed_by, screen, severity)
 VALUES
-    ('drv_rule_outcome',      'as_of_date', 3, 30, 'scheduler.run_nightly_outcomes', 'rule-performance', 'warning'),
+    ('drv_rule_outcome',      'as_of_date', 4, 30, 'scheduler.run_nightly_outcomes', 'rule-performance', 'warning'),
     ('drv_factor_snapshot',   'as_of_date', 3, 30, 'scheduler.run_nightly_outcomes', 'rule-performance', 'warning'),
     ('drv_inferred_action',   'as_of_date', 3, 30, 'scheduler.run_nightly_outcomes', 'rule-performance', 'warning'),
     ('ref_vlm_intraday_curve','updated_at', 7, 0,  'scheduler.run_nightly_outcomes', 'actionable',       'warning'),
