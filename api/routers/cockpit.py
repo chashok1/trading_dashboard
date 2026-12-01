@@ -650,8 +650,122 @@ def get_spx_realized_vol(days: int = Query(126, ge=20, le=500), date: Optional[s
             ORDER BY q.as_of_date DESC LIMIT :n
         """), {"d": d, "n": days}).mappings().all()
     f = lambda v: None if v is None else round(float(v), 3)
-    return {"as_of": d.isoformat(), "days": days,
-            "rows": [[r["as_of_date"].isoformat(), f(r["rv21"]), f(r["rv63"]), f(r["pct"])] for r in reversed(rows)]}
+    # 2026-12-01, user-directed: can 1M fall below 3M at tomorrow's close? (etl/derive_market_stat.py::cross_tomorrow)
+    tomorrow = None
+    try:
+        from etl.derive_market_stat import _load_spx_ohlc, _close_returns, cross_tomorrow
+        with session_scope() as s2:
+            tomorrow = cross_tomorrow(_close_returns(_load_spx_ohlc(s2, d)))
+    except Exception:
+        tomorrow = None
+    return {"as_of": d.isoformat(), "days": days, "tomorrow": tomorrow,
+            "rows":[[r["as_of_date"].isoformat(), f(r["rv21"]), f(r["rv63"]), f(r["pct"])] for r in reversed(rows)]}
+
+
+# 2026-12-01, user-directed: Calendar panel (web/calendar_panel.js), below the Themes grid. One call returns everything dated in a range:
+# economic releases / expirations (ref_calendar_event), holidays + 1 PM closes, earnings (held first), and the month-end window.
+# Display only. "picked" = the types chosen in the E.IND picker (dashboard_calendar_types); the rest are returned unpicked (grey dots).
+_CAL_FED = {"Fed Meeting", "FMOC Minutes", "Jackson hole fed speech", "Beige Book"}
+_CAL_HEAVY_ONE = {"Fed Meeting", "NFP"}                                   # a heavy day on their own (CPI joins below)
+_CAL_HEAVY_PAIR = {"GDP", "PCE", "FMOC Minutes", "Monthly Exp", "Qtly Exp", "PPI", "Retail Sales"}   # two on one day = heavy
+_CAL_LABEL = {"NFP": "Jobs report", "Unemp Rate": "Unemployment", "UM Cons": "UMich sentiment", "Fed Meeting": "FED MEETING",
+              "FMOC Minutes": "Fed minutes", "Monthly Exp": "Monthly options exp", "Qtly Exp": "Quarterly exp",
+              "Vix Expiration": "VIX expiration", "ISM Mfg": "ISM manufacturing", "ISM Svcs": "ISM services",
+              "ADP NFP": "ADP jobs", "JOLTS": "Job openings"}
+
+
+def _month_end_days(start, end, hol):
+    """{date: label} for the last 4 trading days of every month touching [start, end] (matches the Risk Dial's month_end_window)."""
+    from datetime import date as _d
+    from etl.market_date import is_trading_day
+    out, y, m = {}, start.year, start.month
+    while (y, m) <= (end.year, end.month):
+        last = (_d(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1))
+        days, d = [], last
+        while len(days) < 4 and d.month == m:
+            if is_trading_day(d, hol):
+                days.append(d)
+            d -= timedelta(days=1)
+        for i, dd in enumerate(sorted(days)):
+            out[dd] = "Quarter end" if (i == len(days) - 1 and m in (3, 6, 9, 12)) else "Month-end window"
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
+@router.get("/api/cockpit/calendar")
+def get_calendar(start: str = Query(...), end: str = Query(...), date: Optional[str] = Query(None)):
+    from datetime import datetime as _dt
+    from etl.market_date import market_calendar
+    try:
+        a, b = _dt.strptime(start, "%Y-%m-%d").date(), _dt.strptime(end, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(422, "start/end must be YYYY-MM-DD")
+    if b < a or (b - a).days > 62:
+        raise HTTPException(422, "range must be 0-62 days")
+    d = _resolve_date(date)
+    hol, early = market_calendar()
+    with session_scope() as s:
+        rows = s.execute(text("SELECT event_date, category FROM ref_calendar_event WHERE event_date BETWEEN :a AND :b "
+                              "ORDER BY event_date, category"), {"a": a, "b": b}).all()
+        raw = s.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = 'dashboard_calendar_types'")).scalar()
+    picked = {c.strip() for c in raw.split(",") if c.strip()} if raw else {"CPI YOY", "CPI MoM", "Fed Meeting", "FMOC Minutes", "PCE", "NFP"}
+    days: dict = {}
+
+    def day(k):
+        return days.setdefault(k.isoformat(), {"events": [], "holiday": None, "early": None, "heavy": False})
+    cpi: dict = {}
+    for ed, cat in rows:
+        if cat.upper().startswith("CPI"):
+            cpi.setdefault(ed, []).append(cat)
+            continue
+        day(ed)["events"].append({
+            "kind": "fed" if cat in _CAL_FED else ("exp" if "exp" in cat.lower() else "econ"),
+            "label": _CAL_LABEL.get(cat, cat), "cat": cat, "picked": cat in picked})
+    for ed, cats in cpi.items():       # the four CPI lines are one release
+        day(ed)["events"].append({"kind": "econ", "label": "CPI", "cat": "CPI", "picked": any(c in picked for c in cats),
+                                  "detail": [c.replace("YOY", "year over year").replace("MoM", "month over month").replace("YoY", "year over year") for c in cats]})
+    for k, v in list(days.items()):
+        cats = {e["cat"] for e in v["events"]}
+        v["heavy"] = bool(cats & (_CAL_HEAVY_ONE | {"CPI"})) or len(cats & _CAL_HEAVY_PAIR) >= 2
+    # 2026-12-01, user-directed: the holiday's own name ("Christmas Day: closed", "Christmas Eve: closes 1 PM")
+    with session_scope() as s3:
+        hnames = {r[0]: r[1] for r in s3.execute(text("SELECT holiday_date, description FROM ref_holiday WHERE holiday_date BETWEEN :a AND :b"), {"a": a, "b": b}).all()}
+        enames = {r[0]: r[1] for r in s3.execute(text("SELECT close_date, description FROM ref_early_close WHERE close_date BETWEEN :a AND :b"), {"a": a, "b": b}).all()}
+    nm = lambda t: (t or "").replace("�", "'").strip()
+    for hd in hol:
+        if a <= hd <= b:
+            day(hd)["holiday"] = (nm(hnames.get(hd)) + ": closed") if nm(hnames.get(hd)) else "Market closed"
+    for ed, ct in early.items():
+        if a <= ed <= b:
+            try:
+                t = "closes " + ct.strftime("%I:%M %p").lstrip("0").replace(":00", "")
+            except Exception:
+                t = "early close"
+            day(ed)["early"] = (nm(enames.get(ed)) + ": " + t) if nm(enames.get(ed)) else t.capitalize()
+    for md, lab in _month_end_days(a, b, hol).items():
+        if a <= md <= b:
+            day(md)["events"].append({"kind": "cal", "label": lab, "cat": lab, "picked": True})
+    # earnings: held names one chip each, everyone else one combined chip (symbols in `detail`)
+    from api.routers.health import get_dashboard_symbol_earnings
+    try:
+        earn = get_dashboard_symbol_earnings(date=d.isoformat(), days_ahead=90, limit=400, symbols=None, universe="signals")
+    except Exception:
+        earn = []
+    others: dict = {}
+    for r in earn:
+        try:
+            ed = _dt.strptime(r["event_date"], "%Y-%m-%d").date()
+        except Exception:
+            continue
+        if not (a <= ed <= b):
+            continue
+        if r["held"]:
+            day(ed)["events"].append({"kind": "own", "label": f"{r['symbol']} earnings", "cat": "Earnings", "picked": True, "symbol": r["symbol"]})
+        else:
+            others.setdefault(ed, []).append(r["symbol"])
+    for ed, syms in others.items():
+        day(ed)["events"].append({"kind": "earn", "label": f"{len(syms)} other earnings", "cat": "Earnings", "picked": True, "detail": sorted(syms)})
+    return {"as_of": d.isoformat(), "start": a.isoformat(), "end": b.isoformat(), "days": days}
 
 
 @router.get("/api/cockpit/yield-curve")

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trading Dashboard</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261201b">
+  <link rel="stylesheet" href="/static/styles.css?v=20261201l">
   <link rel="stylesheet" href="/static/actionable_pops.css?v=20261112b">
   <!-- dashboard styles live in /static/styles.css (shared with all pages) -->
 </head>
@@ -315,6 +315,14 @@
             <div id="hedgeyeDashPanelBody"></div>
           </div>
 
+          <!-- 2026-12-01, user-directed: Calendar panel (2 weeks / month), below the Hedgeye panel and above the Macro Rail.
+               Same collapsible header bar as every panel in this column (.msr-section-hdr + .msr-sort-btn arrow, so the
+               All / Mid L buttons drive it); web/calendar_panel.js <- GET /api/cockpit/calendar. -->
+          <div id="calendarBand">
+            <div class="msr-section-hdr">Calendar<span class="mr-sect-legend" id="calendarLegend"></span><span class="msr-mode-toggle" id="calendarCtl"></span><button class="msr-sort-btn" id="calendarToggle" type="button" title="Collapse/expand panel" aria-label="Collapse Calendar panel">&#9662;</button></div>
+            <div id="calendarBody"><div class="msr-loading">Loading&hellip;</div></div>
+          </div>
+
           <!-- TASK_145 shipped these 9 macro rail panels collapsed by
                default (Addendum G), but that hid panels the user was used
                to seeing at all times -- reverted 2026-09-21, user: "display
@@ -498,7 +506,7 @@
             <div id="macroRailPsEtf" class="dash-macro-rail dash-macro-rail-5col"><div class="msr-loading">Loading…</div></div>
           </section>
           <section class="cockpit-band rail-band" id="callBand">
-            <div class="msr-section-hdr">CALL<button class="msr-sort-btn" id="callToggle" type="button" title="Collapse/expand panel" aria-label="Collapse CALL panel">&#9662;</button></div>
+            <div class="msr-section-hdr">CALL<button class="msr-sort-btn" data-area="call_list" title="Sort: % change high to low (click for low to high)">&#8595;</button><button class="msr-sort-btn" id="callToggle" type="button" title="Collapse/expand panel" aria-label="Collapse CALL panel">&#9662;</button></div>
             <div id="macroRailCall" class="dash-macro-rail dash-macro-rail-5col"><div class="msr-loading">Loading…</div></div>
           </section>
 
@@ -506,7 +514,7 @@
                per supply-chain layer (ref_ai_layer) of ordinary rail rows with risk range bars, like Major Markets; live data.
                Rendered by web/macro_areas.js::renderAiBubble from /api/macro-areas (area ai_bubble). -->
           <section class="cockpit-band" id="aiBubbleBand" hidden>
-            <div class="msr-section-hdr">AI Bubble<span class="mr-sect-legend" id="aiBubbleTotals"></span><button class="msr-sort-btn" id="aiBubbleToggle" type="button" title="Collapse/expand panel" aria-label="Collapse AI Bubble panel">&#9662;</button></div>
+            <div class="msr-section-hdr">AI Bubble<span class="mr-sect-legend" id="aiBubbleTotals"></span><button class="msr-sort-btn" data-area="ai_bubble" title="Sort: % change high to low (click for low to high)">&#8595;</button><button class="msr-sort-btn" id="aiBubbleToggle" type="button" title="Collapse/expand panel" aria-label="Collapse AI Bubble panel">&#9662;</button></div>
             <div id="aiBubbleBody" class="ab-body"></div>
           </section>
 
@@ -1155,7 +1163,8 @@
   <script src="/static/cross_asset_panel.js?v=20260930rr2" defer></script>
   <script src="/static/macro_week.js?v=20261113e" defer></script>
   <script src="/static/positives.js?v=20261125a" defer></script>
-  <script src="/static/spx_rv.js?v=20261113a" defer></script>
+  <script src="/static/spx_rv.js?v=20261201a" defer></script>
+  <script src="/static/calendar_panel.js?v=20261201h" defer></script>
   <script src="/static/today_strip.js?v=20261113y" defer></script>
   <script src="/static/sym_notes_toggle.js?v=20261113a" defer></script>
   <script src="/static/yield_curve.js?v=20261113e" defer></script>

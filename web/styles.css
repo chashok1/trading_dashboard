@@ -1799,6 +1799,8 @@ svg.rr-candle {
   font-size: 10px; line-height: 1; color: var(--text-2, #666); padding: 1px 2px;
 }
 .msr-sort-btn:hover { color: var(--text-1, #222); }
+/* a sort arrow next to a collapse arrow (CALL, AI Bubble): the second one needs no auto margin */
+.msr-sort-btn + .msr-sort-btn { margin-left: 0; }
 /* 2026-09-30 -- rows/cards view toggle in the Accounts + Sectors (Signal
    Strength) headers; sits just left of the collapse arrow. The alt-view body
    is hidden by the JS via inline display; .panel-collapsed (set by each
@@ -4883,3 +4885,51 @@ body.portfolio-page .act-today { margin: 0 8px; }
 .rd-quiet-list .rd-q-item { display: block; white-space: normal; overflow: visible; text-overflow: clip; padding: 4px 0; margin: 0; line-height: 1.45; border-bottom: 1px solid var(--border); }
 .rd-quiet-list .rd-q-item:last-child { border-bottom: none; }
 .rd-quiet-list .rd-q-item strong { color: var(--text-1); }
+
+/* 2026-12-01, user-directed: Calendar panel (web/calendar_panel.js), below the Themes grid. */
+#calendarBody { padding: 4px 6px 6px; }
+#calendarCtl { display: inline-flex; align-items: center; gap: 4px; }
+.cal-title { font-size: 9px; font-weight: 600; min-width: 70px; text-align: center; color: var(--text-1); text-transform: none; letter-spacing: 0; }
+/* same small pill look as the dashboard's other header buttons (.oc-filter), so the 14px header bar is not outgrown */
+.cal-btn { border: 1px solid var(--border); background: var(--card-bg); color: var(--text-2, #5b6172); border-radius: 999px; padding: 0 7px;
+           font: inherit; font-size: 9px; font-weight: 600; line-height: 11px; height: 12px; text-transform: none; letter-spacing: 0; cursor: pointer; }
+.cal-btn.on { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+.cal-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+.cal-dow { background: #f1f1ee; padding: 3px 6px; font-size: 10.5px; font-weight: 600; color: var(--text-2); }
+.cal-day { background: var(--card-bg); min-height: 70px; padding: 3px 4px; display: flex; flex-direction: column; gap: 2px; min-width: 0; cursor: pointer; }
+.cal-day.cal-out { background: #f1f1ee; color: var(--text-3); }
+.cal-day.cal-past > .cal-ev { opacity: .55; }
+.cal-day.cal-today { background: #fff6d6; }
+.cal-day.cal-sel { outline: 2px solid var(--text-1); outline-offset: -2px; }
+.cal-day.cal-hol { background: repeating-linear-gradient(135deg, #f1f1ee, #f1f1ee 6px, var(--card-bg) 6px, var(--card-bg) 12px); }
+.cal-dn { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 600; color: var(--text-1); }
+.cal-dn small { font-weight: 500; font-size: 10px; color: var(--text-2); }
+.cal-heavy { background: var(--text-1); color: #fff; font-size: 9px; font-weight: 700; letter-spacing: .04em; padding: 1px 4px; border-radius: 3px; }
+.cal-ev { font-size: 11px; font-weight: 600; line-height: 1.3; padding: 2px 5px; border-radius: 3px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-more { font-size: 10px; color: var(--text-2); }
+/* earnings: plain small text (not chips) so the economic releases above stand out; stocks you own bold green, the rest pink */
+.cal-earn { font-size: 9.5px; line-height: 1.35; color: var(--text-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.cal-eo { color: #1f8a4c; font-weight: 700; }
+.cal-ex { color: #c2418a; font-weight: 400; }
+.cal-day.cal-past .cal-earn { opacity: .55; }
+#calendarLegend .cal-lg { cursor: pointer; user-select: none; }
+#calendarLegend .cal-lg.off { opacity: .4; text-decoration: line-through; }
+#calendarLegend .cal-clear { cursor: pointer; border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; font-size: 8.5px; font-weight: 600; line-height: 11px; color: var(--text-2, #5b6172); background: var(--card-bg); }
+#calendarLegend .cal-clear:hover { color: var(--text-1); border-color: var(--text-1); }
+.cal-dl { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cal-dots { display: inline-flex; gap: 3px; flex-wrap: nowrap; }
+.cal-dots span { width: 7px; height: 7px; border-radius: 50%; background: #8a95a0; }
+#calendarLegend { display: inline-flex; align-items: center; gap: 0 9px; margin-left: 4px; }
+#calendarLegend span { display: inline-flex; align-items: center; white-space: nowrap; }
+#calendarLegend i { display: inline-block; width: 10px; height: 7px; border-radius: 2px; margin-right: 3px; border-left: 2px solid var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+#calendarLegend i.cal-dt { width: 7px; height: 7px; border: 0; border-radius: 50%; background: #8a95a0; }
+#calendarLegend .cal-heavy { font-size: 7px; padding: 0 3px; }
+.cal-dtl .cal-row i { display: inline-block; width: 12px; height: 9px; border-radius: 2px; margin-right: 4px; border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); vertical-align: -1px; flex: none; }
+.cal-dtl { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+.cal-dtl-h { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+.cal-dtl-h span { color: var(--text-2); }
+.cal-warn { background: #f1f1ee; border-left: 3px solid var(--text-1); padding: 4px 8px; border-radius: 3px; font-size: 11px; margin: 4px 0; }
+.cal-dtl .cal-row { display: flex; align-items: baseline; gap: 4px; padding: 3px 0; border-bottom: 1px solid var(--border); font-size: 11.5px; }
+.cal-dtl .cal-row:last-child { border-bottom: 0; }
+.cal-dtl .cal-dim { color: var(--text-2); }
+.cal-dtl .cal-r { margin-left: auto; color: var(--text-2); font-size: 10.5px; text-align: right; }

@@ -1,0 +1,195 @@
+/* 2026-12-01, user-directed -- Calendar panel, directly below the Themes grid (center column, #calendarBand).
+ * Two weeks by default, a Month button for the full month. Mon-Fri only. Click a day for its list under the grid.
+ * Data: GET /api/cockpit/calendar?start=&end=&date= (economic releases, expirations, holidays, earnings, month-end window).
+ * Which economic types show as labelled chips = the ones picked in the E.IND picker; the rest show as grey dots. Display only. */
+(function () {
+  'use strict';
+  var K_MODE = 'calMode', K_COL = 'calCollapsed';
+  var KIND = {
+    econ: ['Economic', '#2f6fd0'], fed: ['Fed', '#7b3fc4'], exp: ['Expiration', '#c77a00'],
+    own: ['Earnings you own', '#1f8a4c'], earn: ['Other earnings', '#c2418a'], cal: ['Month end', '#0d8a8a'], hol: ['Holiday', '#b23b3b']
+  };
+  var ORDER = ['fed', 'econ', 'exp', 'own', 'earn', 'cal'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], DOW5 = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  // Collapse state is remembered for the day only: every new day starts expanded (like the Hedgeye panel), then your own choice sticks.
+  function todayStr() { return iso(new Date()); }
+  function savedCollapsed() { var v = lsGet(K_COL) || '', i = v.indexOf(':'); return i > 0 && v.slice(0, i) === todayStr() && v.slice(i + 1) === '1'; }
+  var mode = lsGet(K_MODE) === 'month' ? 'month' : '2w', collapsed = savedCollapsed();
+  var anchor = null, data = null, sel = null, seq = 0;
+  // Legend items are filters: a kind clicked off is hidden from the grid and the day list (remembered). Extra keys: dot = grey dots, heavy = HEAVY DAY badge.
+  var hidden = (function () { try { return JSON.parse(lsGet('calHidden') || '{}') || {}; } catch (e) { return {}; } })();
+  function vis(k) { return !hidden[k]; }
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function parse(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function monday(d) { var w = d.getDay(); return addDays(d, w === 0 ? 1 : w === 6 ? 2 : 1 - w); }   // a weekend date shows the coming week
+  // "Today" = the real calendar day when the dashboard sits on its latest data (a weekend or a morning before the next load: up to 4 days
+  // later), otherwise the date picked. Display only, same idea as the Earnings box.
+  function pickDate() {
+    var dp = document.getElementById('datePicker'), now = iso(new Date());
+    if (!dp || !dp.value) return now;
+    var gap = Math.round((parse(now) - parse(dp.value)) / 86400000);
+    return gap >= 0 && gap <= 4 ? now : dp.value;
+  }
+
+  function range() {
+    var base = parse(anchor);
+    if (mode === '2w') { var s = monday(base); return { start: s, end: addDays(s, 11) }; }
+    var first = new Date(base.getFullYear(), base.getMonth(), 1), last = new Date(base.getFullYear(), base.getMonth() + 1, 0);
+    var w = last.getDay(), e2 = addDays(last, w === 6 ? -1 : w === 0 ? -2 : 5 - w);   // the Friday of the last week
+    return { start: monday(first), end: e2 };
+  }
+  function weekdays(r) {
+    var out = [];
+    for (var d = r.start; d <= r.end; d = addDays(d, 1)) if (d.getDay() >= 1 && d.getDay() <= 5) out.push(d);
+    return out;
+  }
+  function title(r) {
+    if (mode === 'month') { var b = parse(anchor); return MON[b.getMonth()] + ' ' + b.getFullYear(); }
+    return MON[r.start.getMonth()] + ' ' + r.start.getDate() + ' – ' + MON[r.end.getMonth()] + ' ' + r.end.getDate();
+  }
+
+  function chip(kind, text, title2) {
+    return '<div class="cal-ev" style="--c:' + KIND[kind][1] + '" title="' + esc(title2 || text) + '">' + esc(text) + '</div>';
+  }
+  function dayTip(k, v) {
+    var l = [k];
+    if (v.holiday) l.push(v.holiday);
+    if (v.early) l.push(v.early);
+    (v.events || []).forEach(function (e) { l.push('• ' + e.label + (e.detail ? ': ' + e.detail.join(', ') : '')); });
+    return l.join('\n');
+  }
+  // Earnings are plain text, not chips, so the economic releases stand out: stocks you own first (bold green), then the rest (pink).
+  function earnHtml(evs) {
+    var own = [], oth = [];
+    evs.forEach(function (e) { if (e.kind === 'own') own.push(e.symbol || e.label.replace(' earnings', '')); else (e.detail || []).forEach(function (x) { oth.push(x); }); });
+    var all = own.length + oth.length, cap = mode === 'month' ? 6 : 10, n = 0, parts = [];
+    if (!all) return '';
+    own.forEach(function (x) { if (n++ < cap) parts.push('<span class="cal-eo">' + esc(x) + '</span>'); });
+    oth.forEach(function (x) { if (n++ < cap) parts.push('<span class="cal-ex">' + esc(x) + '</span>'); });
+    if (all > cap) parts.push('<span class="cal-more">+' + (all - cap) + '</span>');
+    return '<div class="cal-earn" title="' + esc('Earnings: ' + own.concat(oth).join(', ')) + '">' + parts.join(' ') + '</div>';
+  }
+  function cellHtml(d, r, today, inMonth) {
+    var k = iso(d), v = (data && data.days && data.days[k]) || { events: [] };
+    var cls = 'cal-day' + (k === today ? ' cal-today' : '') + (k < today ? ' cal-past' : '') + (!inMonth ? ' cal-out' : '') +
+      (v.holiday ? ' cal-hol' : '') + (k === sel ? ' cal-sel' : '');
+    var cap = mode === 'month' ? 3 : 5;
+    var evs = (v.events || []).filter(function (e) { return vis(e.kind); });
+    var picked = evs.filter(function (e) { return e.picked && e.kind !== 'own' && e.kind !== 'earn'; }).sort(function (a, b) { return ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind); });
+    var earnH = earnHtml(evs.filter(function (e) { return e.kind === 'own' || e.kind === 'earn'; }));
+    var dots = vis('dot') ? evs.filter(function (e) { return !e.picked; }) : [];   // releases not shown as chips: one dot each, its name on hover
+    var chips = picked.slice(0, cap).map(function (e) { return chip(e.kind, e.label, e.label + (e.detail ? ': ' + e.detail.join(', ') : '')); }).join('');
+    if (vis('hol')) { if (v.holiday) chips = chip('hol', v.holiday) + chips; else if (v.early) chips = chip('hol', v.early) + chips; }
+    var more = picked.length > cap ? '<div class="cal-more">+' + (picked.length - cap) + ' more</div>' : '';
+    var dotsHtml = dots.length ? '<div class="cal-dots">' + dots.slice(0, 9).map(function (e) { return '<span title="' + esc(e.label + (e.detail ? ': ' + e.detail.join(', ') : '')) + '"></span>'; }).join('') + '</div>' : '';
+    var label = (d.getDate() === 1 || (k === iso(r.start)) ? MON[d.getMonth()] + ' ' : '') + d.getDate();
+    return '<div class="' + cls + '" data-d="' + k + '" title="' + esc(dayTip(k, v)) + '"><div class="cal-dn"><span class="cal-dl">' + label + dotsHtml + '</span>' +
+      (v.heavy && vis('heavy') ? '<span class="cal-heavy">HEAVY DAY</span>' : (k === today ? '<small>today</small>' : '')) + '</div>' + chips + more + earnH + '</div>';
+  }
+
+  function detailHtml(today) {
+    if (!sel) return '';
+    var v = (data && data.days && data.days[sel]) || { events: [] }, d = parse(sel);
+    var diff = Math.round((d - parse(today)) / 86400000);
+    var rel = diff === 0 ? 'today' : diff > 0 ? 'in ' + diff + ' day' + (diff === 1 ? '' : 's') : Math.abs(diff) + ' day' + (diff === -1 ? '' : 's') + ' ago';
+    var h = '<div class="cal-dtl"><div class="cal-dtl-h"><b>' + DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() + '</b><span>' + rel + '</span></div>';
+    if (v.heavy && vis('heavy')) h += '<div class="cal-warn"><b>Heavy day.</b> Big releases or a Fed meeting land together. Prices can move more than usual.</div>';
+    if (v.holiday && vis('hol')) h += '<div class="cal-row"><i style="--c:' + KIND.hol[1] + '"></i>' + esc(v.holiday) + '</div>';
+    if (v.early && vis('hol')) h += '<div class="cal-row"><i style="--c:' + KIND.hol[1] + '"></i>' + esc(v.early) + '</div>';
+    ORDER.forEach(function (kind) {
+      (v.events || []).filter(function (e) { return e.kind === kind && vis(kind); }).forEach(function (e) {
+        var det = e.detail ? ' <span class="cal-r">' + e.detail.map(esc).join(', ') + '</span>' : '';
+        h += '<div class="cal-row' + (e.picked ? '' : ' cal-dim') + '"><i style="--c:' + KIND[kind][1] + '"></i>' + esc(e.label) + det +
+          (e.picked ? '' : ' <span class="cal-r">not in your picks</span>') + '</div>';
+      });
+    });
+    if (!(v.events || []).filter(function (e) { return vis(e.kind); }).length && !v.holiday && !v.early) h += '<div class="cal-row cal-dim">Nothing scheduled.</div>';
+    return h + '</div>';
+  }
+
+  function render() {
+    var host = document.getElementById('calendarBody');
+    if (!host) return;
+    var r = range(), today = pickDate(), base = parse(anchor);
+    var ctl = document.getElementById('calendarCtl');
+    if (ctl) ctl.innerHTML = '<button type="button" class="cal-btn" data-nav="-1" title="Earlier">&lsaquo;</button>' +
+      '<span class="cal-title">' + esc(title(r)) + '</span>' +
+      '<button type="button" class="cal-btn" data-nav="1" title="Later">&rsaquo;</button>' +
+      '<button type="button" class="cal-btn" data-nav="0">Today</button>' +
+      '<button type="button" class="cal-btn' + (mode === '2w' ? ' on' : '') + '" data-mode="2w">2 weeks</button>' +
+      '<button type="button" class="cal-btn' + (mode === 'month' ? ' on' : '') + '" data-mode="month">Month</button>';
+    var grid = DOW5.map(function (x) { return '<div class="cal-dow">' + x + '</div>'; }).join('');
+    weekdays(r).forEach(function (d) { grid += cellHtml(d, r, today, mode === '2w' || d.getMonth() === base.getMonth()); });
+    var lg = document.getElementById('calendarLegend');
+    var LT = ' title="Click to hide or show"';
+    if (lg) lg.innerHTML = ['econ', 'fed', 'exp', 'own', 'earn', 'cal', 'hol'].map(function (k) {
+      return '<span class="cal-lg' + (vis(k) ? '' : ' off') + '" data-kind="' + k + '"' + LT + '><i style="--c:' + KIND[k][1] + '"></i>' + KIND[k][0] + '</span>';
+    }).join('') + '<span class="cal-lg' + (vis('dot') ? '' : ' off') + '" data-kind="dot"' + LT + '><i class="cal-dt"></i>Other releases (hover)</span>' +
+      '<span class="cal-lg' + (vis('heavy') ? '' : ' off') + '" data-kind="heavy"' + LT + '><b class="cal-heavy">HEAVY DAY</b></span>' +
+      (Object.keys(hidden).length ? '<span class="cal-clear" data-clear="1" title="Show everything again">Clear</span>' : '');
+    host.innerHTML = '<div class="cal-grid">' + grid + '</div>' + detailHtml(today);
+  }
+
+  async function load() {
+    var host = document.getElementById('calendarBody');
+    if (!host) return;
+    var my = ++seq;
+    if (!anchor) anchor = pickDate();
+    var r = range();
+    try {
+      var res = await fetch('/api/cockpit/calendar?start=' + iso(r.start) + '&end=' + iso(r.end) + ((document.getElementById('datePicker') || {}).value ? '&date=' + encodeURIComponent(document.getElementById('datePicker').value) : ''));
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var j = await res.json();
+      if (my !== seq) return;
+      data = j;
+      render();
+    } catch (e) {
+      if (my === seq) host.innerHTML = '<div class="msr-loading">Calendar unavailable.</div>';
+    }
+  }
+
+  function onClick(ev) {
+    var t = ev.target;
+    if (t.closest('[data-clear]')) { hidden = {}; lsSet('calHidden', '{}'); render(); return; }
+    var lk = t.closest('[data-kind]');
+    if (lk) { var kk = lk.getAttribute('data-kind'); hidden[kk] = !hidden[kk]; if (!hidden[kk]) delete hidden[kk]; lsSet('calHidden', JSON.stringify(hidden)); render(); return; }
+    var nav = t.closest('[data-nav]');
+    if (nav) {
+      var n = +nav.getAttribute('data-nav'), b = parse(anchor);
+      if (n === 0) anchor = pickDate();
+      else if (mode === '2w') anchor = iso(addDays(b, 7 * n));
+      else anchor = iso(new Date(b.getFullYear(), b.getMonth() + n, 1));
+      sel = null; data = null; render(); load(); return;
+    }
+    var m = t.closest('[data-mode]');
+    if (m) { mode = m.getAttribute('data-mode'); lsSet(K_MODE, mode); sel = null; anchor = pickDate(); data = null; render(); load(); return; }
+    var c = t.closest('.cal-day');
+    if (c) { var k = c.getAttribute('data-d'); sel = sel === k ? null : k; render(); }
+  }
+
+  function init() {
+    var host = document.getElementById('calendarBody');
+    if (!host) return;
+    var band = document.getElementById('calendarBand') || host;
+    band.addEventListener('click', onClick);
+    var tg = document.getElementById('calendarToggle');
+    function applyCollapse() {
+      host.style.display = collapsed ? 'none' : '';
+      if (tg) { tg.innerHTML = collapsed ? '&#9652;' : '&#9662;'; tg.setAttribute('aria-label', (collapsed ? 'Expand' : 'Collapse') + ' Calendar panel'); }
+    }
+    if (tg) tg.addEventListener('click', function () { collapsed = !collapsed; lsSet(K_COL, todayStr() + ':' + (collapsed ? '1' : '0')); applyCollapse(); });
+    applyCollapse();
+    var dp = document.getElementById('datePicker');
+    if (dp) dp.addEventListener('change', function () { anchor = pickDate(); sel = null; load(); });
+    var rb = document.getElementById('refreshBtn');
+    if (rb) rb.addEventListener('click', function () { setTimeout(load, 300); });
+    setTimeout(function () { anchor = pickDate(); load(); }, 900);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();

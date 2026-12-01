@@ -188,6 +188,12 @@ position after building the base result set:
 The client-side Portfolio screen has its own "Latest prices" toggle that calls
 the endpoint with `latest_prices=true` vs. `false`.
 
+**Account summary live day** (`GET /api/portfolio/summary?latest_prices=true`):
+when any held row has a quote newer than the position snapshot, the live day
+applies to every account with an older snapshot. An account with nothing to
+price (e.g. all cash) shows 0 for the day, never the snapshot day's change
+(2026-12-01).
+
 ## Portfolio API
 
 `GET /api/portfolio` (in `api/routers/dash.py`) returns a unified position list
@@ -283,3 +289,13 @@ python -m etl.derive      # re-derive for all affected dates
 ```
 
 `derive_all` is idempotent — safe to re-run for any date.
+
+## Calendar panel (2026-12-01)
+
+Panel `#calendarBand`, directly below the Themes grid in the center column (`web/calendar_panel.js`, `GET /api/cockpit/calendar?start&end&date`
+in `api/routers/cockpit.py`). Two weeks by default, a Month button for the full month; Mon-Fri only; click a day for its list under the grid.
+Display only. Sources: `ref_calendar_event` (economic releases and expirations; types picked in the E.IND picker show as chips, the rest as
+grey dots; the four CPI lines are one "CPI" item), `ref_holiday` / `ref_early_close`, earnings from `/api/dashboard/symbol-earnings`
+(stocks you own one chip each, the rest one combined chip), and the last 4 trading days of each month (same rule as the Risk Dial's
+month_end_window). "Heavy day" = Fed meeting, CPI or the jobs report, or two of GDP/PCE/Fed minutes/expirations/PPI/retail sales together.
+"Today" = the real calendar day when the dashboard is on its latest data (within 4 days), else the picked date.
