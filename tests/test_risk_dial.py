@@ -128,27 +128,27 @@ def test_removal_rally_unavailable_without_history():
 
 
 def test_event_hedging_fires_on_9d_rise_without_event():
-    c = _hctx([], vix9d_hist=[22.0, 20, 18, 17, 16, 15.6], quote={"VIX": 24.0})
+    c = _hctx([], vix9d_hist=[22.0, 20, 18, 17, 16, 15.6], vix9d_day_vix=24.0)
     assert _g_event_hedging(c)[0] is True
 
 
 def test_event_hedging_fires_on_event_and_inverted_curve():
-    c = _hctx([], vix9d_hist=[22.0, 21, 20, 20, 20, 19.0], quote={"VIX": 18.0}, event_next=("Fed Meeting", "2026-11-08"))
+    c = _hctx([], vix9d_hist=[22.0, 21, 20, 20, 20, 19.0], vix9d_day_vix=18.0, event_next=("Fed Meeting", "2026-11-08"))
     assert _g_event_hedging(c)[0] is True
 
 
 def test_event_hedging_non_fed_event_and_inverted_but_no_rise_does_not_fire():
-    c = _hctx([], vix9d_hist=[20.0, 20, 20, 20, 20, 20.0], quote={"VIX": 18.0}, event_next=("NFP", "2026-11-08"))
+    c = _hctx([], vix9d_hist=[20.0, 20, 20, 20, 20, 20.0], vix9d_day_vix=18.0, event_next=("NFP", "2026-11-08"))
     assert _g_event_hedging(c)[0] is False
 
 
 def test_event_hedging_fed_fires_without_rise_when_inverted():
-    c = _hctx([], vix9d_hist=[20.0, 20, 20, 20, 20, 20.0], quote={"VIX": 18.0}, event_next=("Fed Meeting", "2026-11-08"))
+    c = _hctx([], vix9d_hist=[20.0, 20, 20, 20, 20, 20.0], vix9d_day_vix=18.0, event_next=("Fed Meeting", "2026-11-08"))
     assert _g_event_hedging(c)[0] is True
 
 
 def test_event_hedging_quiet():
-    c = _hctx([], vix9d_hist=[15.0, 15, 15, 15, 15, 15.0], quote={"VIX": 17.0})
+    c = _hctx([], vix9d_hist=[15.0, 15, 15, 15, 15, 15.0], vix9d_day_vix=17.0)
     assert _g_event_hedging(c)[0] is False
 
 
@@ -170,17 +170,55 @@ def test_fuel_false_with_no_recent_rally():
 
 def test_event_hedging_cpi_and_nfp_fire_without_rise_when_inverted():
     for cat in ("CPI MoM", "NFP"):
-        c = _hctx([], vix9d_hist=[20.0, 20, 20, 20, 20, 20.0], quote={"VIX": 18.0}, event_next=(cat, "2026-11-08"),
+        c = _hctx([], vix9d_hist=[20.0, 20, 20, 20, 20, 20.0], vix9d_day_vix=18.0, event_next=(cat, "2026-11-08"),
                   event_always=["Fed Meeting", "CPI MoM", "NFP"])
         assert _g_event_hedging(c)[0] is True
 
 
 def test_event_hedging_pce_needs_rise_unless_listed():
-    c = _hctx([], vix9d_hist=[20.0, 20, 20, 20, 20, 20.0], quote={"VIX": 18.0}, event_next=("PCE", "2026-11-08"),
+    c = _hctx([], vix9d_hist=[20.0, 20, 20, 20, 20, 20.0], vix9d_day_vix=18.0, event_next=("PCE", "2026-11-08"),
               event_always=["Fed Meeting", "CPI MoM", "NFP"])
     assert _g_event_hedging(c)[0] is False
     c["event_always"] = ["PCE"]
     assert _g_event_hedging(c)[0] is True
+
+
+def test_event_hedging_compares_same_day_closes():
+    # today's VIX (18) is below the 9-day reading, but the same-day VIX (21) is above it -> not inverted
+    c = _hctx([], vix9d_hist=[20.0, 20, 20, 20, 20, 20.0], quote={"VIX": 18.0}, vix9d_day_vix=21.0,
+              event_next=("Fed Meeting", "2026-11-08"))
+    assert _g_event_hedging(c)[0] is False
+
+
+# --- 2026-11-30: short-dated volatility spike (first reading above the level) ------------------------------------------
+def _sctx(now, before, vix_before, **kw):
+    from datetime import date
+    c = {"vix9d_hist": [now, before], "spike_level": 20.0, "vix9d_date": date(2026, 11, 16),
+         "vix9d_prev_date": date(2026, 11, 13), "vix9d_prev_vix": vix_before, "vix9d_oldest_ok": date(2026, 11, 13),
+         "vol": {"VIX": {"low": 19.0, "high": 30.0}}}
+    c.update(kw)
+    return c
+
+
+def test_spike_message_follows_vix_the_day_before():
+    from etl.derive_risk_dial import _g_short_vol_spike
+    for vix, words in ((17.0, "fade it, buy stocks"), (24.0, "in chop: don't buy"), (33.0, "too high: don't buy")):
+        fired, _, detail = _g_short_vol_spike(_sctx(23.0, 18.0, vix))
+        assert fired is True and words in detail
+
+
+def test_spike_only_on_the_first_day_above_the_level():
+    from etl.derive_risk_dial import _g_short_vol_spike
+    assert _g_short_vol_spike(_sctx(26.0, 23.0, 24.0))[0] is False
+    assert _g_short_vol_spike(_sctx(20.0, 18.0, 17.0))[0] is False
+    assert _g_short_vol_spike(_sctx(21.0, 20.0, 17.0))[0] is True
+
+
+def test_spike_unavailable_when_stale_or_vix_missing():
+    from datetime import date
+    from etl.derive_risk_dial import _g_short_vol_spike
+    assert _g_short_vol_spike(_sctx(23.0, 18.0, 17.0, vix9d_oldest_ok=date(2026, 11, 17)))[0] is None
+    assert _g_short_vol_spike(_sctx(23.0, 18.0, None))[0] is None
 
 
 # --- 2026-11-09: "Markets at records" (pure, no DB) -------------------------------------------------------------------

@@ -32,6 +32,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api._helpers import rr_pos
+from etl.market_date import previous_trading_day
 
 log = logging.getLogger(__name__)
 
@@ -249,14 +250,36 @@ def build_context(session: Session, as_of_date: date, extra: dict) -> dict:
 
     # 2026-11-05 -- hedge-cycle gauges (event_hedging / hedge_removal_rally / rally_fuel_spent): VIX + SPX closes side by side (newest
     # first), the last 6 VIX9D closes, whether a major scheduled event is near, and the tunable settings (ref_settings rd_hedge_*).
+    # 2026-11-30 -- from hist_td like vix_closes, NOT drv_quote: its dates are offset, so the day's move came out wrong.
+    day_close = ("(SELECT DISTINCT ON (export_date) export_date, last_price FROM hist_td WHERE tos_symbol = '{}' "
+                 "AND export_date <= :d AND last_price IS NOT NULL ORDER BY export_date, sequence DESC)")
     hedge_hist = [{"vix": float(r[0]), "spx": float(r[1])} for r in session.execute(text(
-        "SELECT v.last_price, s.last_price FROM drv_quote v JOIN drv_quote s "
-        "ON s.as_of_date = v.as_of_date AND s.tos_symbol = 'SPX' "
-        "WHERE v.tos_symbol = 'VIX' AND v.as_of_date <= :d AND v.last_price IS NOT NULL AND s.last_price IS NOT NULL "
-        "AND EXTRACT(DOW FROM v.as_of_date) BETWEEN 1 AND 5 ORDER BY v.as_of_date DESC LIMIT 9"), {"d": as_of_date}).all()]
-    vix9d_hist = [float(r[0]) for r in session.execute(text(
-        "SELECT close FROM hist_quote_daily WHERE source = 'yfinance' AND symbol = '^VIX9D' AND obs_date <= :d "
-        "AND close IS NOT NULL ORDER BY obs_date DESC LIMIT 6"), {"d": as_of_date}).all()]
+        f"SELECT v.last_price, s.last_price FROM {day_close.format('VIX')} v "
+        f"JOIN {day_close.format('SPX')} s USING (export_date) "
+        "WHERE EXTRACT(DOW FROM export_date) BETWEEN 1 AND 5 ORDER BY export_date DESC LIMIT 9"), {"d": as_of_date}).all()]
+    vix9d_rows = session.execute(text(
+        "SELECT close, obs_date FROM hist_quote_daily WHERE source = 'yfinance' AND symbol = '^VIX9D' AND obs_date <= :d "
+        "AND close IS NOT NULL ORDER BY obs_date DESC LIMIT 6"), {"d": as_of_date}).all()
+    vix9d_hist = [float(r[0]) for r in vix9d_rows]
+    # 2026-11-30 -- VIX close of the SAME day as the newest VIX9D (it arrives later than VIX), so event_hedging compares like with like.
+    vix9d_date = vix9d_rows[0][1] if vix9d_rows else None
+    def _vix_close(day):
+        v = session.execute(text(
+            "SELECT last_price FROM hist_td WHERE tos_symbol = 'VIX' AND export_date = :d AND last_price IS NOT NULL "
+            "ORDER BY sequence DESC LIMIT 1"), {"d": day}).scalar() if day else None
+        return None if v is None else float(v)
+
+    vix9d_day_vix = _vix_close(vix9d_date)
+    # 2026-11-30 -- short_vol_spike gauge: the reading before the newest one, VIX on that day, the level, and how old is too old.
+    vix9d_prev_date = vix9d_rows[1][1] if len(vix9d_rows) > 1 else None
+    vix9d_prev_vix = _vix_close(vix9d_prev_date)
+    spike_level = session.execute(text(
+        "SELECT setting_value FROM ref_settings WHERE setting_name = 'rd_spike_9d_level'")).scalar()
+    try:
+        spike_level = float(spike_level)
+    except (TypeError, ValueError):
+        spike_level = 20.0
+    vix9d_oldest_ok = previous_trading_day(as_of_date)
     hedge_th = {}
     for nm, dflt in (("rd_hedge_event_days", 5.0), ("rd_hedge_9d_rise_pct", 40.0), ("rd_hedge_event_rise_pct", 10.0), ("rd_hedge_vix_drop_pct", 15.0), ("rd_hedge_fuel_days", 5.0)):
         v = session.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = :n"), {"n": nm}).scalar()
@@ -394,6 +417,12 @@ def build_context(session: Session, as_of_date: date, extra: dict) -> dict:
         "vix_jump_th": vix_jump_th,
         "hedge_hist": hedge_hist,
         "vix9d_hist": vix9d_hist,
+        "vix9d_date": vix9d_date,
+        "vix9d_day_vix": vix9d_day_vix,
+        "vix9d_prev_date": vix9d_prev_date,
+        "vix9d_prev_vix": vix9d_prev_vix,
+        "spike_level": spike_level,
+        "vix9d_oldest_ok": vix9d_oldest_ok,
         "hedge_th": hedge_th,
         "event_always": event_always,
         "event_next": (event_next[0], event_next[1]) if event_next else None,
@@ -664,8 +693,9 @@ def _g_vix_jump(ctx):
 # 2026-11-05 -- hedge cycle (stage 1: hedges building).
 def _g_event_hedging(ctx):
     th = ctx["hedge_th"]
-    h9, vix = ctx.get("vix9d_hist") or [], _vol_value(ctx, "VIX")
-    rise = (h9[0] / h9[5] - 1.0) * 100.0 if len(h9) >= 6 and h9[5] else None
+    h9, vix = ctx.get("vix9d_hist") or [], ctx.get("vix9d_day_vix")
+    day = ctx.get("vix9d_date")
+    rise =(h9[0] / h9[5] - 1.0) * 100.0 if len(h9) >= 6 and h9[5] else None
     ev = ctx.get("event_next")
     inverted = (h9[0] > vix) if (h9 and vix is not None) else None
     if rise is None and not (ev and inverted is not None):
@@ -680,10 +710,40 @@ def _g_event_hedging(ctx):
         parts.append(f"VIX9D {rise:+.0f}% over 5 sessions (fires at +{th['rd_hedge_9d_rise_pct']:.0f}%)")
     if ev:
         need = "" if fed else f" (event leg needs +{th['rd_hedge_event_rise_pct']:.0f}% too)"
-        parts.append(f"{ev[0]} on {ev[1]}, VIX9D {'above' if inverted else 'below'} VIX{need}")
+        on = f" ({day:%m/%d} closes)" if day else ""
+        side = "not comparable with" if inverted is None else "above" if inverted else "below"
+        parts.append(f"{ev[0]} on {ev[1]}, VIX9D {side} VIX{on}{need}")
     else:
         parts.append("no major event in the next " + f"{th['rd_hedge_event_days']:.0f} days")
     return by_rise or by_event, rise, "; ".join(parts)
+
+
+# 2026-11-30, user-directed -- short-dated volatility spike: only the FIRST 9-day reading above the level. Which way to read it
+# depends on VIX the day BEFORE the spike: investable (at or below its low line) = fade it, buy; otherwise don't buy.
+# Information only (weight 0).
+def _g_short_vol_spike(ctx):
+    h9, level = ctx.get("vix9d_hist") or [], ctx.get("spike_level")
+    day, prev_day = ctx.get("vix9d_date"), ctx.get("vix9d_prev_date")
+    if len(h9) < 2 or level is None or day is None or prev_day is None:
+        return None, None, "VIX9D history unavailable"
+    now, before = h9[0], h9[1]
+    oldest = ctx.get("vix9d_oldest_ok")
+    if oldest and day < oldest:
+        return None, now, f"9-day VIX not updated since {day:%m/%d}"
+    if not (now > level >= before):
+        state = f"already above {level:.0f}" if now > level else f"not above {level:.0f}"
+        return False, now, f"No new spike: 9-day VIX {now:.1f} on {day:%m/%d} ({state})"
+    vix, th = ctx.get("vix9d_prev_vix"), (ctx.get("vol") or {}).get("VIX")
+    if vix is None or th is None:
+        return None, now, f"VIX close for {prev_day:%m/%d} unavailable"
+    if vix <= th["low"]:
+        call = "investable: fade it, buy stocks"
+    elif vix <= th["high"]:
+        call = "in chop: don't buy"
+    else:
+        call = "too high: don't buy"
+    return True, now, (f"VIX {vix:.1f} on {prev_day:%m/%d} was {call}. "
+                       f"9-day VIX {before:.1f} to {now:.1f} on {day:%m/%d}")
 
 
 # 2026-11-21, user-directed -- calendar gauges, replacing the OPEX/events panel on the dashboard's right side. Informational only:
@@ -1470,6 +1530,7 @@ GAUGES: list[tuple[str, Callable]] = [
     ("vix_spx_divergence", _g_vix_spx_divergence),
     ("vix_elevated", _g_vix_elevated),
     ("vix_jump", _g_vix_jump),
+    ("short_vol_spike", _g_short_vol_spike),
     ("event_hedging", _g_event_hedging),
     ("opex_monthly", _g_opex_monthly),
     ("opex_quarterly", _g_opex_quarterly),

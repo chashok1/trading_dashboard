@@ -613,3 +613,10 @@ table: `GET /api/cockpit/macro-week` (`api/routers/cockpit.py`) -> `web/macro_we
   -> Quad fit alone.
 - The rail is only ~200-380px wide, so the strip wraps (~3-4 short lines) and
   the checklist opens as a wide popover instead of expanding inline.
+
+## Addendum 2026-11-30: short-dated volatility spike, and hedge-cycle price source
+- `short_vol_spike` (weight 0, information only): fires only on the first 9-day VIX close above `rd_spike_9d_level` (20). VIX on the
+  day of the previous reading decides the message: at or below the VIX low line (`ref_vol_threshold`) = fade it, buy; otherwise don't buy.
+  The 9-day figure arrives with the nightly job, so it shows from the next data load. Unavailable if older than the previous trading day.
+- `hedge_removal_rally` / `rally_fuel_spent` read daily closes from `hist_td` (not `drv_quote`, whose dates are offset).
+- `event_hedging` compares the 9-day VIX with the VIX close of the same day.
