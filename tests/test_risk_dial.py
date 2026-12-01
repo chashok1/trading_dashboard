@@ -293,3 +293,32 @@ def test_quad_transition_quiet_when_watch_or_unconfirmed():
 
 def test_quad_transition_unavailable_without_check():
     assert _g_quad_transition({"quad_check_hist": []})[0] is None
+
+
+# ---- month-end window gauge (2026-12-01), informational ----
+from etl.derive_risk_dial import _g_month_end_window
+
+
+def _mctx(start, holidays=(_d(2026, 12, 25),)):
+    return {"cal_start": start, "cal_th": {"rd_month_end_days": 4.0}, "holidays": set(holidays)}
+
+
+def test_month_end_window_covers_last_4_trading_days():
+    assert _g_month_end_window(_mctx(_d(2026, 12, 24)))[0] is False
+    assert _g_month_end_window(_mctx(_d(2026, 12, 28)))[:2] == (True, 4.0)
+    assert _g_month_end_window(_mctx(_d(2026, 12, 31)))[:2] == (True, 1.0)
+    assert _g_month_end_window(_mctx(_d(2026, 12, 1)))[0] is False
+
+
+def test_month_end_window_quarter_line_only_in_quarter_months():
+    assert "Quarter-end" in _g_month_end_window(_mctx(_d(2026, 12, 30)))[2]
+    assert "Quarter-end" not in _g_month_end_window(_mctx(_d(2026, 11, 30)))[2]
+
+
+def test_month_end_window_weekend_uses_next_trading_day():
+    assert _g_month_end_window(_mctx(_d(2026, 11, 28)))[0] is True     # Saturday before Mon 11/30
+    assert _g_month_end_window(_mctx(_d(2026, 10, 31)))[0] is False    # Saturday, next session is November
+
+
+def test_month_end_window_unavailable_without_calendar():
+    assert _g_month_end_window({"cal_start": None})[0] is None

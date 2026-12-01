@@ -27,3 +27,17 @@ UPDATE ref_risk_gauge SET
     help = E'One of the economic events you chose to watch is coming up.\n- Fires when: an event type picked in the E.IND gear (Fed meeting, CPI, jobs, ...) falls within 5 days (setting rd_events_days).\n- Why it matters: Scheduled releases can move the whole market on the day, and prices often wait for them.',
     how_helps = 'Heads-up only. It does not change the risk score or any recommendation.'
 WHERE gauge_key = 'econ_events';
+
+-- 2026-12-01: month-end window reminder (last 4 trading days of a month). Informational only (weight 0).
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+    ('month_end_window', 'Month-end window', 0, TRUE, 'macro', 'Calendar warning (month-end flows), informational only (weight 0).')
+ON CONFLICT (gauge_key) DO NOTHING;
+
+INSERT INTO ref_settings (setting_name, setting_value, description) VALUES
+    ('rd_month_end_days', '4', 'month_end_window gauge: warn during this many last trading days of each month.')
+ON CONFLICT (setting_name) DO NOTHING;
+
+UPDATE ref_risk_gauge SET
+    help = E'The month is ending, when fund flows can move prices.\n- Fires when: today is one of the last 4 trading days of the month (setting rd_month_end_days).\n- Why it matters: Pension rebalancing and funds dressing up their month-end figures can push prices for reasons unrelated to the outlook. On the last day of a quarter, stocks heavily held by hedge funds have tended to rise late and fall back the next morning.\n- Evidence: Your saved S&P 500 history shows no reliable market-wide edge since 2021.',
+    how_helps = 'Do not chase a late rise. It does not change the risk score or any recommendation.'
+WHERE gauge_key = 'month_end_window';

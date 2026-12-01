@@ -32,7 +32,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api._helpers import rr_pos
-from etl.market_date import previous_trading_day
+from etl.market_date import is_trading_day, market_calendar, previous_trading_day
 
 log = logging.getLogger(__name__)
 
@@ -311,7 +311,7 @@ def build_context(session: Session, as_of_date: date, extra: dict) -> dict:
         "SELECT category, event_date FROM ref_calendar_event WHERE event_date >= :d AND event_date <= :d + 14 "
         "ORDER BY event_date, category"), {"d": ev_start}).all()]
     cal_th = {}
-    for nm, dflt in (("rd_opex_monthly_days", 3.0), ("rd_opex_qtly_days", 5.0), ("rd_events_days", 5.0)):
+    for nm, dflt in (("rd_opex_monthly_days", 3.0), ("rd_opex_qtly_days", 5.0), ("rd_events_days", 5.0), ("rd_month_end_days", 4.0)):
         v = session.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = :n"), {"n": nm}).scalar()
         try:
             cal_th[nm] = float(v) if v is not None else dflt
@@ -428,6 +428,7 @@ def build_context(session: Session, as_of_date: date, extra: dict) -> dict:
         "event_next": (event_next[0], event_next[1]) if event_next else None,
         "cal_start": ev_start,
         "cal_events": cal_events,
+        "holidays": market_calendar()[0],
         "cal_th": cal_th,
         "cal_selected": cal_selected,
         "vol": vol_map,
@@ -792,6 +793,33 @@ def _g_econ_events(ctx):
         return False, None, f"none of your chosen events in the next {th:.0f} days"
     parts = [f"{c} {d.strftime('%m/%d')} ({'today' if n == 0 else str(n) + 'd'})" for c, d, n in near]
     return True, float(near[0][2]), "; ".join(parts)
+
+
+# 2026-12-01, user-directed -- month-end window: the last N trading days of a month (setting rd_month_end_days). Informational only
+# (weight 0): the stored index history shows no reliable market-wide edge since 2021; the documented pumping is in hedge-fund-heavy
+# stocks on the last day of a quarter, reversing the next morning (Ben-David et al., Journal of Finance 2013).
+def _g_month_end_window(ctx):
+    start = ctx.get("cal_start")
+    window = (ctx.get("cal_th") or {}).get("rd_month_end_days")
+    if start is None or window is None:
+        return None, None, "calendar data unavailable"
+    hol = ctx.get("holidays") or set()
+    day = start
+    while not is_trading_day(day, hol):
+        day += timedelta(days=1)
+    days, x = [], day
+    while x.month == day.month:
+        if is_trading_day(x, hol):
+            days.append(x)
+        x += timedelta(days=1)
+    left = len(days)                       # trading days left in the month, today included
+    if left > window:
+        return False, float(left), f"month-end window starts {days[-int(window)]:%m/%d}"
+    when = "last trading day today" if left == 1 else f"{left} trading days left, last is {days[-1]:%m/%d}"
+    msg = f"Month-end flows can move prices for a few days. Don't chase a late rise ({when})."
+    if day.month in _QUAD_MONTHS:
+        msg += " Quarter-end: last-day gains in hedge-fund favorites have often faded the next morning."
+    return True, float(left), msg
 
 
 def _hedge_rally_day(vix_now, vix_prev, spx_now, spx_prev, drop_pct):
@@ -1535,6 +1563,7 @@ GAUGES: list[tuple[str, Callable]] = [
     ("opex_monthly", _g_opex_monthly),
     ("opex_quarterly", _g_opex_quarterly),
     ("econ_events", _g_econ_events),
+    ("month_end_window", _g_month_end_window),
     ("hedge_removal_rally", _g_hedge_removal_rally),
     ("rally_fuel_spent", _g_rally_fuel_spent),
     ("vix_chop", _g_vix_chop),
