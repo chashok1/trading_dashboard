@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trading Dashboard</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261201l">
+  <link rel="stylesheet" href="/static/styles.css?v=20261201p">
   <link rel="stylesheet" href="/static/actionable_pops.css?v=20261112b">
   <!-- dashboard styles live in /static/styles.css (shared with all pages) -->
 </head>
@@ -246,7 +246,8 @@
                above the US Dollar / events / outlook-change bar. Filled by web/today_strip.js from GET /api/cockpit/today-strip. Display only. -->
           <!-- 2026-11-13, user-directed: the Macro Week events (next events) get their own panel, left of the Today panel; filled by web/macro_week.js. Book stays in the outlook-changes card (#macroBookStrip). -->
           <div class="ts-split">
-            <section class="cockpit-band ev-card" id="eventsPanelBand"><div id="macroWeekStrip" class="mw-strip ts-events" hidden></div></section>
+            <!-- 2026-12-01, user-directed: the Events panel (next events, flashing flag) was removed -- the Calendar panel replaces it. Hidden stub only: web/macro_week.js still needs #macroWeekStrip to load the Book chip and the Quad cards. -->
+            <div id="macroWeekStrip" hidden></div>
             <section class="cockpit-band ts-card" id="todayStripBand"><div id="todayStripBody"><div class="msr-loading">Loading&hellip;</div></div></section>
           </div>
           <section class="cockpit-band oc-card" id="outlookChangesCard" hidden>
@@ -1161,11 +1162,11 @@
   <!-- 2026-09-01 -- Cross-Asset Signals panel (#crossAssetPanel above), see
        web/cross_asset_panel.js's own header comment. -->
   <script src="/static/cross_asset_panel.js?v=20260930rr2" defer></script>
-  <script src="/static/macro_week.js?v=20261113e" defer></script>
+  <script src="/static/macro_week.js?v=20261201a" defer></script>
   <script src="/static/positives.js?v=20261125a" defer></script>
   <script src="/static/spx_rv.js?v=20261201a" defer></script>
   <script src="/static/calendar_panel.js?v=20261201i" defer></script>
-  <script src="/static/today_strip.js?v=20261113y" defer></script>
+  <script src="/static/today_strip.js?v=20261201c" defer></script>
   <script src="/static/sym_notes_toggle.js?v=20261113a" defer></script>
   <script src="/static/yield_curve.js?v=20261113e" defer></script>
   <script src="/static/move_vix.js?v=20261113a" defer></script>

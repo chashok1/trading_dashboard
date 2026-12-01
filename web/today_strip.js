@@ -74,10 +74,13 @@
     return '<span class="mw-usd-barwrap' + (price ? ' has-px' : '') + '">' + (price ? '<span class="mw-usd-row"><span class="mw-usd-px">' + esc(price) + '</span>' : '') + '<span class="mw-usd-rr" style="left:' + tick + '">' + Math.round(pos * 100) + '%</span>' + (price ? '</span>' : '') + '<span class="msr-rb mw-usd-bar"><span class="msr-rb-fill' + (pos >= 0.85 ? ' hot' : pos <= 0.15 ? ' cold' : '') + '" style="width:' + tick +
       '"></span><span class="msr-rb-tick' + (pos >= 0.85 ? ' hot' : pos <= 0.15 ? ' cold' : '') + '" style="left:' + tick + '"></span></span></span>';
   }
-  // S&P chip: the risk-range position as a plain % next to the price (no bar). Red at 85%+, green at 15%-, grey between.
+  // Price chips: the risk-range position as a small bar (2026-12-01, user-directed: replaces the plain % that used to sit here). Red at 85%+,
+  // green at 15%-, grey between, same as the US Dollar chip's bar; the % itself is in the hover and the bar's title.
   function rrPct(pos) {
-    if (pos == null) return '';
-    return '<span class="mw-usd-rrp' + (pos >= 0.85 ? ' hot' : pos <= 0.15 ? ' cold' : '') + '">' + Math.round(pos * 100) + '%</span>';
+    if (pos == null) return '<span class="ts-rrbar ts-rrnone"></span>';   // no range on file: an empty slot of the same width keeps the chips aligned
+    var tick = (Math.min(Math.max(pos, 0), 1) * 100).toFixed(2) + '%', st = pos >= 0.85 ? ' hot' : pos <= 0.15 ? ' cold' : '';
+    return '<span class="msr-rb mw-usd-bar ts-rrbar" title="Position in risk range: ' + Math.round(pos * 100) + '%"><span class="msr-rb-fill' + st + '" style="width:' + tick +
+      '"></span><span class="msr-rb-tick' + st + '" style="left:' + tick + '"></span></span>';
   }
   // Each chip's own volatility gauge (the Macro Rail's Volatility panel). When that gauge is NOT in the Investable zone, the chip gets a small
   // warning tag (Chop = amber, Elevated = red). Filled from d.vol at the start of tableHtml.
@@ -100,7 +103,7 @@
       var nm = SHORT[c.name] || c.name;
       var mv = c.bp != null ? fbp(c.bp) : (c.pct != null ? fpct(c.pct) : '');
       var v = c.bp != null ? c.bp : c.pct;
-      var tip = tipRows(nm, [['Last', levelText(c)], ['Today', mv, v > 0 ? 'ts-ut' : v < 0 ? 'ts-dt' : ''], ['Hedgeye outlook', c.outlook || '--']], c.stale ? 'This yield is from yesterday: today’s price is not in the data yet.' : 'Click to open the Macro Rail.');
+      var tip = tipRows(nm, [['Last', levelText(c)], ['Today', mv, v > 0 ? 'ts-ut' : v < 0 ? 'ts-dt' : ''], ['Hedgeye outlook', c.outlook || '--'], ['Position in risk range', c.rr_pos == null ? '--' : Math.round(c.rr_pos * 100) + '%']], c.stale ? 'This yield is from yesterday: today’s price is not in the data yet.' : 'Click to open the Macro Rail.');
       // Same look as the VIX pill beside the US Dollar pill (.oc-chip2). 2026-11-11, user: the chip's FILL follows today's move (green up, red down);
       // the Hedgeye OUTLOOK is only the 3px left edge. The filled pill is today's move too.
       var o = (c.outlook || '').toLowerCase(), oc = o.indexOf('bull') >= 0 ? '' : o.indexOf('bear') >= 0 ? ' bear' : ' neu';   // 'Mild Bearish' (Dow) counts as bearish

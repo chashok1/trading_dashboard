@@ -3918,12 +3918,6 @@ table.fs-table tr.fs-clickable:hover td { background: var(--act-sell-bg); }
 .mw-chip.mw-quad { background: #e0ecff; border-color: #93b4f0; color: #1e3a8a; }
 .mw-chip.mw-warn { color: var(--mr-warn); background: var(--mr-warn-bg); border-color: var(--mr-warn); }
 .mw-chip.mw-ev { background: #eef2ff; border-color: #a5b4fc; color: #3730a3; }
-/* 2026-10-27, user-directed: only the flag flashes (red <-> normal) when the next major event is within 3 days. */
-@keyframes mw-ev-flash { 0%, 100% { color: #dc2626; opacity: 1; } 50% { color: #dc2626; opacity: .15; } }
-/* Bigger + wider flag via transform only, so the pill's own width and height do not change. */
-.mw-ev-flag { display: inline-block; transform: scale(1.8, 1.4); transform-origin: left center; margin-right: 0.6em; }
-.mw-ev-flag-soon { color: #dc2626; animation: mw-ev-flash 1s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .mw-ev-flag-soon { animation: none; } }
 .mw-bear { color: var(--mr-bear); }
 .mw-warn { color: var(--mr-warn); }
 .mw-bull { color: var(--mr-bull); }
@@ -4791,7 +4785,9 @@ body[data-rf-dir="dn"] :is(#macroRailsWrap,#marketReadSectorsBand,#psEtfBand,#ca
    so the range % and move line up between the chips stacked in the same column. */
 .ts-tgrid .oc-chip2 .oc-lvl { flex: 1 1 auto; text-align: right; margin: 0 2px 0 6px; }
 .ts-tgrid .oc-chip2 .oc-ft { flex: none; min-width: 7.2ch; justify-content: flex-end; margin-left: 0; }
-.ts-tgrid .oc-chip2 .mw-usd-rrp { flex: none; }   /* group spacer between chip groups */
+.ts-tgrid .oc-chip2 .mw-usd-rrp { flex: none; }
+.ts-tgrid .oc-chip2 .ts-rrbar { flex: none; width: 34px; margin: 0; }   /* 2026-12-01: the range bar sits exactly where the % was (right after the level); tag and move follow as before */
+.ts-rrnone { visibility: hidden; }
 /* 2026-11-11: safeguard -- while the "+N more" button is showing, Book always leaves at least its width free on the right,
    even if the measured --oc-more-w is 0 or stale (the card used to be visible earlier, so the measurement happened with the card shown). */
 .oc-card:has(.oc-more:not([hidden])) .oc-lead .oc-grp[title="Book"] { margin-right: max(var(--oc-more-w, 0px), 74px); }
