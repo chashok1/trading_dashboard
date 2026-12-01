@@ -916,7 +916,8 @@ def get_ext_quotes():
     return {"market_open": False, "rows": {r[0]: {
         "sess": r[1], "px": float(r[2]), "ref": None if r[3] is None else float(r[3]),
         "pct": None if r[4] is None else float(r[4]),
-        "t": r[5].astimezone(tz).strftime("%a %H:%M") if tz else None} for r in rows}}
+        "t": r[5].astimezone(tz).strftime("%a %H:%M") if tz else None,
+        "d": r[5].astimezone(tz).date().isoformat() if tz else None} for r in rows}}
 
 
 @router.get("/api/cockpit/iv-rv")

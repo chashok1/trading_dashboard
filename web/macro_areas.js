@@ -656,31 +656,60 @@
   // per-area header buttons in index.html.
   // 2026-11-30, user-directed: each account's header shows today's profit / loss beside the copy button -- the same "Today's change"
   // as the dashboard's Today figure (/api/portfolio/summary value_change_dollar: account value change, deposits / withdrawals left out).
-  var _acctPl = {}, _acctPlSeq = 0;
+  var _acctPl = {}, _acctPlSeq = 0, _acctPlDay = null;   // _acctPlDay = the day the figures are for
   async function _loadAcctPl(dateEl) {
     var seq = ++_acctPlSeq;
     _acctPl = {};
+    _acctPlDay = null;
     try {
       var qs = 'latest_prices=true' + (dateEl && dateEl.value ? '&date=' + encodeURIComponent(dateEl.value) : '');
       var res = await fetch('/api/portfolio/summary?' + qs);
       if (!res.ok) throw new Error(res.status);
       var sum = {}, missing = {};
-      ((await res.json()).by_account || []).forEach(function (a) {
+      var j = await res.json();
+      (j.by_account || []).forEach(function (a) {
         var tag = a.account_tag || a.account;
         if (a.value_change_dollar == null) missing[tag] = true; else sum[tag] = (sum[tag] || 0) + Number(a.value_change_dollar);
       });
       if (seq !== _acctPlSeq) return;   // a newer date was picked meanwhile
       Object.keys(missing).forEach(function (t) { delete sum[t]; });
       _acctPl = sum;
+      _acctPlDay = (j.pricing === 'live' && j.live_date) || j.snapshot_date || null;
       if (_lastAreasData) renderRail(_lastAreasData);
     } catch (e) { /* the header simply shows no figure */ }
   }
+  // 2026-12-01, user-directed: with the 'Aft' radio on, the header shows the day's profit / loss PLUS the pre-market / after-hours move
+  // (shares held x (extended price - last regular close)). Display only. Only prices that follow the P/L's own day are added: an
+  // after-hours price from that day, or a pre-market price from a later one. Holdings with no such price add nothing.
+  function _acctExtMove(shortName) {
+    if (_modes.rail !== 'ext' || !_extMap || !_acctPlDay) return null;
+    var area = ((_lastAreasData && _lastAreasData.areas) || []).filter(function (a) { return a.area_key === 'accounts'; })[0];
+    var total = 0, sess = {};
+    ((area && area.members) || []).forEach(function (m) {
+      var e = m.account_group === shortName && _extMap[m.symbol];
+      if (!e || m.qty == null || e.ref == null || !e.d) return;
+      if (e.sess === 'PRE' ? !(e.d > _acctPlDay) : e.d !== _acctPlDay) return;
+      total += Number(m.qty) * (e.px - e.ref);
+      sess[e.sess] = true;
+    });
+    var kinds = Object.keys(sess);
+    if (!kinds.length) return null;
+    return { move: total, label: kinds.length > 1 ? 'Extended-hours' : kinds[0] === 'PRE' ? 'Pre-market' : 'After-hours' };
+  }
+  function _signedK(v) {
+    var k = Math.round(v / 100) / 10;
+    return (k > 0 ? '+' : k < 0 ? '-' : '') + Math.abs(k).toFixed(1) + 'K';
+  }
   function _acctPlHtml(shortName) {
-    var v = _acctPl[shortName];
-    if (v == null || !isFinite(v)) return '';
+    var day = _acctPl[shortName];
+    if (day == null || !isFinite(day)) return '';
+    var ext = _acctExtMove(shortName), v = ext ? day + ext.move : day;
     var k = Math.round(v / 100) / 10, cls = k > 0 ? ' up' : k < 0 ? ' dn' : '';
-    var tip = [esc(shortName) + " today's change", '• Change in account value', '• Deposits and withdrawals left out'].join('&#10;');
-    return '<span class="msr-acct-pl' + cls + '" title="' + tip + '">' + (k > 0 ? '+' : k < 0 ? '-' : '') + Math.abs(k).toFixed(1) + 'K</span>';
+    var lines = ext
+      ? [esc(shortName) + " today's change + " + ext.label.toLowerCase(), "• Day's change: " + _signedK(day),
+         '• ' + ext.label + ' move: ' + _signedK(ext.move), '• Total: ' + _signedK(v), '• Deposits and withdrawals left out']
+      : [esc(shortName) + " today's change", '• Change in account value', '• Deposits and withdrawals left out'];
+    return '<span class="msr-acct-pl' + cls + '" title="' + lines.join('&#10;') + '">' + _signedK(v) + '</span>';
   }
 
   function _accountGroupSepHtml(shortName, areaKey) {
