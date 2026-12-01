@@ -2766,13 +2766,18 @@ async function loadCatAccountFilter() {
     const sideEl = $('sideAccountFilter');
     if (sideEl) {
       state.sideAccounts = state.sideAccounts.filter(a => validNums.has(a));
-      sideEl.innerHTML = accounts.map(a => `
+      // 2026-12-01, user-directed: F-A, F-M, IRA, I first (then the rest), each with its day's P/L (web/macro_areas.js).
+      const order = ['F-A', 'F-M', 'IRA', 'I'];
+      const rank = a => { const i = order.indexOf(a.short_name); return i < 0 ? order.length : i; };
+      sideEl.innerHTML = [...accounts].sort((a, b) => rank(a) - rank(b)).map(a => `
         <label class="cat-acct-chip">
           <input type="checkbox" value="${escapeHtml(a.account_number)}"
                  ${state.sideAccounts.includes(a.account_number) ? 'checked' : ''}>
           ${escapeHtml(a.display_name)}
+          <span data-acct-pl="${escapeHtml(a.short_name || '')}"></span>
         </label>
       `).join('');
+      if (window.paintSideAcctPl) window.paintSideAcctPl();
       sideEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
         cb.addEventListener('change', () => {
           state.sideAccounts = Array.from(sideEl.querySelectorAll('input:checked')).map(c => c.value);

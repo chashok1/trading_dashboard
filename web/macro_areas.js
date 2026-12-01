@@ -700,17 +700,28 @@
     var k = Math.round(v / 100) / 10;
     return (k > 0 ? '+' : k < 0 ? '-' : '') + Math.abs(k).toFixed(1) + 'K';
   }
-  function _acctPlHtml(shortName) {
+  function _acctPlParts(shortName) {
     var day = _acctPl[shortName];
-    if (day == null || !isFinite(day)) return '';
+    if (day == null || !isFinite(day)) return null;
     var ext = _acctExtMove(shortName), v = ext ? day + ext.move : day;
     var k = Math.round(v / 100) / 10, cls = k > 0 ? ' up' : k < 0 ? ' dn' : '';
     var lines = ext
       ? [esc(shortName) + " today's change + " + ext.label.toLowerCase(), "• Day's change: " + _signedK(day),
          '• ' + ext.label + ' move: ' + _signedK(ext.move), '• Total: ' + _signedK(v), '• Deposits and withdrawals left out']
       : [esc(shortName) + " today's change", '• Change in account value', '• Deposits and withdrawals left out'];
-    return '<span class="msr-acct-pl' + cls + '" title="' + lines.join('&#10;') + '">' + _signedK(v) + '</span>';
+    return { cls: cls, tip: lines.join('&#10;'), txt: _signedK(v) };
   }
+  function _acctPlHtml(shortName) {
+    var p = _acctPlParts(shortName);
+    return p ? '<span class="msr-acct-pl' + p.cls + '" title="' + p.tip + '">' + p.txt + '</span>' : '';
+  }
+  // 2026-12-01, user-directed: the same figure beside each right-column account checkbox (web/app.js builds the chips and calls this).
+  function paintSideAcctPl() {
+    document.querySelectorAll('#sideAccountFilter [data-acct-pl]').forEach(function (el) {
+      el.innerHTML = _acctPlHtml(el.getAttribute('data-acct-pl'));
+    });
+  }
+  window.paintSideAcctPl = paintSideAcctPl;
 
   function _accountGroupSepHtml(shortName, areaKey) {
     var mode = _rs(areaKey + ':' + shortName);
@@ -1761,6 +1772,7 @@
     });
     renderAccountsCards(areas);
     _addCopyButtons(areas);
+    paintSideAcctPl();
     // TASK_149: area-verdict pills on the rails (web/area_verdicts.js; no-op until its data lands).
     if (window.AreaVerdicts) window.AreaVerdicts.decorateRails();
   }

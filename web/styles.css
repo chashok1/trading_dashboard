@@ -4192,7 +4192,11 @@ body.oc-only #macroRailsWrap .msr-row:not(.has-oc) { display: none; }
 #catAccountFilter, #sideAccountFilter { flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: 4px; padding: 5px 5px; font-size: 11px; min-width: 0; overflow-x: auto; }
 #catAccountFilter .cat-acct-chip, #sideAccountFilter .cat-acct-chip { gap: 2px; }
 #catAccountFilter .cat-acct-chip input, #sideAccountFilter .cat-acct-chip input { width: 13px; height: 13px; }
-#sideAccountFilter { justify-content: space-between; }
+/* 2026-12-01, user-directed: the right column's checkboxes sit in two lines, four per line, each with its day's P/L. */
+#sideAccountFilter { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 4px 10px; }
+/* each chip = checkbox | name | figure; the chip fills its column, so names line up on the left and figures on the right */
+#sideAccountFilter .cat-acct-chip { display: grid; grid-template-columns: 13px 1fr auto; column-gap: 4px; align-items: center; }
+#sideAccountFilter [data-acct-pl] { text-align: right; }
 #catAccountFilter { gap: 14px; }
 /* 2026-10-20, user-directed: the four graphs sit two per line -- Asset Allocation | Sector, then Concentration | Macro Stance -- under the
    full-width P&L chart. Each card is half the column; its legend moves under the pie (a side-by-side legend would not fit in half the width). */
