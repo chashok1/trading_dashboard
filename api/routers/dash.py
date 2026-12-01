@@ -6275,10 +6275,16 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
                             live_ts.append(q[2])
             if live_by_tag:
                 d_today = d_day = d_mv = d_real = 0.0
+                live_day = max(live_dates)
                 for a in d2["by_account"]:
                     b = live_by_tag.get(a["account_tag"])
                     if not b:
-                        continue
+                        snap = latest_f_d if a["source"] == "F" else latest_cs_d
+                        if not snap or snap >= live_day:
+                            continue
+                        # 2026-12-01, user-directed: nothing to price today (e.g. all cash since the snapshot) ->
+                        # the live day is 0; the snapshot day's change must not be shown as today's.
+                        b = {"mv": 0.0, "gain": 0.0}
                     old_total = a["market_value"] + a["cash_value"]
                     d_today += b["gain"] - a["today_gain_dollar"]
                     d_day   += b["gain"] - a["day_change_dollar"]
