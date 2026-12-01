@@ -54,6 +54,7 @@
     return MON[r.start.getMonth()] + ' ' + r.start.getDate() + ' – ' + MON[r.end.getMonth()] + ' ' + r.end.getDate();
   }
 
+  function nameTip(e) { return e.label + (e.alias && e.alias.toLowerCase() !== e.label.toLowerCase() ? ' (' + e.alias + ')' : '') + (e.detail ? ': ' + e.detail.join(', ') : ''); }
   function chip(kind, text, title2) {
     return '<div class="cal-ev" style="--c:' + KIND[kind][1] + '" title="' + esc(title2 || text) + '">' + esc(text) + '</div>';
   }
@@ -61,7 +62,7 @@
     var l = [k];
     if (v.holiday) l.push(v.holiday);
     if (v.early) l.push(v.early);
-    (v.events || []).forEach(function (e) { l.push('• ' + e.label + (e.detail ? ': ' + e.detail.join(', ') : '')); });
+    (v.events || []).forEach(function (e) { l.push('• ' + nameTip(e)); });
     return l.join('\n');
   }
   // Earnings are plain text, not chips, so the economic releases stand out: stocks you own first (bold green), then the rest (pink).
@@ -84,10 +85,10 @@
     var picked = evs.filter(function (e) { return e.picked && e.kind !== 'own' && e.kind !== 'earn'; }).sort(function (a, b) { return ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind); });
     var earnH = earnHtml(evs.filter(function (e) { return e.kind === 'own' || e.kind === 'earn'; }));
     var dots = vis('dot') ? evs.filter(function (e) { return !e.picked; }) : [];   // releases not shown as chips: one dot each, its name on hover
-    var chips = picked.slice(0, cap).map(function (e) { return chip(e.kind, e.label, e.label + (e.detail ? ': ' + e.detail.join(', ') : '')); }).join('');
+    var chips = picked.slice(0, cap).map(function (e) { return chip(e.kind, e.label, nameTip(e)); }).join('');
     if (vis('hol')) { if (v.holiday) chips = chip('hol', v.holiday) + chips; else if (v.early) chips = chip('hol', v.early) + chips; }
     var more = picked.length > cap ? '<div class="cal-more">+' + (picked.length - cap) + ' more</div>' : '';
-    var dotsHtml = dots.length ? '<div class="cal-dots">' + dots.slice(0, 9).map(function (e) { return '<span title="' + esc(e.label + (e.detail ? ': ' + e.detail.join(', ') : '')) + '"></span>'; }).join('') + '</div>' : '';
+    var dotsHtml = dots.length ? '<div class="cal-dots">' + dots.slice(0, 9).map(function (e) { return '<span title="' + esc(nameTip(e)) + '"></span>'; }).join('') + '</div>' : '';
     var label = (d.getDate() === 1 || (k === iso(r.start)) ? MON[d.getMonth()] + ' ' : '') + d.getDate();
     return '<div class="' + cls + '" data-d="' + k + '" title="' + esc(dayTip(k, v)) + '"><div class="cal-dn"><span class="cal-dl">' + label + dotsHtml + '</span>' +
       (v.heavy && vis('heavy') ? '<span class="cal-heavy">HEAVY DAY</span>' : (k === today ? '<small>today</small>' : '')) + '</div>' + chips + more + earnH + '</div>';
@@ -104,7 +105,7 @@
     if (v.early && vis('hol')) h += '<div class="cal-row"><i style="--c:' + KIND.hol[1] + '"></i>' + esc(v.early) + '</div>';
     ORDER.forEach(function (kind) {
       (v.events || []).filter(function (e) { return e.kind === kind && vis(kind); }).forEach(function (e) {
-        var det = e.detail ? ' <span class="cal-r">' + e.detail.map(esc).join(', ') + '</span>' : '';
+        var det = (e.detail || (e.alias && e.alias.toLowerCase() !== e.label.toLowerCase())) ? ' <span class="cal-r">' + esc(e.detail ? e.detail.join(', ') : e.alias) + '</span>' : '';
         h += '<div class="cal-row' + (e.picked ? '' : ' cal-dim') + '"><i style="--c:' + KIND[kind][1] + '"></i>' + esc(e.label) + det +
           (e.picked ? '' : ' <span class="cal-r">not in your picks</span>') + '</div>';
       });

@@ -668,7 +668,7 @@ def get_spx_realized_vol(days: int = Query(126, ge=20, le=500), date: Optional[s
 _CAL_FED = {"Fed Meeting", "FMOC Minutes", "Jackson hole fed speech", "Beige Book"}
 _CAL_HEAVY_ONE = {"Fed Meeting", "NFP"}                                   # a heavy day on their own (CPI joins below)
 _CAL_HEAVY_PAIR = {"GDP", "PCE", "FMOC Minutes", "Monthly Exp", "Qtly Exp", "PPI", "Retail Sales"}   # two on one day = heavy
-_CAL_LABEL = {"NFP": "Jobs report", "Unemp Rate": "Unemployment", "UM Cons": "UMich sentiment", "Fed Meeting": "FED MEETING",
+_CAL_LABEL = {"NFP": "Jobs report", "Unemp Rate": "Unemployment", "UM Cons": "UMich sentiment", "Fed Meeting": "Fed meeting",
               "FMOC Minutes": "Fed minutes", "Monthly Exp": "Monthly options exp", "Qtly Exp": "Quarterly exp",
               "Vix Expiration": "VIX expiration", "ISM Mfg": "ISM manufacturing", "ISM Svcs": "ISM services",
               "ADP NFP": "ADP jobs", "JOLTS": "Job openings"}
@@ -720,10 +720,10 @@ def get_calendar(start: str = Query(...), end: str = Query(...), date: Optional[
             continue
         day(ed)["events"].append({
             "kind": "fed" if cat in _CAL_FED else ("exp" if "exp" in cat.lower() else "econ"),
-            "label": _CAL_LABEL.get(cat, cat), "cat": cat, "picked": cat in picked})
+            "label": cat, "alias": _CAL_LABEL.get(cat), "cat": cat, "picked": cat in picked})
     for ed, cats in cpi.items():       # the four CPI lines are one release
         day(ed)["events"].append({"kind": "econ", "label": "CPI", "cat": "CPI", "picked": any(c in picked for c in cats),
-                                  "detail": [c.replace("YOY", "year over year").replace("MoM", "month over month").replace("YoY", "year over year") for c in cats]})
+                                  "alias": "Consumer prices (inflation)", "detail": sorted(cats)})
     for k, v in list(days.items()):
         cats = {e["cat"] for e in v["events"]}
         v["heavy"] = bool(cats & (_CAL_HEAVY_ONE | {"CPI"})) or len(cats & _CAL_HEAVY_PAIR) >= 2
