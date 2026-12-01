@@ -408,8 +408,15 @@ def build_context(session: Session, as_of_date: date, extra: dict) -> dict:
         "ORDER BY as_of_date DESC LIMIT 6"
     ), {"d": as_of_date}).all()
     rv_hist = [(float(r[0]), None if r[1] is None else float(r[1])) for r in rv_rows]
+    # 2026-12-01 -- can 1M fall below 3M at tomorrow's close (for _g_vol_funds_buying's quiet text); None if SPX history is short.
+    try:
+        from etl.derive_market_stat import _load_spx_ohlc, _close_returns, cross_tomorrow
+        rv_tomorrow = cross_tomorrow(_close_returns(_load_spx_ohlc(session, as_of_date)))
+    except Exception:
+        rv_tomorrow = None
 
     return {
+        "rv_tomorrow": rv_tomorrow,
         "rr": rr_map,
         "quote": quote_map,
         "quote_chg": quote_chg_map,
@@ -1227,6 +1234,28 @@ def _g_vol_funds_selling(ctx):
                         f"{abs(chg):.1f} pts over 5 sessions")
 
 
+# 2026-12-01, user-directed: the good-news mirror of vol_funds_selling. Fires (informational, weight 0) when 1M realized vol has
+# just dropped below 3M: 1M is below 3M now and was at or above it at some point in the previous 5 sessions.
+def _g_vol_funds_buying(ctx):
+    h = ctx.get("rv_hist") or []
+    if len(h) < 2 or h[0][1] is None:
+        return None, None, "SPX realized vol (1M/3M) unavailable"
+    rv1, rv3 = h[0]
+    gap = rv1 - rv3
+    crossed = gap < 0 and any(x[1] is not None and x[0] >= x[1] for x in h[1:6])
+    if crossed:
+        return True, gap, (f"1M realized vol ({rv1:.1f}%) just fell below 3M ({rv3:.1f}%). Vol-control funds can start buying "
+                           f"stocks back as the big days age out.")
+    t = ctx.get("rv_tomorrow")
+    if gap < 0:
+        return False, gap, f"1M {rv1:.1f}% is below 3M {rv3:.1f}% (no recent cross)"
+    if t is None:
+        return False, gap, f"1M {rv1:.1f}% is above 3M {rv3:.1f}%"
+    tom = (f"Tomorrow: yes, if SPX moves less than {t['max_move']:.1f}%" if t["cross"]
+           else "Tomorrow: no, even a flat day will not close the gap")
+    return False, gap, f"1M {rv1:.1f}% is above 3M {rv3:.1f}% (gap {gap:.1f} pts). {tom}."
+
+
 # 2026-08-14 -- short-dated companion to _g_vrp_gone above -- same "implied
 # vol discount gone negative" shape (VIX - RV21 <= 0), but VIX9D (CBOE
 # 9-day/short-dated implied vol, etl/fetch_vix9d.py) vs rvol_10day (MSR's
@@ -1592,6 +1621,7 @@ GAUGES: list[tuple[str, Callable]] = [
     ("short_vol_disc", _g_short_vol_disc),
     ("short_vol_low", _g_short_vol_low),
     ("vol_funds_selling", _g_vol_funds_selling),
+    ("vol_funds_buying", _g_vol_funds_buying),
     ("gamma_negative", _g_gamma_negative),
     ("gamma_neutral", _g_gamma_neutral),
     ("usd_gold_decorrelation", _g_usd_gold_decorrelation),

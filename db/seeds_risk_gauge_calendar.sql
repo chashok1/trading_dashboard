@@ -41,3 +41,13 @@ UPDATE ref_risk_gauge SET
     help = E'The month is ending, when fund flows can move prices.\n- Fires when: today is one of the last 4 trading days of the month (setting rd_month_end_days).\n- Why it matters: Pension rebalancing and funds dressing up their month-end figures can push prices for reasons unrelated to the outlook. On the last day of a quarter, stocks heavily held by hedge funds have tended to rise late and fall back the next morning.\n- Evidence: Your saved S&P 500 history shows no reliable market-wide edge since 2021.',
     how_helps = 'Do not chase a late rise. It does not change the risk score or any recommendation.'
 WHERE gauge_key = 'month_end_window';
+
+-- 2026-12-01: "Vol funds buying" -- 1M realized vol has just fallen below 3M. Informational only (weight 0).
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+    ('vol_funds_buying', 'Vol funds buying (1M just fell below 3M)', 0, TRUE, 'vol', 'Good-news notice, informational only (weight 0).')
+ON CONFLICT (gauge_key) DO NOTHING;
+
+UPDATE ref_risk_gauge SET
+    help = E'SPX 1-month realized volatility has just dropped below the 3-month.\n- Fires when: 1M is below 3M now and was at or above it in the last 5 sessions.\n- Why it matters: Rule-based volatility funds size their stock holdings to volatility, so as the big days age out they can start buying back.',
+    how_helps = 'Good news only. It does not change the risk score or any recommendation.'
+WHERE gauge_key = 'vol_funds_buying';

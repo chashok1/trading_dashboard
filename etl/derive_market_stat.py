@@ -133,6 +133,27 @@ def _close_to_close(rets: list[float], n: int) -> Optional[float]:
     return statistics.stdev(rets[-n:]) * math.sqrt(252) * 100.0
 
 
+def cross_tomorrow(rets: list[float]) -> Optional[dict]:
+    """2026-12-01, user-directed: can SPX 1M realized vol drop below 3M at tomorrow's close?
+    Tomorrow's 1M/3M = today's windows minus their oldest day plus tomorrow's move, so only that move is unknown. Tries moves from
+    -3% to +3%. Returns {gap (1M-3M, pts), cross: bool, max_move (% -- tomorrow's move must stay under this), already: 1M<3M now},
+    or None without 64 returns."""
+    if len(rets) < 63:
+        return None
+    r1, r3 = _close_to_close(rets, 21), _close_to_close(rets, 63)
+    if r1 is None or r3 is None:
+        return None
+    ok = []
+    for k in range(-60, 61):
+        m = k * 0.0005
+        n = rets + [m]
+        ok.append((abs(m), _close_to_close(n, 21) < _close_to_close(n, 63)))
+    cross = any(o for _, o in ok)
+    bad = [a for a, o in ok if not o]
+    return {"gap": round(r1 - r3, 2), "already": r1 < r3, "cross": cross,
+            "max_move": round((min(bad) if bad else 0.03) * 100, 2) if cross else None}
+
+
 def _yang_zhang(terms: list[tuple], n: int) -> Optional[float]:
     """sigma_YZ (percent, annualized) over the trailing n clean observations,
     or None if fewer than n are available. Never substitutes a shorter

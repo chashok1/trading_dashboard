@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var L = 28, R = 30, T = 8, B = 18;
-  var lastRows = [];
+  var lastRows = [], lastTomorrow = null;
   var ST = 'rv', KEYS = ['m1', 'm3', 'bars'];
 
   function currentDate() {
@@ -60,6 +60,15 @@
     if (D.length < 6) return null;
     var now = D[D.length - 1], chg = now[1] - D[D.length - 6][1];
     return { now: now, chg: chg, sell: now[1] > now[2] && chg > 0 };
+  }
+
+  // 2026-12-01, user-directed: one line -- does 1M fall below 3M at tomorrow's close? (only shown while 1M is still above 3M)
+  function tomorrowHtml() {
+    var t = lastTomorrow;
+    if (!t || t.already) return '';
+    var txt = t.cross ? 'Tomorrow: 1M can drop below 3M if SPX moves less than ' + t.max_move.toFixed(1) + '%'
+                      : 'Tomorrow: 1M will not drop below 3M (gap ' + t.gap.toFixed(1) + ' pts)';
+    return '<div class="spxrv-tmw" style="font-size:11px;opacity:.85;margin:2px 0 0 4px;" title="Tomorrow\'s 1M and 3M drop their oldest day and add tomorrow\'s move. Up or down does not matter, only the size.">' + txt + '</div>';
   }
 
   function draw(D, W, H, fs) {
@@ -122,7 +131,7 @@
       '<span class="spxrv-k">' + SeriesToggle.item(ST, 'm1', '<i style="background:#2b2bf0"></i>1M ' + f(last[1])) + '</span>' +
       '<span class="spxrv-k">' + SeriesToggle.item(ST, 'm3', '<i style="background:#ff5a14"></i>3M ' + f(last[2])) + '</span>' +
       '<span class="spxrv-k">' + SeriesToggle.item(ST, 'bars', '<i style="background:#9a9a9a"></i>SPX daily %') + '</span>' + '</div>';
-    return head + '<svg viewBox="0 0 ' + W + ' ' + H + '" class="spxrv-svg' + (fs > 11 ? '' : ' spxrv-click') + '" role="img" aria-label="SPX 1-month vs 3-month realized volatility">' + s + '</svg>';
+    return head + tomorrowHtml() + '<svg viewBox="0 0 ' + W + ' ' + H + '" class="spxrv-svg' + (fs > 11 ? '' : ' spxrv-click') + '" role="img" aria-label="SPX 1-month vs 3-month realized volatility">' + s + '</svg>';
   }
 
   // 2026-11-11, user: the "vol funds selling" pill lives beside the SPX-vs-Flip pill in the MKT SIT header (web/hedgeye_panel.js), not in this
@@ -145,7 +154,9 @@
       var d = currentDate();
       var res = await fetch('/api/cockpit/spx-realized-vol' + (d ? '?date=' + encodeURIComponent(d) : ''));
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      lastRows = (await res.json()).rows || [];
+      var jr = await res.json();
+      lastRows = jr.rows || [];
+      lastTomorrow = jr.tomorrow || null;
       renderPanel();
       window.dispatchEvent(new Event('spxrv:loaded'));
     } catch (e) {
