@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trading Dashboard</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261130a">
+  <link rel="stylesheet" href="/static/styles.css?v=20261130b">
   <link rel="stylesheet" href="/static/actionable_pops.css?v=20261112b">
   <!-- dashboard styles live in /static/styles.css (shared with all pages) -->
 </head>
@@ -483,7 +483,7 @@
                section in the middle column above the filter bar and below
                the panels (volatility/major markets/etc)." -->
           <section class="cockpit-band msr-band-views" id="marketReadSectorsBand" data-view="cards">
-            <div class="msr-section-hdr">Sectors (Signal Strength)<span class="mr-sect-legend"><span class="mr-mem-dot mr-mem-dot-ranked"></span>Ranked <span class="mr-mem-dot mr-mem-dot-bench"></span>Bench <span class="mr-mem-dot mr-mem-dot-km"></span>KM · $ held (green/red = gain/loss) · green outline = actionable</span><span class="mr-sect-total" id="marketReadSectorsTotal" title="Total rows across every sector"></span><span class="msr-mode-toggle" role="radiogroup" aria-label="Show as rows, sector cards or style cards"><label><input type="radio" name="msrValueModeSss" value="rows"> Rows</label><label><input type="radio" name="msrValueModeSss" value="cards"> Sect</label><label><input type="radio" name="msrValueModeSss" value="style"> Style</label></span><button class="msr-sort-btn" id="marketReadSectorsToggle" type="button" title="Collapse/expand panel" aria-label="Collapse Sectors panel">&#9662;</button></div>
+            <div class="msr-section-hdr">Sectors (Signal Strength)<span class="mr-sect-legend"><span class="mr-mem-dot mr-mem-dot-ranked"></span>Ranked <span class="mr-mem-dot mr-mem-dot-bench"></span>Bench <span class="mr-mem-dot mr-mem-dot-km"></span>KM · $ held (green/red = gain/loss) · green outline = actionable</span><span class="mr-sect-total" id="marketReadSectorsTotal" title="Total rows across every sector"></span><span class="msr-mode-toggle" role="radiogroup" aria-label="Show as rows, sector cards, style cards or one list"><label><input type="radio" name="msrValueModeSss" value="rows"> Rows</label><label><input type="radio" name="msrValueModeSss" value="cards"> Sect</label><label><input type="radio" name="msrValueModeSss" value="style"> Style</label><label><input type="radio" name="msrValueModeSss" value="list"> List</label></span><button class="msr-sort-btn" id="marketReadSectorsToggle" type="button" title="Collapse/expand panel" aria-label="Collapse Sectors panel">&#9662;</button></div>
             <div id="marketReadSectorCards" data-vb="cards" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
             <!-- 2026-09-30 -- alt view: Hedgeye list stocks as rows (same look as Accounts); see web/macro_areas.js view toggle -->
             <div id="marketReadSectorRows" data-vb="rows" class="dash-macro-rail dash-macro-rail-5col"></div>
@@ -1192,7 +1192,7 @@
        the fix was genuinely in the file -- the browser was very likely
        still serving a stale cached copy across several same-session edits
        to this file. Bump the date suffix on any future edit here too. -->
-  <script src="/static/macro_areas.js?v=20261130a" defer></script>
+  <script src="/static/macro_areas.js?v=20261130b" defer></script>
   <script src="/static/rr_history.js?v=20261022b" defer></script>
   <!-- 2026-08-14 -- renders Dollar Correlation into #macroRailCorr/
        #usdCorrSideHdr above (see right-rail). Same script Actionable loads;

@@ -154,7 +154,7 @@
     try { v = localStorage.getItem(_MODE_KEYS[g]); } catch (e) {}
     if (g === 'rail') { _modes[g] = _CHG_MODES[v] ? v : 'pct'; return; }
     // view groups: older saved values were chip modes (they meant "rows")
-    _modes[g] = (v === 'cards' || v === 'style' || v === 'rows') ? v : (_CHG_MODES[v] ? 'rows' : (g === 'sss' ? 'cards' : 'rows'));
+    _modes[g] = (v === 'cards' || v === 'style' || v === 'rows' || v === 'list') ? v : (_CHG_MODES[v] ? 'rows' : (g === 'sss' ? 'cards' : 'rows'));
   });
   var _chgMode = _modes.rail;
   var _macroOn = false;   // true while rendering with the 'Act' radio selected
@@ -696,6 +696,24 @@
               '" title="' + esc(_SORT_TITLE[mode]) + '">' + _SORT_GLYPH[mode] + '</button>') + '</div>';
   }
 
+  // 2026-11-30, user-directed: Signal Strength 'List' radio -- the Rows view as one list without the sector sub-headers, one row per
+  // symbol, sorted across all sectors. Each column starts with a slim line (no title): the column headings, or the sort arrow.
+  function _flatArea(area) {
+    var seen = {};
+    var members = (area.members || []).filter(function (m) { if (seen[m.symbol]) return false; seen[m.symbol] = 1; return true; });
+    var box = document.getElementById(_AREA_CONTAINER_ID[area.area_key]);
+    var cols = box ? parseInt(window.getComputedStyle(box).columnCount, 10) : 0;
+    return Object.assign({}, area, { members: members, flat: true, cols: cols > 0 ? cols : 1 });
+  }
+  function _flatSepHtml(areaKey) {
+    var mode = _rs(areaKey);
+    var cols = _perfOn || _volOn || _rngOn || _extOn;
+    return '<div class="msr-group-sep msr-flat-sep">' +
+      (cols ? '<span class="msr-colhdr">' + _periodHeader({ area_key: areaKey }, true) + '</span>'
+            : '<button class="msr-sort-btn" data-area="' + esc(areaKey) + '" title="' + esc(_SORT_TITLE[mode]) + '">' +
+              _SORT_GLYPH[mode] + '</button>') + '</div>';
+  }
+
   // 2026-10-15 -- MTD% / QTD% / YTD% after the +change chip, Major Markets + Sectors only.
   // 2026-10-19, user-directed: Day / 1WK / 3W / 3M columns on Major Markets + Sectors only (the other panels have no room).
   var _PERIOD_AREAS = { top9: 1, sector_etfs: 1, sector_breadth: 1 };   // sector_breadth = the Rotate-in stock-list popup (2026-11-09)
@@ -958,9 +976,12 @@
     var members = _sortedMembers(area);
     var noCarets = !!_MACRO6_EXCLUDED_AREAS[area.area_key];
     var prevGroup;
-    return members.map(function (m) {
+    var perCol = area.flat ? Math.max(1, Math.ceil(members.length / area.cols)) : 0;
+    return members.map(function (m, i) {
       var sep = '';
-      if (m.account_group != null && m.account_group !== prevGroup) {
+      if (perCol) {
+        if (i % perCol === 0) sep = _flatSepHtml(area.area_key);
+      } else if (m.account_group != null && m.account_group !== prevGroup) {
         sep = _accountGroupSepHtml(m.account_group, area.area_key);
         prevGroup = m.account_group;
       }
@@ -1494,7 +1515,7 @@
     if (_modes.rail === 'rng') members.forEach(_rngAttach);
     if (_modes.rail === 'ext') members.forEach(_extAttach);
     if (_modes.rail === 'vol') members.forEach(_volAttach);   // Vol mode: numbers on the members so the column headers can sort by them
-    if (_GROUPED_AREAS[area.area_key]) {
+    if (_GROUPED_AREAS[area.area_key] && !area.flat) {
       var order = [], byGroup = {};
       members.forEach(function (m) {
         var g = m.account_group || '';
@@ -1674,7 +1695,8 @@
     areas.forEach(function (area) {
       var containerId = _AREA_CONTAINER_ID[area.area_key];
       if (!containerId) return;
-      byContainer[containerId] = (byContainer[containerId] || '') + railAreaRow(area);
+      var shown = (area.area_key === 'sss_signal' && _modes.sss === 'list') ? _flatArea(area) : area;
+      byContainer[containerId] = (byContainer[containerId] || '') + railAreaRow(shown);
     });
 
     Object.keys(_AREA_CONTAINER_ID).forEach(function (key) {
@@ -1940,7 +1962,7 @@
   // per-panel sort arrows already use. Reflects the persisted _chgMode on
   // load so a refresh doesn't silently reset back to %.
   function _initChgModeToggle() {
-    // msrValueMode = chip mode for every rail panel; msrValueModeAcct / msrValueModeSss = that panel's view (rows / cards / style).
+    // msrValueMode = chip mode for every rail panel; msrValueModeAcct / msrValueModeSss = that panel's view (rows / cards / style; Signal Strength also list).
     var GROUP_OF_NAME = { msrValueMode: 'rail', msrValueModeAcct: 'accounts', msrValueModeSss: 'sss' };
     var radios = document.querySelectorAll('input[name^="msrValueMode"]');
     if (!radios.length) return;
