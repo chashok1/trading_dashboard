@@ -376,7 +376,8 @@ def acct_room_page(session, d: date, account: str) -> dict:
         if r is None:
             continue
         o = out["rows"].setdefault(s, {})
-        o.update({"stock": r["stock"], "bucket": r["bucket"], "max": r["max"], "binding": r["binding"], "bucket_binding": r["bucket_binding"]})
+        o.update({"stock": r["stock"], "bucket": r["bucket"], "max": r["max"], "binding": r["binding"], "bucket_binding": r["bucket_binding"],
+                  "levels": r.get("levels") or []})
         if s in planned:
             o["planned"] = planned[s]["amount"] if planned[s]["amount"] >= pc.MIN_ENTRY else 0.0   # under $1,000: no entry
             o["planned_group"] = planned[s]["group"]

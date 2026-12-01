@@ -1052,10 +1052,14 @@ uses the same order):
   - Then **SECTORS:** one bar per sector limit (short names), most over first, then the least room.
   - Header bars are drawn like the Builder's grid bars (`_gridBar` / `_bucketBar`): thick grey held, thin green room to buy,
     thin red over, thin blue underneath = planned buy or sale (a buy can run past the tick), black tick = plan; figure =
-    plan - held; a gap under $1,000 = full. The cash bar: grey kept, green extra (red short), blue = extra going to buys.
+    two small figures beside each bar: plan - held on top; under it planned buys with "(free $X)" / "(over $X)", or the
+    planned sale ($1,000 or more); a gap under $1,000 = full. The cash bar: grey kept, green extra (red short), blue = extra going to buys.
   - The CALLS group (sell calls, stocks over max) was removed 2026-11-30. A planned buy of a stock the account does not
   own is listed with that account's holds ("planned buy"); a planned name with no row shows as a "No call" line.
-- **Can Buy $** (two lines: "This stock" and the tightest group by name; the smaller number big) and **Planned $** show on every row for that row's account (only with an active plan; New adds
+- **Can Buy $** (2026-12-01: a chain -- asset class (cash instead when smaller), sector, the stock's own limit; another limit only
+  when tightest; the limiting amount big; hover lists remaining / planned for others / free per level; `_canBuyHtml`, data
+  `levels` from `plan_check.room_for`. **Planned $** says "over by" in amber when a planned buy is $1,000+ more than fits).
+  Both columns show on every row for that row's account (only with an active plan; New adds
   rows show them only with an account picked). The Plan tag column is hidden. There is no Held $ column: **POS$**
   starts with that account's amount (total in brackets only when more than one account holds it; the split is on hover).
 - Done rows stay in place, dimmed. The column sort applies inside each group.

@@ -4105,14 +4105,14 @@ function _cashBarPart(h) {
     inv < 0 ? 'Short of the plan by ' + _hdrUsd(-inv) : 'Extra to invest ' + _hdrUsd(inv),
     'Planned buys ' + _hdrUsd(buys) + (sells ? ', planned sales ' + _hdrUsd(sells) : ''),
     left < 0 ? 'Planned buys exceed the extra by ' + _hdrUsd(-left) : 'Not yet assigned ' + _hdrUsd(left)]);
-  const html = `<span title="${tip}">Cash ${bar} <span style="color:${inv < 0 ? '#b91c1c' : inv > 0 ? '#15803d' : '#334155'};">`
-    + `${inv < 0 ? _hdrUsd(inv) : 'Inv ' + _hdrUsd(inv)}</span></span>`;
+  const html = `<span title="${tip}">Cash ${bar} ${_barFigures(inv < 0 ? _hdrUsd(inv) : 'Inv ' + _hdrUsd(inv),
+    inv < 0 ? '#b91c1c' : inv > 0 ? '#15803d' : '#334155')}</span>`;
   return { group: 'PLAN', html, text: `Cash: keep ${_hdrUsd(keep)}, Inv ${_hdrUsd(inv)}` };
 }
 // 2026-11-30, user: header bars drawn like the Builder's grid bars. Thick grey = held (up to the plan), thin green = room to
 // buy, thin red = over the plan, thin blue underneath = planned buys (past the held part) or sales (the end of it), black
 // tick = the plan. Any part drawn is at least 3px.
-const _BAR_W = 66, _BAR_H = 12;
+const _BAR_W = 56, _BAR_H = 22;      // 22px: room strip at the top, planned strip at the bottom, clear space between
 const _BAR_C = { held: '#94a3b8', add: '#16a34a', over: '#dc2626', plan: '#2563eb', track: '#f1f0ec' };   // add = room to buy
 // fill = end of the thick part; thin = [[from, to, colour]]; under = [[from, to]]; all in dollars, `reach` = the largest one.
 function _gridBarParts(fill, thin, under, tickAt, reach) {
@@ -4122,8 +4122,8 @@ function _gridBarParts(fill, thin, under, tickAt, reach) {
     const width = Math.max(3, x(to) - x(from));
     return { left: Math.min(x(from), _BAR_W - width), width, color, top, height };
   };
-  const parts = [part(0, fill, _BAR_C.held, 0, 7)].concat(thin.map(t => part(t[0], t[1], t[2], 1.5, 4)),
-    under.map(u => part(u[0], u[1], _BAR_C.plan, 8, 4))).filter(Boolean);
+  const parts = [part(0, fill, _BAR_C.held, 1, 7)].concat(thin.map(t => part(t[0], t[1], t[2], 2.5, 4)),
+    under.map(u => part(u[0], u[1], _BAR_C.plan, 15.5, 4))).filter(Boolean);
   return { parts, tick: tickAt > 0 ? Math.max(0, x(tickAt) - 1) : null };
 }
 function _gridBar(fill, thin, under, tickAt, reach) {
@@ -4140,6 +4140,12 @@ function _bucketBar(plan, held, buys, sells) {
   return _gridBar(Math.min(h, plan), [[h, plan, _BAR_C.add], [plan, h, _BAR_C.over]],
     [[h, h + buys], [h - Math.min(sells, h), h]], plan, Math.max(plan, h + buys));
 }
+// The figure(s) beside a bar, level with its strips: `top` beside the room strip, `bottom` (optional) beside the planned one.
+function _barFigures(top, color, bottom) {
+  return `<span style="display:inline-block;vertical-align:middle;height:${_BAR_H}px;font-size:9px;line-height:10px;">`
+    + `<span style="display:block;color:${color};">${top}</span>`
+    + (bottom ? `<span style="display:block;margin-top:${_BAR_H - 20}px;color:${_BAR_C.plan};">${bottom}</span>` : '') + '</span>';
+}
 // One bucket (asset type or sector): the bar, then what remains (plan - held; negative = over). Hover lists the dollars.
 function _bucketBarPart(group, name, label, x, note) {
   const plan = Math.max(0, Number(x.plan) || 0), held = Math.max(0, Number(x.held) || 0);
@@ -4155,9 +4161,22 @@ function _bucketBarPart(group, name, label, x, note) {
   const extra = note && free >= 1000 ? note(free) : '';
   if (extra) tip.push(extra);
   const color = room < 0 ? '#b91c1c' : room > 0 ? '#15803d' : '#334155';
+  // 2026-12-01, user: two small figures beside the bar -- top (beside the room strip) what remains, bottom (beside the blue
+  // strip) the planned buys with what is still free for other stocks, as Can Buy $ shows them, or by how much they go past the
+  // limit; or the planned sale
+  const unplanned = plan - held - buys;
+  let after = '', under = '';
+  if (buys >= 1000) {
+    const rest = unplanned <= -1000 ? `(over ${_hdrUsd(-unplanned)})` : `(free ${unplanned < 1000 ? '$0' : _hdrUsd(unplanned)})`;
+    after = `${_hdrUsd(buys)} ${rest}`;
+    under = `${_hdrUsd(buys)} <span style="color:${unplanned <= -1000 ? '#b91c1c' : '#64748b'};">${rest}</span>`;
+  } else if (sells >= 1000) {
+    after = `sell ${_hdrUsd(sells)}`;
+    under = after;
+  }
   const html = `<span title="${_hdrTip(tip)}">${escapeHtml(label)} ${_bucketBar(plan, held, buys, sells)} `
-    + `<span style="color:${color};">${figure}</span></span>`;
-  return { group, html, text: `${name} ${figure}` };
+    + `${_barFigures(figure, color, under)}</span>`;
+  return { group, html, text: `${name} ${figure}${after ? ' ' + after : ''}` };
 }
 const _SECTOR_SHORT = { 'Consumer Staples': 'Staples', 'Consumer Discretionary': 'Discr', 'Information Technology': 'Tech',
   'Health Care': 'Health', 'Real Estate': 'RE', 'Communication Services': 'Comm', 'Financials': 'Fin', 'Utilities': 'Util',
@@ -4291,28 +4310,56 @@ function _canBuy(x) {
   const v = [x && x.stock, x && x.bucket].filter(n => n != null);
   return v.length ? Math.min(...v) : null;
 }
-// 2026-11-29, user: the "Can Buy $" cell -- This stock (its own maximum less what is held) over its tightest group (cash, asset class, sector
-// and other plan limits, after the other planned buys). The smaller one is big: green when you can buy, amber at $0.
+// 2026-12-01, user: the "Can Buy $" cell is a chain, always in the same order: the asset class (cash instead when cash is
+// smaller), the sector, then the stock's own limit; you can buy the smallest. Another limit (style, beta, Quad) shows only when
+// it is the tightest. The limiting amount is big: green when you can buy, amber at $0. A buy already planned for this stock
+// is not counted against it.
+function _chainLevels(x) {
+  const all = (x && x.levels) || [];
+  const find = kind => all.find(l => l.kind === kind);
+  const cash = find('cash'), cls = find('cls'), sector = find('sector');
+  const out = [];
+  const top = cash && (!cls || cash.room < cls.room) ? cash : cls;
+  if (top) out.push(top);
+  if (sector) out.push(sector);
+  const shown = out.length ? Math.min(...out.map(l => l.room)) : Infinity;
+  const other = all.filter(l => !['cash', 'cls', 'sector'].includes(l.kind) && l.room < shown).sort((a, b) => a.room - b.room)[0];
+  if (other) out.push(other);
+  return out;
+}
+function _levelName(l) { return l.kind === 'sector' ? (_SECTOR_SHORT[l.name] || l.name) : _groupName(l.name); }
+function _levelTip(l) {
+  const money = v => (v < 0 ? '-' : '') + _planUsd(Math.abs(v));
+  const free = l.room >= 0 ? 'free ' + money(l.room) : 'over by ' + money(-l.room);
+  if (l.kind === 'cash') return 'Cash: can spend ' + money(l.plan) + ', planned for others ' + money(l.planned) + ', ' + free;
+  return (l.kind === 'cls' ? _groupName(l.name) : l.name) + ': remaining ' + money(l.plan - l.held) + ', planned for others ' + money(l.planned) + ', ' + free;
+}
 function _canBuyHtml(x) {
   const can = _canBuy(x);
   if (can == null) return '<span style="color:#9ca3af">-</span>';
-  const limitIs = x.stock === can ? 'stock' : 'group';
-  const group = x.bucket_binding ? _acctWhy(x.bucket_binding) : '';
-  const tip = ['You can still buy ' + _planUsd(can),
-    'Stock: ' + (x.stock == null ? 'no per-stock limit' : _planUsd(x.stock) + ' to its own maximum'),
-    'Group: ' + (x.bucket == null ? 'no group limit' : _planUsd(x.bucket) + ' left' + (x.bucket_binding ? ' (tightest: ' + x.bucket_binding + ')' : '')),
-    'Holding you back: ' + (limitIs === 'stock' ? "the stock's own maximum" : (group || 'the group limit'))];
-  if (x.planned > 0) tip.push('Includes the planned buy of ' + _planUsd(x.planned));
-  // the name is small on both lines; only the limiting number is big
-  const row = (key, label, v) => {
-    const mine = key === limitIs;
-    const num = v == null ? 'no limit' : _planUsd(v);
+  const own = x.stock != null && x.stock === can;      // a tie goes to the stock's own limit
+  const levels = _chainLevels(x);
+  const tight = own || !levels.length ? null : levels.reduce((m, l) => (l.room < m.room ? l : m));
+  const limit = own ? "the stock's own maximum" : (tight ? _levelName(tight) : _acctWhy(x.bucket_binding));
+  const all = (x.levels || []).map(_levelTip);
+  const tip = ['You can still buy ' + _planUsd(can), 'Holding you back: ' + limit].concat(all,
+    ['This stock: ' + (x.stock == null ? 'no per-stock limit' : _planUsd(x.stock) + ' to its own maximum')]);
+  if (x.planned > 0) tip.push('Its own planned buy of ' + _planUsd(x.planned) + ' is not counted against it');
+  const row = (label, v, mine) => {
+    const num = v == null ? 'no limit' : _planUsd(Math.max(0, v));
     return `<div style="font-size:9px;color:#9ca3af;">${escapeHtml(label)} `
       + (mine ? `<span style="font-weight:700;font-size:12px;color:${can > 0 ? '#15803d' : '#b45309'};">${escapeHtml(num)}</span>`
               : escapeHtml(num)) + '</div>';
   };
-  return `<div style="white-space:nowrap;line-height:1.35;" title="${escapeHtml(tip.map(t => '• ' + t).join('\n'))}">`
-    + row('stock', 'This stock', x.stock) + row('group', _groupName(x.bucket_binding), x.bucket) + '</div>';
+  return `<div style="white-space:nowrap;line-height:1.3;" title="${escapeHtml(tip.map(t => '• ' + t).join('\n'))}">`
+    + levels.map(l => row(_levelName(l), l.room, l === tight)).join('') + row('This stock', x.stock, own) + '</div>';
+}
+// A planned buy bigger than what fits now (by $1,000 or more) says so in amber under it.
+function _plannedOverHtml(x) {
+  const can = _canBuy(x), over = can == null ? 0 : (x.planned || 0) - can;
+  if (over < 1000) return '';
+  const tip = ['The planned buy is ' + _planUsd(x.planned), 'Only ' + _planUsd(can) + ' fits now', 'Lower the plan, or raise the limit shown in Can Buy $'];
+  return `<div style="font-size:9px;font-weight:600;color:#b45309;white-space:nowrap;" title="${escapeHtml(tip.map(t => '• ' + t).join('\n'))}">over by ${_planUsd(over)}</div>`;
 }
 // The short name of a stock's tightest group limit.
 function _groupName(b) {
@@ -4341,7 +4388,7 @@ function _acctCellHtml(r, kind) {
     const doneTxt = done(x.done_buy, 'bought') + done(x.done_sell, 'sold');
     const undo = acct === state.acctRoom.short && (x.done_buy > 0 || x.done_sell > 0) ? ' <a href="#" data-planundo="' + sym + '" style="font-size:9px;color:#9ca3af" title="Remove today\'s Done amounts for this stock">undo</a>' : '';
     if (x.planned_sell > 0) return '<span style="color:#9e3636" title="The plan sells this much of this stock (its share of the sale planned for its asset class)">Sell ' + _planUsd(x.planned_sell) + '</span>' + doneTxt + undo;
-    if (x.planned != null && x.planned > 0) return '<span style="color:#2f6b45" title="Planned buy still to do in this account\'s active plan' + (x.planned_group ? ' (a buy-one-of group)' : '') + '">Buy ' + _planUsd(x.planned) + '</span>' + doneTxt + undo;
+    if (x.planned != null && x.planned > 0) return '<span style="color:#2f6b45" title="Planned buy still to do in this account\'s active plan' + (x.planned_group ? ' (a buy-one-of group)' : '') + '">Buy ' + _planUsd(x.planned) + '</span>' + doneTxt + undo + _plannedOverHtml(x);
     return doneTxt ? doneTxt.trim() + undo : dash;
   }
   return dash;

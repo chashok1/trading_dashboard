@@ -601,12 +601,15 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
               and they no longer count against any class / sector / style / beta / Quad limit. The per-stock limit still uses
               what you hold today.
 
-    Returns {sym: {stock, bucket, max, binding, bucket_binding, start}}:
+    Returns {sym: {stock, bucket, max, binding, bucket_binding, start, levels}}:
       stock   = the most this ONE stock can still be bought (its Max rule minus what is held; None = no per-stock rule).
       bucket  = the room left in the buckets it falls in, counting every OTHER planned buy: smallest of cash to spend, class,
                 sector, styles, beta, Quad (rounded down to $100, never below 0).
       max     = the smaller of the two; binding = which limit is tightest overall; bucket_binding = the tightest bucket.
       sells   = dollars of over-target asset classes assumed sold and counted as cash to spend (same for every stock).
+      levels  = [{kind, name, plan, held, planned, room}] every limit the stock falls in, cash first (kind cash / cls / sector /
+                style / beta / quad). plan = the limit's dollars (cash: what may be spent), planned = other planned buys charged to
+                it, room = what is left for this stock (unclamped, negative = over). `bucket` is the smallest room.
       start   = the default Buy $ for a pick with no amount: picks are walked (Buy-call stocks first, then the order made) and each
                 takes what still fits after the ones before it (first come, first served). None for stocks that are not picks and for stocks already held.
     """
@@ -646,10 +649,14 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
     def _room(c, left_cash):
         ln = _ln(c)
         rooms = [("Cash to spend", left_cash)]
+        detail = [{"kind": "cash", "name": "Cash to spend", "plan": cash0, "held": 0.0, "planned": cash0 - left_cash, "room": left_cash}]
 
         def _rm(kind, key, pct, label=None):
             if key and pct is not None:
-                rooms.append((label or key, pct / 100.0 * value - now[kind].get(key, 0.0) - used[kind].get(key, 0.0)))
+                tgt, held_k, other = pct / 100.0 * value, now[kind].get(key, 0.0), used[kind].get(key, 0.0)
+                rooms.append((label or key, tgt - held_k - other))
+                detail.append({"kind": kind, "name": label or key, "plan": tgt, "held": held_k, "planned": other,
+                               "room": tgt - held_k - other})
         _rm("cls", ln["cls"], p["cls"].get(ln["cls"]) if ln["cls"] else None)
         _rm("sector", ln["sector"], p["sector"].get(ln["sector"]) if ln["sector"] else None)
         for k in ln["style"]:
@@ -667,9 +674,11 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
         mine_flag[c["sym"]] = _mine
         rule_max[c["sym"]] = cap.get("max")
         raw_bkt[c["sym"]] = float(tight[1])           # 2026-11-20: unclamped, so the screen can say HOW MUCH over a bucket is
+        levels[c["sym"]] = detail
         return stock, bucket, tight[0]
 
     raw_bkt: dict = {}
+    levels: dict = {}
     typed = {c["sym"]: float(c.get("amt") or 0.0) for c in cands}
     for c in cands:
         if typed[c["sym"]] > 0:
@@ -685,7 +694,8 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
             _touch(_ln(c), own)
         m = bkt if stk is None else min(stk, bkt)
         b = ("Your ceiling" if mine_flag.get(c["sym"]) else "The stock's own Max") if (stk is not None and stk < bkt) else bb
-        out[c["sym"]] = {"stock": stk, "bucket": bkt, "bucket_raw": round(raw_bkt.get(c["sym"], 0.0)), "max": m, "binding": b, "bucket_binding": bb, "start": None, "sells": round(sell_cash), "rule_max": rule_max.get(c["sym"])}
+        out[c["sym"]] = {"stock": stk, "bucket": bkt, "bucket_raw": round(raw_bkt.get(c["sym"], 0.0)), "max": m, "binding": b, "bucket_binding": bb, "start": None, "sells": round(sell_cash), "rule_max": rule_max.get(c["sym"]),
+                         "levels": levels[c["sym"]]}
     left = cash0 - spent
     # starting amounts: every pick without an amount (this is planning: a Buy call is not needed today), first come first served.
     # Stocks with a Buy call in Actionable now go first; the rest follow in the order picked.

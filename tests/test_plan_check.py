@@ -340,3 +340,13 @@ def test_eff_max_user_cap_only_lowers():
     assert pc.eff_max({}, 3000) == (3000.0, True)                  # no rule: your number is the cap
     assert pc.eff_max({}, None) == (None, False)
     assert pc.clean_plan({"my_max": {"cake": 2500, "x": None}})["my_max"] == {"CAKE": 2500.0}
+
+
+def test_room_levels_list_every_limit_and_the_smallest_is_the_bucket():
+    c = [{"sym": "MSFT", "bucket": "Equities", "amt": 0, "pick": False}]
+    r = pc.room_for(_room_plan(), _acct(), c, INFO)["MSFT"]
+    kinds = [x["kind"] for x in r["levels"]]
+    assert kinds[:2] == ["cash", "cls"]
+    assert r["bucket"] == max(0, int(min(x["room"] for x in r["levels"])))
+    cls = r["levels"][1]
+    assert cls["room"] == cls["plan"] - cls["held"] - cls["planned"]
