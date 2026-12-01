@@ -607,9 +607,10 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
                 sector, styles, beta, Quad (rounded down to $100, never below 0).
       max     = the smaller of the two; binding = which limit is tightest overall; bucket_binding = the tightest bucket.
       sells   = dollars of over-target asset classes assumed sold and counted as cash to spend (same for every stock).
-      levels  = [{kind, name, plan, held, planned, room}] every limit the stock falls in, cash first (kind cash / cls / sector /
-                style / beta / quad). plan = the limit's dollars (cash: what may be spent), planned = other planned buys charged to
-                it, room = what is left for this stock (unclamped, negative = over). `bucket` is the smallest room.
+      levels  = [{kind, name, plan, held, planned, total, room}] every limit the stock falls in, cash first (kind cash / cls /
+                sector / style / beta / quad). plan = the limit's dollars (cash: what may be spent), planned = OTHER planned buys
+                charged to it, total = all planned buys charged to it (this stock's included), room = what is left for this stock
+                after the others (unclamped, negative = over). `bucket` is the smallest room.
       start   = the default Buy $ for a pick with no amount: picks are walked (Buy-call stocks first, then the order made) and each
                 takes what still fits after the ones before it (first come, first served). None for stocks that are not picks and for stocks already held.
     """
@@ -692,6 +693,8 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
         stk, bkt, bb = _room(c, cash0 - spent + own)
         if own > 0:
             _touch(_ln(c), own)
+        for lv in levels[c["sym"]]:
+            lv["total"] = lv["planned"] + own
         m = bkt if stk is None else min(stk, bkt)
         b = ("Your ceiling" if mine_flag.get(c["sym"]) else "The stock's own Max") if (stk is not None and stk < bkt) else bb
         out[c["sym"]] = {"stock": stk, "bucket": bkt, "bucket_raw": round(raw_bkt.get(c["sym"], 0.0)), "max": m, "binding": b, "bucket_binding": bb, "start": None, "sells": round(sell_cash), "rule_max": rule_max.get(c["sym"]),

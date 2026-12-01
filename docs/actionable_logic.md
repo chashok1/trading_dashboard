@@ -1056,9 +1056,13 @@ uses the same order):
     planned sale ($1,000 or more); a gap under $1,000 = full. The cash bar: grey kept, green extra (red short), blue = extra going to buys.
   - The CALLS group (sell calls, stocks over max) was removed 2026-11-30. A planned buy of a stock the account does not
   own is listed with that account's holds ("planned buy"); a planned name with no row shows as a "No call" line.
-- **Can Buy $** (2026-12-01: a chain -- asset class (cash instead when smaller), sector, the stock's own limit; another limit only
-  when tightest; the limiting amount big; hover lists remaining / planned for others / free per level; `_canBuyHtml`, data
-  `levels` from `plan_check.room_for`. **Planned $** says "over by" in amber when a planned buy is $1,000+ more than fits).
+- **Room / Plan** and **Buy $** (2026-12-01, `_roomPlanHtml` / `_canBuyHtml`, data `levels` and `max` from `plan_check.room_for`).
+  Room / Plan: one line per level -- asset class (cash instead when it leaves less), sector, this stock; another limit only when
+  tightest. Each: remaining (plan - held) and in blue the planned buys at that level (red when past remaining). This stock's
+  line: its planned buy ("over $X" when $1,000+ more than fits) or sale, and the Done marks.
+  Buy $ (`_canBuy`): planned stock = smaller of its planned buy and `max` (what fits after the OTHER planned buys); otherwise
+  `max`, the same figure AMT$ is limited to. Note: "as planned" / "plan $X doesn't fit" / "$X held for others". Amber at $0 or
+  when the plan does not fit. Bold in Room / Plan = what sets it.
   Both columns show on every row for that row's account (only with an active plan; New adds
   rows show them only with an account picked). The Plan tag column is hidden. There is no Held $ column: **POS$**
   starts with that account's amount (total in brackets only when more than one account holds it; the split is on hover).

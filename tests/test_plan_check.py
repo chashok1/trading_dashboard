@@ -350,3 +350,6 @@ def test_room_levels_list_every_limit_and_the_smallest_is_the_bucket():
     assert r["bucket"] == max(0, int(min(x["room"] for x in r["levels"])))
     cls = r["levels"][1]
     assert cls["room"] == cls["plan"] - cls["held"] - cls["planned"]
+    assert cls["total"] == cls["planned"]                      # nothing typed for MSFT
+    own = pc.room_for(_room_plan(), _acct(), [dict(c[0], amt=1000)], INFO)["MSFT"]["levels"][1]
+    assert own["total"] == own["planned"] + 1000
