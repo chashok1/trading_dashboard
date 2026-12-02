@@ -15,7 +15,9 @@
   // Collapse state is remembered for the day only: every new day starts expanded (like the Hedgeye panel), then your own choice sticks.
   function todayStr() { return iso(new Date()); }
   function savedCollapsed() { var v = lsGet(K_COL) || '', i = v.indexOf(':'); return i > 0 && v.slice(0, i) === todayStr() && v.slice(i + 1) === '1'; }
-  var mode = lsGet(K_MODE) === 'month' ? 'month' : '2w', collapsed = savedCollapsed();
+  // First open of each day = Month; a choice made that day is remembered ('YYYY-MM-DD:mode'), the next day starts on Month again.
+  function savedMode() { var v = lsGet(K_MODE) || '', i = v.indexOf(':'); return i > 0 && v.slice(0, i) === todayStr() && v.slice(i + 1) === '2w' ? '2w' : 'month'; }
+  var mode = savedMode(), collapsed = savedCollapsed();
   var anchor = null, data = null, sel = null, seq = 0;
   // Legend items are filters: a kind clicked off is hidden from the grid and the day list (remembered). Extra keys: dot = grey dots, heavy = HEAVY DAY badge.
   var hidden = (function () { try { return JSON.parse(lsGet('calHidden') || '{}') || {}; } catch (e) { return {}; } })();
@@ -89,7 +91,7 @@
     if (vis('hol')) { if (v.holiday) chips = chip('hol', v.holiday) + chips; else if (v.early) chips = chip('hol', v.early) + chips; }
     var more = picked.length > cap ? '<div class="cal-more">+' + (picked.length - cap) + ' more</div>' : '';
     var dotsHtml = dots.length ? '<div class="cal-dots">' + dots.slice(0, 9).map(function (e) { return '<span title="' + esc(nameTip(e)) + '"></span>'; }).join('') + '</div>' : '';
-    var label = (d.getDate() === 1 || (k === iso(r.start)) ? MON[d.getMonth()] + ' ' : '') + d.getDate();
+    var label = mode === '2w' ? DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() : ((d.getDate() === 1 || (k === iso(r.start)) ? MON[d.getMonth()] + ' ' : '') + d.getDate());
     return '<div class="' + cls + '" data-d="' + k + '" title="' + esc(dayTip(k, v)) + '"><div class="cal-dn"><span class="cal-dl">' + label + dotsHtml + '</span>' +
       (v.heavy && vis('heavy') ? '<span class="cal-heavy">HEAVY DAY</span>' : (k === today ? '<small>today</small>' : '')) + '</div>' + chips + more + earnH + '</div>';
   }
@@ -125,7 +127,8 @@
       '<button type="button" class="cal-btn" data-nav="0">Today</button>' +
       '<button type="button" class="cal-btn' + (mode === '2w' ? ' on' : '') + '" data-mode="2w">2 weeks</button>' +
       '<button type="button" class="cal-btn' + (mode === 'month' ? ' on' : '') + '" data-mode="month">Month</button>';
-    var grid = DOW5.map(function (x) { return '<div class="cal-dow">' + x + '</div>'; }).join('');
+    // 2 weeks = one strip of 10 weekdays, each headed 'Mon, Nov 30' (no Mon-Fri header row); Month keeps the 5-column grid + header row.
+    var grid = mode === '2w' ? '' : DOW5.map(function (x) { return '<div class="cal-dow">' + x + '</div>'; }).join('');
     weekdays(r).forEach(function (d) { grid += cellHtml(d, r, today, mode === '2w' || d.getMonth() === base.getMonth()); });
     var lg = document.getElementById('calendarLegend');
     var LT = ' title="Click to hide or show"';
@@ -134,7 +137,7 @@
     }).join('') + '<span class="cal-lg' + (vis('dot') ? '' : ' off') + '" data-kind="dot"' + LT + '><i class="cal-dt"></i>Other releases (hover)</span>' +
       '<span class="cal-lg' + (vis('heavy') ? '' : ' off') + '" data-kind="heavy"' + LT + '><b class="cal-heavy">HEAVY DAY</b></span>' +
       (Object.keys(hidden).length ? '<span class="cal-clear" data-clear="1" title="Show everything again">Clear</span>' : '');
-    host.innerHTML = '<div class="cal-grid">' + grid + '</div>' + detailHtml(today);
+    host.innerHTML = '<div class="cal-grid' + (mode === '2w' ? ' cal-strip' : '') + '">' + grid + '</div>' + detailHtml(today);
   }
 
   async function load() {
@@ -169,7 +172,7 @@
       sel = null; data = null; render(); load(); return;
     }
     var m = t.closest('[data-mode]');
-    if (m) { mode = m.getAttribute('data-mode'); lsSet(K_MODE, mode); sel = null; anchor = pickDate(); data = null; render(); load(); return; }
+    if (m) { mode = m.getAttribute('data-mode'); lsSet(K_MODE, todayStr() + ':' + mode); sel = null; anchor = pickDate(); data = null; render(); load(); return; }
     var c = t.closest('.cal-day');
     if (c) { var k = c.getAttribute('data-d'); sel = sel === k ? null : k; render(); }
   }

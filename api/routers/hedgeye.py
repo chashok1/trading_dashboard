@@ -71,14 +71,40 @@ def actionable_hedgeye(date: Optional[str] = Query(None)):
         Actionable grid's own %CHG column reads (api/routers/dash.py, `q.
         pct_change`), not the once-daily CS/Fidelity broker snapshot. Scoped
         to currently-held symbols via drv_portfolio at the same as_of_date."""
-        rows = s.execute(text("""
-            SELECT p.tos_symbol, q.pct_change AS pct
-            FROM drv_portfolio p
-            JOIN drv_quote q ON q.tos_symbol = p.tos_symbol AND q.as_of_date = p.as_of_date
-            WHERE p.as_of_date = :d
-              AND (COALESCE(p.held_qty_fid, 0) <> 0 OR COALESCE(p.held_qty_cs, 0) <> 0)
-              AND q.pct_change IS NOT NULL
-        """), {"d": d}).all()
+        # Outside regular hours (pre-market / after-hours) rank by the extended-hours move instead
+        # (cache_ext_quote, display only). Held stocks with no extended price are left out.
+        # If no extended rows exist yet, fall back to the regular-session ranking.
+        session = None
+        rows = []
+        try:
+            from etl.market_date import is_market_open
+            if not is_market_open():
+                rows = s.execute(text("""
+                    SELECT p.tos_symbol, e.ext_pct, e.session
+                    FROM drv_portfolio p
+                    JOIN cache_ext_quote e ON e.tos_symbol = p.tos_symbol
+                    WHERE p.as_of_date = :d
+                      AND (COALESCE(p.held_qty_fid, 0) <> 0 OR COALESCE(p.held_qty_cs, 0) <> 0)
+                      AND e.ext_pct IS NOT NULL
+                      AND e.fetched_at > now() - interval '3 days'
+                      AND e.ext_time::date = (SELECT MAX(ext_time::date) FROM cache_ext_quote
+                                              WHERE fetched_at > now() - interval '3 days')
+                """), {"d": d}).all()
+        except Exception:
+            rows = []
+        if rows:
+            sess = [r[2] for r in rows]
+            session = max(set(sess), key=sess.count)
+            rows = [(r[0], r[1]) for r in rows if r[2] == session]
+        else:
+            rows = s.execute(text("""
+                SELECT p.tos_symbol, q.pct_change AS pct
+                FROM drv_portfolio p
+                JOIN drv_quote q ON q.tos_symbol = p.tos_symbol AND q.as_of_date = p.as_of_date
+                WHERE p.as_of_date = :d
+                  AND (COALESCE(p.held_qty_fid, 0) <> 0 OR COALESCE(p.held_qty_cs, 0) <> 0)
+                  AND q.pct_change IS NOT NULL
+            """), {"d": d}).all()
         ranked = sorted(
             ({"symbol": r[0], "pct": float(r[1])} for r in rows),
             key=lambda x: x["pct"],
@@ -90,7 +116,7 @@ def actionable_hedgeye(date: Optional[str] = Query(None)):
         gainers = list(reversed(ranked[-limit:]))
         gset = {g["symbol"] for g in gainers}
         losers = [x for x in ranked[:limit] if x["symbol"] not in gset]
-        return {"gainers": gainers, "losers": losers}
+        return {"gainers": gainers, "losers": losers, "session": session}
 
     def _recv(s, table: str, date_col: str, date_val) -> Optional[str]:
         """received_at via message_id join (works when message_id is populated)."""

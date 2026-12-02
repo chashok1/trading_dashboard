@@ -879,7 +879,7 @@
     // Show email received time (mm/dd H:MM AM/PM) when available, else date only (mm/dd).
     var td = function (receivedAt, dateIso) {
       var label = receivedAt ? fmtRecv(receivedAt) : (dateIso ? fmtMD(dateIso) : '');
-      return label ? ' <span style="font-size:8px; color:#bbb; font-weight:400;">' + esc(label) + '</span>' : '';
+      return label ? ' <span style="font-size:7px; color:#000; font-weight:400;">' + esc(label) + '</span>' : '';
     };
 
     // Card chrome shared by every row via _card(). Sizing (width) now comes
@@ -898,18 +898,20 @@
     // 105) with internal scroll past that — never a fixed row height, so a
     // row with only short content doesn't force every sibling to stretch to
     // an arbitrary pixel number.
+    // Outside market hours the Gainers / Losers tiles rank by the extended-hours move: title gets (pre) / (post).
+    var _mvSfx = function (m) { return m && m.session ? (m.session === 'PRE' ? ' (pre)' : ' (post)') : ''; };
     var _card = function (title, body, dateHtml, opts) {
       opts = opts || {};
       var maxH = opts.maxH || 126;
       var extra = opts.extra || '';
       return '<div style="' + CARD_BASE + 'max-height:' + maxH + 'px;' + extra + '">' +
-        '<div style="' + CARD_HDR + '">' + title + (dateHtml || '') + '</div>' +
+        '<div style="' + CARD_HDR + (opts.hdrExtra || '') + '">' + title + (dateHtml || '') + '</div>' +
         '<div style="' + CARD_BODY + (opts.bodyExtra || '') + '">' +
         (body || '<span style="color:#bbb; font-size:10px;">none</span>') +
         '</div></div>';
     };
     // 2026-11-11, user: no scrollbars in Gainers / Losers -- 7 rows always fit, so let the card grow and never scroll.
-    var NO_SCROLL = { maxH: 400, bodyExtra: 'overflow:visible; padding:0 6px;' };
+    var NO_SCROLL = { maxH: 400, bodyExtra: 'overflow:visible; padding:0 6px;', hdrExtra: 'white-space:nowrap; letter-spacing:0.2px;' };
 
     // Variant of _card (2026-07-04, Early Look / Top 3 Things): no separate
     // header bar -- title, date, and body all share one flowing block
@@ -1098,7 +1100,7 @@
         var GRID_ROW2 = 'display:grid; grid-template-columns: ' +
           'minmax(111px, calc(13.9ch + 20px)) minmax(182px, calc(24ch + 46px)) minmax(182px, calc(24ch + 46px)) ' +
           'minmax(120px, calc(15ch + 20px)) minmax(103px, calc(12.8ch + 20px)) minmax(120px, calc(15ch + 20px)) ' +
-          'minmax(29px, 1fr) minmax(103px, 144px) minmax(81px, calc(10.5ch + 22px)) minmax(81px, calc(10.5ch + 22px)) minmax(108px, calc(13.8ch + 28px)); ' +
+          'minmax(29px, 1fr) minmax(103px, 144px) minmax(85px, calc(11ch + 23px)) minmax(85px, calc(11ch + 23px)) minmax(69px, calc(8.8ch + 18px)); ' +
           'gap:3px; align-items:stretch;';
         var _tiles = function (gridCss, cls, top5DateOnly) { return '<div' + (cls ? ' class="' + cls + '"' : '') + ' style="' + gridCss + '">' +
           _card(linked('Top-5', 'top5'),                 top5Html(data.top5),              td(top5DateOnly ? null : data.top5_received_at, data.top5_date)) +
@@ -1109,8 +1111,8 @@
           _card(linked(sssTitle, 'sss'),                 sssChangesHtml(data.sss_changes), td(data.sss_changes && data.sss_changes.received_at, data.sss_changes && data.sss_changes.date)) +
           _card(linked('Call', 'call'),                  positionsHtml(data.positions),    td(data.positions && data.positions.received_at, data.positions && data.positions.date)) +
           _card(linked('RR', 'trend_change'),    flipsHtml(data.trend_flips),      td(data.trend_flips_received_at, data.trend_flips_date)) +
-          _card('Gainers',                               moversHtml(data.movers, 'gainers'), td(null, data.movers_date), NO_SCROLL) +
-          _card('Losers',                                moversHtml(data.movers, 'losers'),  td(null, data.movers_date), NO_SCROLL) +
+          _card('Gainers' + _mvSfx(data.movers),                               moversHtml(data.movers, 'gainers'), td(null, data.movers_date), NO_SCROLL) +
+          _card('Losers' + _mvSfx(data.movers),                                moversHtml(data.movers, 'losers'),  td(null, data.movers_date), NO_SCROLL) +
           _card('Watching',                              watchingHtml(data.watching),      '') +
           '</div>'; };
         var row2 = _tiles(GRID_ROW2);

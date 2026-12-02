@@ -87,6 +87,8 @@ def fund_metrics(session, d: date, problems: Optional[list] = None, uni_rows: Op
         session, "SELECT tos_symbol, bucket, area, outlook_category, outlook_sub, active, note "
                  "FROM ref_pb_universe", None, problems, "ref_pb_universe")
     if not uni:
+        if uni_rows is not None:
+            return {}      # an explicit empty name list (e.g. a plan with no picks yet) is not a missing fund list
         problems.append("Fund list is empty: run python -m db.init_db and apply db/seeds_portfolio_builder.sql")
         return {}
     syms = [r[0] for r in uni]
