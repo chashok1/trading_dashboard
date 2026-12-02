@@ -8,12 +8,12 @@
 const COL_STORAGE_KEY = 'act_cols_v1';
 const TOGGLEABLE_COLS = [
   { id: 'chg',       label: '%CHG' },
+  { id: 'apl',       label: 'Room / Plan (acct)' },
+  { id: 'amax',      label: 'Buy $ (acct)' },
   { id: 'macro',     label: 'MACRO' },
   { id: 'pvv',       label: 'PVV' },
   { id: 'live',      label: 'LIVE' },
   { id: 'plan',      label: 'Plan' },
-  { id: 'apl',       label: 'Room / Plan (acct)' },
-  { id: 'amax',      label: 'Buy $ (acct)' },
   { id: 'rr',        label: 'RR' },
   { id: 'vlm',       label: 'Vlm' },
   { id: 'iv',        label: 'IV' },
@@ -5672,12 +5672,12 @@ function _rowEl(r, ctx) {
             : `<div style="font-size:9px;color:#16a34a;white-space:nowrap;" title="Price just crossed above its Trade line (prior 3 days below, today above)${r.stop_signal === 'TD BM' ? ', and is also above its Trend line today' : ' (still at/below its Trend line today)'}">${escapeHtml(r.stop_signal)}</div>`
         ) : ''}
       </td>
+      <td data-col="apl" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'apl')}</td>
+      <td data-col="amax" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'amax')}</td>
       <td data-col="macro" style="padding:4px 6px; text-align:center;"><div class="hdr-anchor-box">${macroCellHtml(r)}</div></td>
       <td data-col="pvv" style="padding:4px 6px; text-align:center; white-space:nowrap;">${_pvvCellHtml(r)}</td>
       <td data-col="live" style="padding:4px 6px; text-align:center; white-space:nowrap;">${_liveCellHtml(r)}</td>
       <td data-col="plan" style="padding:4px 6px; text-align:left;">${_planPillsHtml(r)}</td>
-      <td data-col="apl" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'apl')}</td>
-      <td data-col="amax" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'amax')}</td>
       <td data-col="rr" style="padding:6px 4px;">${rrBarHtml}</td>
       <td data-col="vlm" class="num rvol-cell" data-sym="${escapeHtml(r.tos_symbol)}" data-volpop style="cursor:default;">
         <div style="line-height:16px;">${typeof rvolDot === 'function' ? rvolDot(r.rvol, r.rvol_prior) : ''}</div>
