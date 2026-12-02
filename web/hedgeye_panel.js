@@ -1100,7 +1100,7 @@
         var GRID_ROW2 = 'display:grid; grid-template-columns: ' +
           'minmax(111px, calc(13.9ch + 20px)) minmax(182px, calc(24ch + 46px)) minmax(182px, calc(24ch + 46px)) ' +
           'minmax(120px, calc(15ch + 20px)) minmax(103px, calc(12.8ch + 20px)) minmax(120px, calc(15ch + 20px)) ' +
-          'minmax(29px, 1fr) minmax(103px, 144px) minmax(85px, calc(11ch + 23px)) minmax(85px, calc(11ch + 23px)) minmax(69px, calc(8.8ch + 18px)); ' +
+          'minmax(29px, 1fr) minmax(103px, 144px) minmax(85px, calc(11ch + 23px)) minmax(85px, calc(11ch + 23px)) minmax(83px, calc(10.6ch + 22px)); ' +
           'gap:3px; align-items:stretch;';
         var _tiles = function (gridCss, cls, top5DateOnly) { return '<div' + (cls ? ' class="' + cls + '"' : '') + ' style="' + gridCss + '">' +
           _card(linked('Top-5', 'top5'),                 top5Html(data.top5),              td(top5DateOnly ? null : data.top5_received_at, data.top5_date)) +
