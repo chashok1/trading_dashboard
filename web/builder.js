@@ -1298,12 +1298,11 @@
     if (!(H.total > 0)) return;
     const t = {}, r0 = v => Math.round(v * 100) / 100;   // 2 decimals: a fill from holdings must land on a gap of 0, not a rounded one
     const put = (k, v) => { if (v != null && v >= 0.005) t[k] = r0(v); };
-    put('lowbeta', H.lowbeta); put('highbeta', H.highbeta); put('midbeta', H.midbeta); put('nobeta', H.nobeta);
-    ['Q1', 'Q2', 'Q3', 'Q4'].forEach(q => put('quad:' + q, ((H.quad || {})[q] || {}).bull));
     Object.keys(H.sector || {}).filter(isEquitySector).forEach(s => put('sector:' + s, H.sector[s]));   // equity sectors only: Fixed Income, Gold, Currency, 'Equities' (no sector) are not sector limits
-    Object.keys(H.style || {}).forEach(s => put('style:' + s, H.style[s]));
-    put('style:none', H.nostyle);
     put('sector:Equities', (H.sector || {}).Equities);   // 'No sector' guide row (not a saved limit)
+    // 2026-12-02, user: a blank box stays "no limit", but starting from holdings means "hold exactly this", so a SECTOR the account holds nothing in gets 0.
+    // 2026-12-02, user: Style, Quad and Risk (beta) are left BLANK when starting from holdings (no numbers, no zeros).
+    EQUITY_SECTORS.forEach(s => { if (t['sector:' + s] == null) t['sector:' + s] = 0; });
     S.targets = t;
   }
   // 'No sector' is a guide only: a saved plan does not hold it, so after a plan loads it is filled from what the
