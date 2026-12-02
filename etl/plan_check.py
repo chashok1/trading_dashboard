@@ -471,7 +471,7 @@ def todo(plan: dict, account: dict, picks: list, calls: dict, info: dict, style_
         _mx, _mine = eff_max(cap, p["my_max"].get(pick_sym))
         if _mx is not None:
             stock_room = _mx - held_v
-            rooms.append(("Your ceiling" if _mine else "The stock's own Max", stock_room))
+            rooms.append(("Your Stk Max" if _mine else "The stock's own Max", stock_room))
         tight = min(rooms, key=lambda x: x[1])
         item["max_add"] = max(0.0, float(int(max(tight[1], 0.0) // 1) * 1))
         item["binding"] = tight[0]
@@ -700,7 +700,7 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
         for lv in levels[c["sym"]]:
             lv["total"] = lv["planned"] + own
         m = bkt if stk is None else min(stk, bkt)
-        b = ("Your ceiling" if mine_flag.get(c["sym"]) else "The stock's own Max") if (stk is not None and stk < bkt) else bb
+        b = ("Your Stk Max" if mine_flag.get(c["sym"]) else "The stock's own Max") if (stk is not None and stk < bkt) else bb
         out[c["sym"]] = {"stock": stk, "bucket": bkt, "bucket_raw": round(raw_bkt.get(c["sym"], 0.0)), "max": m, "binding": b, "bucket_binding": bb, "start": None, "sells": round(sell_cash), "rule_max": rule_max.get(c["sym"]),
                          "levels": levels[c["sym"]]}
     left = cash0 - spent
