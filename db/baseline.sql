@@ -9736,6 +9736,15 @@ CREATE TABLE IF NOT EXISTS user_my_stock (
     moved_on   DATE
 );
 
+-- 2026-12-02: the user's own notes / events on the Dashboard Calendar (one row per note per day).
+CREATE TABLE IF NOT EXISTS user_calendar_note (
+    id         BIGSERIAL PRIMARY KEY,
+    note_date  DATE NOT NULL,
+    note       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_user_calendar_note_date ON user_calendar_note(note_date);
+
 -- 2026-12-02: Builder preferred buys (starred names inside the Hedgeye bullish universe). Deleted when no Hedgeye list is bullish on them.
 CREATE TABLE IF NOT EXISTS user_pref_buy (
     tos_symbol TEXT PRIMARY KEY,

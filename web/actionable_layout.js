@@ -46,6 +46,19 @@
     return !heldAccounts(r).length && !r.held_today && !String(r.tos_symbol || '').startsWith('/') && !!o.qualifies(r);
   }
 
+  // 2026-12-02, user: Preferred buys go first INSIDE the same action (all Buy More rows, all Buy Some rows ...). Each preferred item
+  // takes the earliest place held by its own action, so the order between actions (and the column sort) is unchanged.
+  function prefFirst(items, keyOf, isPref) {
+    const out = items.slice(), places = {};
+    items.forEach((it, i) => { (places[keyOf(it)] = places[keyOf(it)] || []).push(i); });
+    for (const k of Object.keys(places)) {
+      const idx = places[k], group = idx.map(i => items[i]);
+      const ordered = group.filter(isPref).concat(group.filter(it => !isPref(it)));
+      idx.forEach((pos, n) => { out[pos] = ordered[n]; });
+    }
+    return out;
+  }
+
   /* rows: already filtered and sorted. o: {codeOf(r), qualifies(r), picked: account short name or '',
    * planned: {account: [symbols with a planned buy]}, show: {sell, buy, neu, hold} (a part shows unless false), entries: todaysEntries(), unrated: [{account, symbol, value}]}.
    * Returns [{key, groups: [{key, title, items: [{row, account, warn, side, other}], unrated: []}]}]. */
@@ -54,6 +67,8 @@
     const top = {}, holds = {}, adds = [], rest = [];
     const bucket = (map, acct) => map[acct] || (map[acct] = []);
     const planned = o.planned || {};
+    const prefs = new Set(Array.from(o.pref || []));
+    const isPref = i => prefs.has(i.row.tos_symbol);
     for (const r of rows) {
       const accts = heldAccounts(r);
       // a planned buy of a stock the account does not own is listed with that account's holds
@@ -85,11 +100,14 @@
     const section = (key, groups) => { if (groups.length) sections.push({ key: key, groups: groups }); };
     section('act', Object.keys(top).sort().map(a => ({
       key: 'act:' + a, title: a, unrated: [],
-      items: ['sell', 'buy'].filter(show).reduce((all, s) => all.concat(top[a].filter(i => i.side === s)), []),
+      items: ['sell', 'buy'].filter(show).reduce((all, s) => {
+        const part = top[a].filter(i => i.side === s);
+        return all.concat(s === 'buy' ? prefFirst(part, i => String(o.codeOf(i.row) || '').toUpperCase(), isPref) : part);
+      }, []),
     })).filter(g => g.items.length));
     if (show('neu')) {
       const rank = i => { const n = NEW_ORDER[String(o.codeOf(i.row) || '').toUpperCase()]; return n === undefined ? 9 : n; };
-      const sorted = adds.slice().sort((a, b) => rank(a) - rank(b));     // stable: the column sort holds inside a call
+      const sorted = prefFirst(adds.slice().sort((a, b) => rank(a) - rank(b)), rank, isPref);     // stable: the column sort holds inside a call; Preferred first inside each call
       const items = sorted.concat(rest);                        // other unowned stocks follow the new adds
       section('new', items.length ? [{ key: 'new', title: 'New adds', items: items, unrated: [] }] : []);
     }

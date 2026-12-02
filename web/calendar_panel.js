@@ -7,7 +7,7 @@
   var K_MODE = 'calMode', K_COL = 'calCollapsed';
   var KIND = {
     econ: ['Economic', '#2f6fd0'], fed: ['Fed', '#7b3fc4'], exp: ['Expiration', '#c77a00'],
-    own: ['Earnings you own', '#1f8a4c'], earn: ['Other earnings', '#c2418a'], cal: ['Month end', '#0d8a8a'], hol: ['Holiday', '#b23b3b']
+    own: ['Earnings you own', '#1f8a4c'], earn: ['Other earnings', '#c2418a'], cal: ['Month end', '#0d8a8a'], hol: ['Holiday', '#b23b3b'], note: ['My notes', '#8a6d00']
   };
   var ORDER = ['fed', 'econ', 'exp', 'own', 'earn', 'cal'];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -18,7 +18,7 @@
   // First open of each day = Month; a choice made that day is remembered ('YYYY-MM-DD:mode'), the next day starts on Month again.
   function savedMode() { var v = lsGet(K_MODE) || '', i = v.indexOf(':'); return i > 0 && v.slice(0, i) === todayStr() && v.slice(i + 1) === '2w' ? '2w' : 'month'; }
   var mode = savedMode(), collapsed = savedCollapsed();
-  var anchor = null, data = null, sel = null, seq = 0;
+  var anchor = null, data = null, sel = null, seq = 0, focusNew = false;
   // Legend items are filters: a kind clicked off is hidden from the grid and the day list (remembered). Extra keys: dot = grey dots, heavy = HEAVY DAY badge.
   var hidden = (function () { try { return JSON.parse(lsGet('calHidden') || '{}') || {}; } catch (e) { return {}; } })();
   function vis(k) { return !hidden[k]; }
@@ -65,6 +65,7 @@
     if (v.holiday) l.push(v.holiday);
     if (v.early) l.push(v.early);
     (v.events || []).forEach(function (e) { l.push('• ' + nameTip(e)); });
+    (v.notes || []).forEach(function (n) { l.push('- Note: ' + n.text); });
     return l.join('\n');
   }
   // Earnings are plain text, not chips, so the economic releases stand out: stocks you own first (bold green), then the rest (pink).
@@ -89,11 +90,42 @@
     var dots = vis('dot') ? evs.filter(function (e) { return !e.picked; }) : [];   // releases not shown as chips: one dot each, its name on hover
     var chips = picked.slice(0, cap).map(function (e) { return chip(e.kind, e.label, nameTip(e)); }).join('');
     if (vis('hol')) { if (v.holiday) chips = chip('hol', v.holiday) + chips; else if (v.early) chips = chip('hol', v.early) + chips; }
+    if (vis('note')) chips = (v.notes || []).map(function (n) { return chip('note', n.text, 'Note: ' + n.text); }).join('') + chips;   // 2026-12-02: your own notes first
     var more = picked.length > cap ? '<div class="cal-more">+' + (picked.length - cap) + ' more</div>' : '';
     var dotsHtml = dots.length ? '<div class="cal-dots">' + dots.slice(0, 9).map(function (e) { return '<span title="' + esc(nameTip(e)) + '"></span>'; }).join('') + '</div>' : '';
     var label = mode === '2w' ? DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() : ((d.getDate() === 1 || (k === iso(r.start)) ? MON[d.getMonth()] + ' ' : '') + d.getDate());
     return '<div class="' + cls + '" data-d="' + k + '" title="' + esc(dayTip(k, v)) + '"><div class="cal-dn"><span class="cal-dl">' + label + dotsHtml + '</span>' +
-      (v.heavy && vis('heavy') ? '<span class="cal-heavy">HEAVY DAY</span>' : (k === today ? '<small>today</small>' : '')) + '</div>' + chips + more + earnH + '</div>';
+      (v.heavy && vis('heavy') ? '<span class="cal-heavy">HEAVY DAY</span>' : (k === today ? '<small>today</small>' : '')) + '<span class="cal-plus" data-plus="1" title="Add a note or event">+</span></div>' + chips + more + earnH + '</div>';
+  }
+
+  // 2026-12-02, user: a day's full list + your notes open in a pop-up beside the day (no panel under the grid). The "+" in a day box opens it
+  // with the cursor in the new-note field.
+  function placePop() {
+    var el = document.getElementById('calPop');
+    if (!el || !sel) return;
+    var cell = document.querySelector('#calendarBody .cal-day[data-d="' + sel + '"]');
+    if (!cell) return;
+    var r = cell.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    var left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8), top = r.bottom + 4;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
+    el.style.left = left + 'px'; el.style.top = top + 'px';
+  }
+  function renderPop(today) {
+    var el = document.getElementById('calPop');
+    var cell = sel ? document.querySelector('#calendarBody .cal-day[data-d="' + sel + '"]') : null;
+    if (!cell) { if (el) el.remove(); return; }
+    var keep = (el && el.getAttribute('data-d') === sel && document.getElementById('calNewNote')) ? document.getElementById('calNewNote').value : '';
+    if (!el) {
+      el = document.createElement('div'); el.id = 'calPop'; el.className = 'cal-pop';
+      el.addEventListener('click', onClick); el.addEventListener('keydown', onNoteKey); el.addEventListener('change', onNoteChange);
+      document.body.appendChild(el);
+    }
+    el.setAttribute('data-d', sel);
+    el.innerHTML = '<button type="button" class="cal-btn cal-pop-x" data-pclose="1" title="Close (Esc)">&times;</button>' + detailHtml(today);
+    var nn = document.getElementById('calNewNote');
+    if (nn && keep) nn.value = keep;
+    placePop();
+    if (focusNew) { focusNew = false; if (nn) nn.focus(); }
   }
 
   function detailHtml(today) {
@@ -112,7 +144,13 @@
           (e.picked ? '' : ' <span class="cal-r">not in your picks</span>') + '</div>';
       });
     });
-    if (!(v.events || []).filter(function (e) { return vis(e.kind); }).length && !v.holiday && !v.early) h += '<div class="cal-row cal-dim">Nothing scheduled.</div>';
+    if (vis('note')) (v.notes || []).forEach(function (n) {
+      h += '<div class="cal-row"><i style="--c:' + KIND.note[1] + '"></i><input class="cal-ninp" type="text" maxlength="300" data-nid="' + n.id + '" value="' + esc(n.text) + '" title="Edit the note, then press Enter or click away">' +
+        '<button type="button" class="cal-btn" data-ndel="' + n.id + '" title="Delete this note">Delete</button></div>';
+    });
+    h += '<div class="cal-row"><i style="--c:' + KIND.note[1] + '"></i><input class="cal-ninp" id="calNewNote" type="text" maxlength="300" placeholder="+ Add a note or event for this day">' +
+      '<button type="button" class="cal-btn" data-nadd="1">Add</button></div>';
+    if (!(v.events || []).filter(function (e) { return vis(e.kind); }).length && !(v.notes || []).length && !v.holiday && !v.early) h += '<div class="cal-row cal-dim">Nothing scheduled.</div>';
     return h + '</div>';
   }
 
@@ -132,12 +170,13 @@
     weekdays(r).forEach(function (d) { grid += cellHtml(d, r, today, mode === '2w' || d.getMonth() === base.getMonth()); });
     var lg = document.getElementById('calendarLegend');
     var LT = ' title="Click to hide or show"';
-    if (lg) lg.innerHTML = ['econ', 'fed', 'exp', 'own', 'earn', 'cal', 'hol'].map(function (k) {
+    if (lg) lg.innerHTML = ['econ', 'fed', 'exp', 'own', 'earn', 'cal', 'hol', 'note'].map(function (k) {
       return '<span class="cal-lg' + (vis(k) ? '' : ' off') + '" data-kind="' + k + '"' + LT + '><i style="--c:' + KIND[k][1] + '"></i>' + KIND[k][0] + '</span>';
     }).join('') + '<span class="cal-lg' + (vis('dot') ? '' : ' off') + '" data-kind="dot"' + LT + '><i class="cal-dt"></i>Other releases (hover)</span>' +
       '<span class="cal-lg' + (vis('heavy') ? '' : ' off') + '" data-kind="heavy"' + LT + '><b class="cal-heavy">HEAVY DAY</b></span>' +
       (Object.keys(hidden).length ? '<span class="cal-clear" data-clear="1" title="Show everything again">Clear</span>' : '');
-    host.innerHTML = '<div class="cal-grid' + (mode === '2w' ? ' cal-strip' : '') + '">' + grid + '</div>' + detailHtml(today);
+    host.innerHTML = '<div class="cal-grid' + (mode === '2w' ? ' cal-strip' : '') + '">' + grid + '</div>';
+    renderPop(today);
   }
 
   async function load() {
@@ -158,8 +197,38 @@
     }
   }
 
+  // 2026-12-02, user: your own notes / events on any day (stored in user_calendar_note, kept until you delete them)
+  function noteCall(url, method, body) {
+    return fetch(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function addNote() {
+    var inp = document.getElementById('calNewNote');
+    var txt = inp ? inp.value.trim() : '';
+    if (!sel || !txt) return;
+    noteCall('/api/cockpit/calendar/notes', 'POST', { date: sel, text: txt }).then(load).catch(function () { if (inp) inp.style.borderColor = '#dc2626'; });
+  }
+  function onNoteKey(ev) {
+    if (ev.key !== 'Enter' || !ev.target.classList || !ev.target.classList.contains('cal-ninp')) return;
+    ev.preventDefault();
+    if (ev.target.id === 'calNewNote') addNote(); else ev.target.blur();
+  }
+  function onNoteChange(ev) {
+    var i = ev.target;
+    if (!i.classList || !i.classList.contains('cal-ninp') || !i.getAttribute('data-nid')) return;
+    var txt = i.value.trim();
+    if (!txt) { load(); return; }
+    noteCall('/api/cockpit/calendar/notes/' + i.getAttribute('data-nid'), 'PATCH', { text: txt }).then(load).catch(function () { i.style.borderColor = '#dc2626'; });
+  }
+
   function onClick(ev) {
     var t = ev.target;
+    if (t.closest('[data-pclose]')) { sel = null; render(); return; }
+    var pl = t.closest('[data-plus]');
+    if (pl) { var pc = pl.closest('.cal-day'); if (pc) { sel = pc.getAttribute('data-d'); focusNew = true; render(); } return; }
+    var nd = t.closest('[data-ndel]');
+    if (nd) { noteCall('/api/cockpit/calendar/notes/' + nd.getAttribute('data-ndel'), 'DELETE').then(load); return; }
+    if (t.closest('[data-nadd]')) { addNote(); return; }
     if (t.closest('[data-clear]')) { hidden = {}; lsSet('calHidden', '{}'); render(); return; }
     var lk = t.closest('[data-kind]');
     if (lk) { var kk = lk.getAttribute('data-kind'); hidden[kk] = !hidden[kk]; if (!hidden[kk]) delete hidden[kk]; lsSet('calHidden', JSON.stringify(hidden)); render(); return; }
@@ -182,6 +251,16 @@
     if (!host) return;
     var band = document.getElementById('calendarBand') || host;
     band.addEventListener('click', onClick);
+    band.addEventListener('keydown', onNoteKey);
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && sel) { sel = null; render(); } });
+    document.addEventListener('click', function (ev) {      // a click anywhere outside the pop-up and the day boxes closes it
+      // the grid / pop-up may already have been redrawn by their own click handler, so judge by the click's original path, not ev.target
+      var inside = (ev.composedPath ? ev.composedPath() : []).some(function (n) { return n && (n.id === 'calPop' || n.id === 'calendarBand'); });
+      if (sel && !inside) { sel = null; render(); }
+    });
+    window.addEventListener('scroll', placePop, true);
+    window.addEventListener('resize', placePop);
+    band.addEventListener('change', onNoteChange);
     var tg = document.getElementById('calendarToggle');
     function applyCollapse() {
       host.style.display = collapsed ? 'none' : '';

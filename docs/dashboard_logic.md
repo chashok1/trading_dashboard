@@ -299,3 +299,9 @@ grey dots; the four CPI lines are one "CPI" item), `ref_holiday` / `ref_early_cl
 (stocks you own one chip each, the rest one combined chip), and the last 4 trading days of each month (same rule as the Risk Dial's
 month_end_window). "Heavy day" = Fed meeting, CPI or the jobs report, or two of GDP/PCE/Fed minutes/expirations/PPI/retail sales together.
 "Today" = the real calendar day when the dashboard is on its latest data (within 4 days), else the picked date.
+
+## Calendar: your own notes / events (2026-12-02)
+Click a day, type in "+ Add a note or event for this day", press Enter (or Add). Notes show first in that day's cell as a gold chip (full text on hover), can be edited
+in the day list (Enter or click away) and deleted. One date per note; weekends / holidays are not shown in the grid. "My notes" in the legend hides or shows them.
+Table `user_calendar_note`; `GET /api/cockpit/calendar` returns them as `days[date].notes`; `POST/PATCH/DELETE /api/cockpit/calendar/notes[/{id}]`
+(`api/routers/cockpit.py`); UI `web/calendar_panel.js`.

@@ -4926,11 +4926,21 @@ body.portfolio-page .act-today { margin: 0 8px; }
 #calendarLegend i.cal-dt { width: 7px; height: 7px; border: 0; border-radius: 50%; background: #8a95a0; }
 #calendarLegend .cal-heavy { font-size: 7px; padding: 0 3px; }
 .cal-dtl .cal-row i { display: inline-block; width: 12px; height: 9px; border-radius: 2px; margin-right: 4px; border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); vertical-align: -1px; flex: none; }
+.cal-plus { margin-left: auto; padding: 0 4px; font-weight: 700; color: var(--text-3); cursor: pointer; opacity: 0; border-radius: 3px; line-height: 1.1; }
+.cal-day:hover .cal-plus, .cal-day.cal-today .cal-plus { opacity: .8; }
+.cal-plus:hover { opacity: 1 !important; color: #fff; background: #4f46e5; }
+.cal-strip .cal-dn { position: relative; }
+.cal-strip .cal-plus { position: absolute; right: 0; top: 0; margin: 0; }
+.cal-pop { position: fixed; z-index: 3000; width: 320px; max-height: 60vh; overflow-y: auto; background: var(--card-bg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.2); padding: 8px 10px; }
+.cal-pop .cal-dtl { margin-top: 0; border-top: 0; padding-top: 0; }
+.cal-pop-x { float: right; margin: 0 0 0 6px; }
 .cal-dtl { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
 .cal-dtl-h { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
 .cal-dtl-h span { color: var(--text-2); }
 .cal-warn { background: #f1f1ee; border-left: 3px solid var(--text-1); padding: 4px 8px; border-radius: 3px; font-size: 11px; margin: 4px 0; }
 .cal-dtl .cal-row { display: flex; align-items: baseline; gap: 4px; padding: 3px 0; border-bottom: 1px solid var(--border); font-size: 11.5px; }
 .cal-dtl .cal-row:last-child { border-bottom: 0; }
+.cal-ninp { flex: 1; min-width: 0; font-size: 11.5px; padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--card-bg); color: var(--text-1); }
+.cal-dtl .cal-row .cal-btn { margin-left: auto; flex: none; }
 .cal-dtl .cal-dim { color: var(--text-2); }
 .cal-dtl .cal-r { margin-left: auto; color: var(--text-2); font-size: 10.5px; text-align: right; }

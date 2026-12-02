@@ -220,15 +220,33 @@ def held_line(pos: dict, row: Optional[dict], entry: Optional[dict], anchor: dat
             "held": _money(held), "act": act, "row": row, "notes": [n for n in notes if n]}
 
 
-def account_blocks(positions: list, rows: dict, today: dict, anchor: date, holidays) -> list:
-    """[(account, [line, ...])] -- each account: sells, buys, then holds and unrated, symbols A-Z inside each."""
+def preferred_buys(anchor: date) -> set:
+    """The Builder's Preferred buys that a Hedgeye list is still bullish on (same rule as the Builder). Empty if unreadable."""
+    try:
+        from etl.db import session_scope
+        from etl import plan_store as ps
+        with session_scope() as s:
+            return ps.pref_syms(s) & set(ps.hedgeye_names(s, anchor))
+    except Exception as e:
+        log.warning("preferred buys unavailable: %s", e)
+        return set()
+
+
+def account_blocks(positions: list, rows: dict, today: dict, anchor: date, holidays, prefs: Optional[set] = None) -> list:
+    """[(account, [line, ...])] -- each account: sells, buys, then holds and unrated, symbols A-Z inside each.
+    2026-12-02, user: buys are grouped by action (Buy More, Buy Some, Buy To Min) with Preferred buys first inside each."""
+    prefs = prefs or set()
     order = {"sell": 0, "buy": 1, "": 2}
+
+    def key(x):
+        buy = x["top"] == "buy"
+        return (order[x["top"]], x["group"] == "unrated", _NEW_ORDER.get(x["code"], 9) if buy else 0,
+                x["symbol"] not in prefs if buy else False, x["symbol"])
     blocks: dict = {}
     for p in positions:
         line = held_line(p, rows.get(p["sym"]), today.get(p["sym"]), anchor, holidays)
         blocks.setdefault(p["account"], []).append(line)
-    return [(a, sorted(ls, key=lambda x: (order[x["top"]], x["group"] == "unrated", x["symbol"])))
-            for a, ls in sorted(blocks.items())]
+    return [(a, sorted(ls, key=key)) for a, ls in sorted(blocks.items())]
 
 
 def holds_text(lines: list) -> str:
@@ -240,14 +258,16 @@ def holds_text(lines: list) -> str:
     return ", ".join(parts)
 
 
-def new_buys(rows: list, anchor: date, holidays) -> list:
+def new_buys(rows: list, anchor: date, holidays, prefs: Optional[set] = None) -> list:
     """Every unowned buy that passes the shared Trade tests (technical timing, macro, feasible); no futures and
     no bond funds (the screen hides unheld Fixed Income)."""
     picks = [r for r in rows
              if not r.get("held_today") and not str(r.get("tos_symbol") or "").startswith("/")
              and "fixed income" not in str(r.get("real_asset_class") or "").lower()
              and _is_qualifying_buy(r, False)]
-    picks.sort(key=lambda r: (_NEW_ORDER.get(str(r.get("final_code")).upper(), 9), r.get("tos_symbol") or ""))
+    prefs = prefs or set()
+    picks.sort(key=lambda r: (_NEW_ORDER.get(str(r.get("final_code")).upper(), 9), r.get("tos_symbol") not in prefs,
+                              r.get("tos_symbol") or ""))
     out = []
     for r in picks:
         amounts = ", ".join(f"{s['name']} {_money(s['buy'])}" for s in (r.get("account_sizes") or [])
@@ -436,8 +456,9 @@ def build(mode: str, today: Optional[date] = None) -> dict:
     week = _optional("/api/cockpit/macro-week", {}, missing, "events")
     live = _optional("/api/actionable/live", {}, missing, "Today's actions")
     today_acts = todays_entries(live)
-    blocks = account_blocks(_db_inputs(anchor), rows, today_acts, anchor, holidays)
-    buys = new_buys(rows_list, anchor, holidays)
+    prefs = preferred_buys(anchor)
+    blocks = account_blocks(_db_inputs(anchor), rows, today_acts, anchor, holidays, prefs)
+    buys = new_buys(rows_list, anchor, holidays, prefs)
     watched = [r for r in rows_list if r.get("held_today")] + [x["row"] for x in buys]
 
     ext: dict = {}

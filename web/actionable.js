@@ -2171,6 +2171,7 @@ function _layoutSections(rows) {
     codeOf: r => finalCall(r).code, qualifies: _isTradeModeQualifyingBuyLoose, picked: _pickedAccountShort(),
     show: { sell: f.chk_sell, buy: f.chk_buy, neu: f.chk_new, hold: f.chk_hold },
     entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: unrated, planned: planned,
+    pref: state.prefBuys,       // 2026-12-02: Builder's Preferred buys go first inside each action
   });
 }
 
@@ -4442,6 +4443,10 @@ async function _fetchPlanData() {
     state.plan.rows = {}; state.plan.accounts = [];
   }
   try { _syncTriggerSourcePills(); } catch (e) { console.warn('plan chip:', e); }
+  try {      // 2026-12-02: Preferred buys (all accounts) sort to the top inside each action
+    const p = await fetchJson('/api/builder/pref-buys' + (state.date ? '?date=' + encodeURIComponent(state.date) : ''));
+    state.prefBuys = new Set((p.stocks || []).map(x => x.sym));
+  } catch (e) { console.warn('preferred buys unavailable:', e); state.prefBuys = new Set(); }
 }
 // The Plan column's value for sort + the header filter: the most important thing any active plan says about the stock.
 const _PLAN_RANK = { 'Over plan': 5, 'Low cash': 4, 'Sell': 3, 'Buy one of': 2, 'Buy': 1, '': 0 };

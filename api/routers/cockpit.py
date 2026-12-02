@@ -14,12 +14,16 @@ import json
 from datetime import timedelta
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+import logging
+
+from fastapi import APIRouter, Body, HTTPException, Query
 from sqlalchemy import text
 
 from api._helpers import _resolve_date, _get_ref_setting
 from api._symbol_names import short_name
 from etl.db import session_scope
+
+log = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -765,7 +769,46 @@ def get_calendar(start: str = Query(...), end: str = Query(...), date: Optional[
             others.setdefault(ed, []).append(r["symbol"])
     for ed, syms in others.items():
         day(ed)["events"].append({"kind": "earn", "label": f"{len(syms)} other earnings", "cat": "Earnings", "picked": True, "detail": sorted(syms)})
+    try:          # 2026-12-02, user: own notes / events on any day
+        with session_scope() as s4:
+            for nid, nd, nt in s4.execute(text("SELECT id, note_date, note FROM user_calendar_note WHERE note_date BETWEEN :a AND :b ORDER BY note_date, id"),
+                                          {"a": a, "b": b}).all():
+                day(nd).setdefault("notes", []).append({"id": nid, "text": nt})
+    except Exception as e:      # table missing before init_db
+        log.warning("calendar notes: %s", e)
     return {"as_of": d.isoformat(), "start": a.isoformat(), "end": b.isoformat(), "days": days}
+
+
+@router.post("/api/cockpit/calendar/notes")
+def add_calendar_note(body: dict = Body(...)):
+    from datetime import datetime as _dt
+    txt = str(body.get("text") or "").strip()
+    try:
+        nd = _dt.strptime(str(body.get("date") or ""), "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(422, "date must be YYYY-MM-DD")
+    if not txt:
+        raise HTTPException(422, "Type a note.")
+    with session_scope() as s:
+        nid = s.execute(text("INSERT INTO user_calendar_note (note_date, note) VALUES (:d, :t) RETURNING id"), {"d": nd, "t": txt[:300]}).scalar()
+    return {"id": nid}
+
+
+@router.patch("/api/cockpit/calendar/notes/{nid}")
+def edit_calendar_note(nid: int, body: dict = Body(...)):
+    txt = str(body.get("text") or "").strip()
+    if not txt:
+        raise HTTPException(422, "A note cannot be empty. Use Delete to remove it.")
+    with session_scope() as s:
+        s.execute(text("UPDATE user_calendar_note SET note = :t WHERE id = :i"), {"t": txt[:300], "i": nid})
+    return {"ok": True}
+
+
+@router.delete("/api/cockpit/calendar/notes/{nid}")
+def delete_calendar_note(nid: int):
+    with session_scope() as s:
+        s.execute(text("DELETE FROM user_calendar_note WHERE id = :i"), {"i": nid})
+    return {"ok": True}
 
 
 @router.get("/api/cockpit/yield-curve")
