@@ -260,12 +260,22 @@
               style="border:none;background:none;padding:8px 16px;font-size:12px;
                      font-weight:500;color:#6b7280;cursor:pointer;
                      border-bottom:2px solid transparent;margin-bottom:-2px;">Dividends</button>
+      <button class="pf-tab-btn" data-pf-tab="lifetime"
+              style="border:none;background:none;padding:8px 16px;font-size:12px;
+                     font-weight:500;color:#6b7280;cursor:pointer;
+                     border-bottom:2px solid transparent;margin-bottom:-2px;">Lifetime P/L</button>
       <div style="margin-left:auto;font-size:11px;color:#6b7280;align-self:center;padding-right:8px;"
            id="pfTabHint">Snapshot positions (hist_cs / hist_f)</div>
     </div>
     <style>
       .pf-tab-pane { display: none; }
       .pf-tab-pane.active { display: block; }
+      /* Lifetime P/L tab (2026-12-01): the whole tab scrolls; the page makes the active pane a clipped flex column, so give this card its own scroll and keep its blocks from being squashed. */
+      body.portfolio-page #pf-pane-lifetime.active > .card { overflow-y: auto; overflow-x: hidden; }
+      #pf-pane-lifetime .card > * { flex-shrink: 0; }
+      #pf-pane-lifetime .pf-filter-bar { flex-wrap: wrap; overflow: visible; gap: 8px 10px; padding: 10px 12px; min-height: 46px; }
+      #pf-pane-lifetime .pf-filter-bar select, #pf-pane-lifetime .pf-filter-bar input { height: 28px; box-sizing: border-box; }
+      #pf-pane-lifetime .pf-filter-bar label { font-size: 12px; margin-right: 0; }
       .pf-tab-btn.active { color: #111827 !important; border-bottom-color: #0a84ff !important; }
     </style>
 
@@ -652,6 +662,78 @@
       </div>
     </div>
     </div><!-- /pf-pane-dividends -->
+
+    <!-- 2026-12-01, user-directed: Lifetime P/L per stock = realized + unrealized + dividends, with charts.
+         Same filters as the Realized tab. web/portfolio_lifetime.js <- GET /api/portfolio/lifetime. -->
+    <div class="pf-tab-pane" id="pf-pane-lifetime">
+    <div class="card" style="border-radius:0; margin:0 8px;">
+      <div class="pf-filter-bar" style="margin-top:0;">
+        <label>Source</label>
+        <select id="ltSrc"><option value="">All (F+CS)</option><option value="F">Fidelity (F)</option><option value="CS">Charles Schwab (CS)</option></select>
+        <label>Account</label>
+        <select id="ltAccount" style="max-width:220px;"><option value="">All accounts</option></select>
+        <label>Period</label>
+        <select id="ltPreset">
+          <option value="all" selected>All time</option><option value="ytd">YTD</option><option value="mtd">MTD</option>
+          <option value="last30">30 days</option><option value="last90">90 days</option><option value="last180">180 days</option>
+          <option value="last365">1 year</option><option value="custom">Custom</option>
+        </select>
+        <span id="ltCustomWrap" style="display:none; gap:6px; align-items:center;">
+          <label>From</label><input type="date" id="ltFrom" style="font-size:12px; padding:4px 6px;">
+          <label>To</label><input type="date" id="ltTo" style="font-size:12px; padding:4px 6px;">
+        </span>
+        <label>Symbol</label>
+        <input type="search" id="ltSym" placeholder="AAPL …" style="width:90px;">
+        <label>Show</label>
+        <select id="ltShow"><option value="all">All</option><option value="held">Held</option><option value="sold">Sold out</option><option value="win">Winners</option><option value="lose">Losers</option></select>
+        <label>Sort</label>
+        <select id="ltSort"><option value="total" selected>Total P/L</option><option value="return_pct">Return %</option><option value="realized">Realized</option><option value="unrealized">Unrealized</option><option value="dividends">Dividends</option><option value="bought">Bought</option><option value="symbol">Stock A-Z</option></select>
+        <span style="margin-left:auto;font-size:11px;color:var(--text-2,#666);" id="ltRowCount"></span>
+      </div>
+      <div class="kpi-strip" id="ltKpis"></div>
+      <div id="ltNote" style="font-size:11px;color:#6b7280;margin:2px 0 8px;"></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px;margin-bottom:10px;">
+        <div style="border:1px solid var(--border,#ececec);border-radius:6px;padding:8px 10px;min-width:0;">
+          <div style="font-weight:600;font-size:12px;">Cumulative P/L over time</div>
+          <div id="ltLineSub" style="font-size:11px;color:#6b7280;margin-bottom:4px;"></div>
+          <div id="ltLine"></div>
+        </div>
+        <div style="border:1px solid var(--border,#ececec);border-radius:6px;padding:8px 10px;min-width:0;">
+          <div style="font-weight:600;font-size:12px;">Winners and losers</div>
+          <div style="font-size:11px;color:#6b7280;margin-bottom:4px;">Total P/L per stock</div>
+          <div id="ltBars"></div>
+        </div>
+        <div style="border:1px solid var(--border,#ececec);border-radius:6px;padding:8px 10px;min-width:0;">
+          <div style="font-weight:600;font-size:12px;">Where each stock's result came from</div>
+          <div style="font-size:11px;color:#6b7280;margin-bottom:4px;">Realized, unrealized and dividends stacked. Losses go left of zero.</div>
+          <div id="ltStack"></div>
+        </div>
+      </div>
+      <!-- The ranked list is split in five parts side by side; same sort for all. -->
+      <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;">
+        <div style="flex:1 1 340px;min-width:0;border: 1px solid var(--border,#ececec); border-radius:6px; overflow-x:auto;">
+          <table class="pf-grid" id="ltGrid"><thead id="ltHead"></thead><tbody id="ltBody"></tbody></table>
+        </div>
+        <div style="flex:1 1 340px;min-width:0;border: 1px solid var(--border,#ececec); border-radius:6px; overflow-x:auto;">
+          <table class="pf-grid" id="ltGrid2"><thead id="ltHead2"></thead><tbody id="ltBody2"></tbody></table>
+        </div>
+        <div style="flex:1 1 340px;min-width:0;border: 1px solid var(--border,#ececec); border-radius:6px; overflow-x:auto;">
+          <table class="pf-grid" id="ltGrid3"><thead id="ltHead3"></thead><tbody id="ltBody3"></tbody></table>
+        </div>
+        <div style="flex:1 1 340px;min-width:0;border: 1px solid var(--border,#ececec); border-radius:6px; overflow-x:auto;">
+          <table class="pf-grid" id="ltGrid4"><thead id="ltHead4"></thead><tbody id="ltBody4"></tbody></table>
+        </div>
+        <div style="flex:1 1 340px;min-width:0;border: 1px solid var(--border,#ececec); border-radius:6px; overflow-x:auto;">
+          <table class="pf-grid" id="ltGrid5"><thead id="ltHead5"></thead><tbody id="ltBody5"></tbody></table>
+        </div>
+      </div>
+      <div id="ltEmpty" style="display:none;padding:32px;text-align:center;color:#666;">No stocks match these filters.</div>
+      <!-- Detail pops up over the page (click outside, Esc or Close to dismiss). -->
+      <div id="ltModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:1500;align-items:flex-start;justify-content:center;overflow-y:auto;padding:40px 16px;">
+        <div id="ltDetail" style="background:#fff;width:100%;max-width:920px;border-radius:10px;padding:14px 16px;box-shadow:0 10px 40px rgba(0,0,0,0.3);"></div>
+      </div>
+    </div>
+    </div><!-- /pf-pane-lifetime -->
   </main>
 
   <!-- Drilldown Modal -->
@@ -687,7 +769,8 @@
   <script src="/static/_common.js"></script>
   <script src="/static/chart_modal.js?v=20261112c"></script>
   <script src="/static/portfolio_mix.js?v=20261020h5"></script>
-  <script src="/static/portfolio.js?v=20261129a"></script>
+  <script src="/static/portfolio.js?v=20261201a"></script>
+  <script src="/static/portfolio_lifetime.js?v=20261201m"></script>
   <script src="/static/portfolio-modal.js"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261126a" defer></script>

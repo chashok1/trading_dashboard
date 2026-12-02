@@ -1932,6 +1932,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         positions: 'Snapshot positions (hist_cs / hist_f)',
         realized:  'Realized gains + transactions feed',
         dividends: 'Dividend income (cash + reinvested)',
+        lifetime:  'Lifetime P/L per stock: realized + unrealized + dividends',
       })[tab] || '';
       if (tab === 'realized' && !_loadedTabs.has('realized')) {
         _loadedTabs.add('realized');
@@ -1939,6 +1940,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         await loadRealized();
         await loadActivity();
       }
+      if (tab === 'lifetime' && window.loadLifetime) await window.loadLifetime();
       if (tab === 'dividends' && !_loadedTabs.has('dividends')) {
         _loadedTabs.add('dividends');
         await loadDividendAccounts();

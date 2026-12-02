@@ -4490,7 +4490,20 @@ def get_portfolio_accounts(
         """
     with session_scope() as s:
         rows = s.execute(text(sql)).all()
-    return [{"account": r[0], "source": r[1]} for r in rows]
+        # Friendly label for dropdowns (2026-12-01): "Rollover IRA (F-A)" -- the broker's account name + the app's short name.
+        # `account` stays the raw value the other endpoints filter on; callers that don't know `label` ignore it.
+        short = {r[0]: r[1] for r in s.execute(text("SELECT account_number, short_name FROM ref_accounts")).all()}
+        fname = {r[0]: r[1] for r in s.execute(text(
+            "SELECT DISTINCT ON (account_number) account_number, account_name FROM hist_f "
+            "WHERE account_name IS NOT NULL ORDER BY account_number, snapshot_date DESC")).all()}
+    out = []
+    for r in rows:
+        acct, src = r[0], r[1]
+        base = fname.get(acct) or str(acct).replace("_", " ")
+        tag = short.get(acct)
+        label = f"{base} ({tag})" if tag and tag != base else base
+        out.append({"account": acct, "source": src, "label": label})
+    return out
 
 
 @router.get("/api/portfolio/realized")
@@ -4856,6 +4869,141 @@ def get_portfolio_dividends(
             r["investment_basis"] = "current_account_total" if cb else None
 
     return rows
+
+
+@router.get("/api/portfolio/lifetime")
+def get_portfolio_lifetime(
+    symbol:  Optional[str] = Query(None),
+    account: Optional[str] = Query(None, description="Substring match on account (same as Realized)"),
+    source:  Optional[str] = Query(None),
+    from_date: Optional[str] = Query(None, alias="from"),
+    to_date:   Optional[str] = Query(None, alias="to"),
+):
+    """Lifetime profit/loss per stock = realized (FIFO sells) + unrealized (still held)
+    + dividends. 2026-12-01, user-directed ("Lifetime P/L" tab on the Portfolio screen).
+
+    Realized and dividends honor from/to exactly. Unrealized is a today-only number
+    (no price history per day is stored), so it is counted only when the period is
+    All time (no from/to); otherwise `unrealized_included` is false and each stock's
+    unrealized is null. "Bought" = cost of what was sold (FIFO) + cost of what is
+    still held; "Sold for" = sale proceeds; "Held now" = current market value.
+    Display only; reads drv_realized_gain, drv_dividend_income and the positions.
+    """
+    from datetime import datetime, date as _date
+
+    def _d(v, name):
+        if not v:
+            return None
+        try:
+            return datetime.strptime(v, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(400, f"{name} must be YYYY-MM-DD")
+
+    fd, td = _d(from_date, "from"), _d(to_date, "to")
+    include_unr = fd is None and td is None
+    sym = symbol.upper() if symbol else None
+
+    def _where(dcol, sym_col):
+        w, pr = [], {}
+        if sym:
+            w.append(f"{sym_col} = :sym"); pr["sym"] = sym
+        if account:
+            w.append("account ILIKE :acc"); pr["acc"] = f"%{account}%"
+        if source:
+            w.append("source = :src"); pr["src"] = source.upper()
+        if fd:
+            w.append(f"{dcol} >= :fd"); pr["fd"] = fd
+        if td:
+            w.append(f"{dcol} <= :td"); pr["td"] = td
+        return (" WHERE " + " AND ".join(w)) if w else "", pr
+
+    rw, rp = _where("sell_date", "tos_symbol")
+    dw, dp = _where("pay_date", "tos_symbol")
+    with session_scope() as sx:
+        real = [dict(r) for r in sx.execute(text(
+            "SELECT tos_symbol AS symbol, account, sell_date AS d, sell_proceeds AS proceeds, "
+            "cost_basis AS cost, realized_gain AS gain FROM drv_realized_gain" + rw), rp).mappings().all()]
+        divs = [dict(r) for r in sx.execute(text(
+            "SELECT tos_symbol AS symbol, account, pay_date AS d, amount FROM drv_dividend_income" + dw), dp).mappings().all()]
+
+    stocks: dict = {}
+
+    def _st(sy):
+        return stocks.setdefault(sy, {"symbol": sy, "bought": 0.0, "sold": 0.0, "held": 0.0, "held_cost": 0.0,
+                                      "realized": 0.0, "unrealized": 0.0, "dividends": 0.0,
+                                      "unmatched_sold": 0.0, "first_date": None, "accounts": {}})
+
+    def _ac(st, a):
+        return st["accounts"].setdefault(a or "?", {"account": a or "?", "realized": 0.0, "unrealized": 0.0, "dividends": 0.0})
+
+    series: dict = {}
+    import re as _re
+    _mm = _re.compile(r"^[A-Z]{3,4}XX\*{0,2}$")   # money-market sweep funds (SPAXX, SWVXX...) are cash, not stocks
+    real = [r for r in real if not _mm.match(r["symbol"] or "")]
+    divs = [r for r in divs if not _mm.match(r["symbol"] or "")]
+    for r in real:
+        st = _st(r["symbol"]); a = _ac(st, r["account"])
+        if float(r["cost"] or 0) <= 0 and float(r["proceeds"] or 0) > 0:
+            # a sale with no purchase on record (bought before the files start): its "gain" would be the whole
+            # sale amount, which is wrong, so it is left out of the P/L and reported separately.
+            st["unmatched_sold"] += float(r["proceeds"] or 0)
+            continue
+        g = float(r["gain"] or 0)
+        st["realized"] += g; a["realized"] += g
+        st["sold"] += float(r["proceeds"] or 0); st["bought"] += float(r["cost"] or 0)
+        if r["d"] and (st["first_date"] is None or r["d"] < st["first_date"]):
+            st["first_date"] = r["d"]
+        series.setdefault(r["d"], {"realized": 0.0, "dividends": 0.0})["realized"] += g
+    for r in divs:
+        st = _st(r["symbol"]); a = _ac(st, r["account"])
+        v = float(r["amount"] or 0)
+        st["dividends"] += v; a["dividends"] += v
+        if r["d"] and (st["first_date"] is None or r["d"] < st["first_date"]):
+            st["first_date"] = r["d"]
+        series.setdefault(r["d"], {"realized": 0.0, "dividends": 0.0})["dividends"] += v
+
+    # Held positions (latest prices); unrealized = market value - cost basis.
+    held_syms = set()
+    try:
+        pos = get_portfolio(date=None, consolidated=False, account=None, source=source, latest_prices=True)
+    except Exception:
+        pos = []
+    acc_l = (account or "").lower()
+    for p in pos:
+        if p.get("is_cash") or p.get("symbol") in (None, "CASH"):
+            continue
+        if sym and p["symbol"] != sym:
+            continue
+        if acc_l and acc_l not in str(p.get("account_id") or "").lower() and acc_l not in str(p.get("account") or "").lower():
+            continue
+        mv, cb = float(p.get("market_value") or 0), float(p.get("cost_basis") or 0)
+        if mv <= 0 and cb <= 0:
+            continue
+        held_syms.add(p["symbol"])
+        st = _st(p["symbol"]); a = _ac(st, p.get("account_id"))
+        st["held"] += mv; st["held_cost"] += cb; st["bought"] += cb
+        if include_unr:
+            st["unrealized"] += mv - cb; a["unrealized"] += mv - cb
+
+    out = []
+    for sy, st in stocks.items():
+        st["held_now"] = st.pop("held")
+        st["status"] = "Held" if sy in held_syms else "Sold out"
+        st["unrealized"] = st["unrealized"] if include_unr else None
+        st["total"] = st["realized"] + (st["unrealized"] or 0.0) + st["dividends"]
+        st["return_pct"] = (st["total"] / st["bought"] * 100.0) if st["bought"] > 0 else None
+        st["unmatched_sold"] = st["unmatched_sold"] or None
+        st["first_date"] = st["first_date"].isoformat() if st["first_date"] else None
+        st["accounts"] = sorted(st["accounts"].values(), key=lambda x: x["account"])
+        out.append(st)
+    out = [r for r in out if r["bought"] > 0 or r["held_now"] > 0 or r["dividends"] or r["unmatched_sold"]]
+    out.sort(key=lambda r: r["total"], reverse=True)
+
+    ser = [{"date": d.isoformat(), "realized": v["realized"], "dividends": v["dividends"]}
+           for d, v in sorted(series.items()) if d]
+    return {"stocks": out, "series": ser, "unrealized_included": include_unr,
+            "unrealized_now": sum((r["unrealized"] or 0.0) for r in out) if include_unr else None,
+            "history_start": min((r["first_date"] for r in out if r["first_date"]), default=None)}
 
 
 @router.get("/api/portfolio/groups")
