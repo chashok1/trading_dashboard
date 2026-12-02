@@ -159,7 +159,7 @@ def post_preview(body: dict = Body(...), date: Optional[str] = Query(None)):
                 # 2026-11-30, user: the sales the picks grid shows count as cash and come off every group limit
                 sells = pc.grid_sells((res.get("vs_account") or {}).get("rows"), picked)
                 res["room"] = pc.room_for(body["plan"], holder, cands, info, ps.style_groups(), ps.sizes_for(s, d, account, syms), None,
-                                          ps.account_default_size(s, d, account), sells)
+                                          ps.account_default_size(s, d, account), sells, prefs=ps.pref_syms(s))
                 res["room_default"] = ps.account_default_size(s, d, account)
                 after, sold = pc.after_sales(holder, sells)
                 meta = pc.cash_summary(body["plan"], after, info, ps.style_groups())
@@ -218,7 +218,7 @@ def get_sources():
     """Hedgeye source lists the pick pool can be built from, and the validation checks."""
     from etl.builder_engine import CHECKS
     imported = _source_imported()
-    return {"sources": [{"code": "FUND", "label": "Fixed fund list"}, {"code": "HELD", "label": "Your holdings"}, {"code": "MINE", "label": "My stocks"}, {"code": "ACT", "label": "Actionable actions"},
+    return {"sources": [{"code": "HELD", "label": "Your holdings"}, {"code": "PREF", "label": "Preferred buys"}, {"code": "MINE", "label": "My stocks"}, {"code": "ACT", "label": "Actionable actions"},
                         {"code": "LT", "label": "Long-term notes"}, {"code": "WATCH", "label": "Watching"}] +
                        [{"code": k, "label": v} for k, v in bd.SOURCE_LABELS.items()],
             "imported": imported,
@@ -278,8 +278,7 @@ def get_source_names(sources: str = Query(""), account: Optional[str] = Query(No
     problems: list = []
     codes = [c for c in sources.split(",") if c]
     with session_scope() as s:
-        if "MINE" in codes:
-            ps.my_stocks(s, d)       # stamps any of the user's stocks that Hedgeye now lists, so they leave My stocks
+        ps.pref_list(s, d)           # 2026-12-02: deletes starred names no Hedgeye list is bullish on any more
         names = bd.source_names(s, d, codes, problems, account, call_days)
     return {"names": names, "problems": problems}
 
@@ -519,6 +518,34 @@ def get_my_stocks(date: Optional[str] = Query(None)):
         for r in rows:
             r["info"] = info.get(r["sym"])
         return {"stocks": rows}
+
+
+@router.get("/api/builder/pref-buys")
+def get_pref_buys(date: Optional[str] = Query(None)):
+    """Preferred buys (starred names inside the Hedgeye bullish universe). Names no Hedgeye list is bullish on any more are deleted
+    here and returned in `removed`."""
+    d = _resolve_date(date)
+    with session_scope() as s:
+        out = ps.pref_list(s, d)
+        live = [r["sym"] for r in out["stocks"]]
+        info = bd.name_info(s, d, live) if live else {}
+        for r in out["stocks"]:
+            r["info"] = info.get(r["sym"])
+        return out
+
+
+@router.put("/api/builder/pref-buys/{sym}")
+def put_pref_buy(sym: str, body: Optional[dict] = Body(None), date: Optional[str] = Query(None)):
+    d = _resolve_date(date)
+    with session_scope() as s:
+        return _plan_call(ps.add_pref, s, d, sym, (body or {}).get("note"))
+
+
+@router.delete("/api/builder/pref-buys/{sym}")
+def delete_pref_buy(sym: str):
+    with session_scope() as s:
+        ps.remove_pref(s, sym)
+    return {"ok": True}
 
 
 @router.put("/api/builder/my-stocks/{sym}")

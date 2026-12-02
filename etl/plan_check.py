@@ -301,7 +301,8 @@ def _line_rows(p: dict, value: float, now: dict, used: dict) -> list:
 
 
 def todo(plan: dict, account: dict, picks: list, calls: dict, info: dict, style_groups: Optional[dict] = None,
-         buy_side=lambda code: "neutral", caps: Optional[dict] = None, assume_sells: bool = False, warn_only: bool = False) -> dict:
+         buy_side=lambda code: "neutral", caps: Optional[dict] = None, assume_sells: bool = False, warn_only: bool = False,
+         prefs: Optional[set] = None) -> dict:
     """The To do tab for one account.
 
     account = {value, cash, holdings {sym: {value, bucket, qty, price}}}
@@ -427,6 +428,9 @@ def todo(plan: dict, account: dict, picks: list, calls: dict, info: dict, style_
         by_member = {s: calls.get(s) for s in members}
         buyers = [s for s in members if buy_side(calls.get(s)) == "buy"]
         cand = buyers or members
+        pcand = [s for s in cand if s in (prefs or ())]
+        if len(cand) > 1 and pcand:
+            cand = pcand      # 2026-12-02, user: in a buy-one-of group the Preferred name is the one funded
         item = {"id": pk["id"], "members": members, "kind": "one" if len(members) > 1 else "single", "amount": ask,
                 "ticked": bool(pk.get("ticked")), "calls": by_member, "buy_member": buyers[0] if buyers else None,
                 "buyers": buyers, "has_call": bool(buyers), "allowed": 0.0, "result": "WAITING", "why": "", "over": [],
@@ -588,7 +592,7 @@ def after_sales(account: dict, sells: Optional[dict]) -> tuple:
 
 def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: Optional[dict] = None,
              caps: Optional[dict] = None, buyers: Optional[set] = None, default_cap: Optional[dict] = None,
-             sells: Optional[dict] = None) -> dict:
+             sells: Optional[dict] = None, prefs: Optional[set] = None) -> dict:
     """Max $ per stock for the Builder picks grids (2026-11-17). WARN-ONLY: nothing here blocks anything.
 
     account = {value, cash, holdings {sym: {value, bucket}}}
@@ -702,7 +706,10 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
     left = cash0 - spent
     # starting amounts: every pick without an amount (this is planning: a Buy call is not needed today), first come first served.
     # Stocks with a Buy call in Actionable now go first; the rest follow in the order picked.
-    order = [c for c in cands if buyers and c["sym"] in buyers] + [c for c in cands if not (buyers and c["sym"] in buyers)]
+    # 2026-12-02, user: Preferred buys (prefs) are served first, then Buy calls, then the rest.
+    pf = prefs or set()
+    order = ([c for c in cands if c["sym"] in pf] + [c for c in cands if c["sym"] not in pf and buyers and c["sym"] in buyers] +
+             [c for c in cands if c["sym"] not in pf and not (buyers and c["sym"] in buyers)])
     for c in order:
         held_v = float((holdings.get(c["sym"]) or {}).get("value") or 0.0)
         if c.get("pick") and typed[c["sym"]] <= 0 and held_v <= 0:      # stocks you already hold keep their Max $ but get no starting amount: new picks come first

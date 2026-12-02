@@ -179,34 +179,70 @@ def sync_buy_picks(session, account: str, picks: list) -> None:
 # ---------------------------------------------------------------- my stocks
 def hedgeye_names(session, d: date, problems: Optional[list] = None) -> set:
     """Every name any Hedgeye list is bullish on today."""
-    codes = list(bd.SOURCE_LABELS.keys())
-    return {r["sym"] for r in bd.source_names(session, d, codes, problems) if r.get("bullish")}
+    return bd.hedgeye_bullish(session, d, problems)
 
 
 def my_stocks(session, d: date) -> list:
-    """The user's own stocks. A stock Hedgeye now lists is stamped (moved_on) and counts as a Hedgeye name instead."""
-    rows = session.execute(text("SELECT tos_symbol, note, moved_on FROM user_my_stock ORDER BY tos_symbol")).fetchall()
+    """The user's own stocks. 2026-12-02, user: they stay until removed, even when Hedgeye lists them (also_hedgeye says so)."""
+    rows = session.execute(text("SELECT tos_symbol, note FROM user_my_stock ORDER BY tos_symbol")).fetchall()
     if not rows:
         return []
     hed = hedgeye_names(session, d)
-    moved = [r[0] for r in rows if r[2] is None and r[0] in hed]
-    if moved:
-        session.execute(text("UPDATE user_my_stock SET moved_on = :d WHERE tos_symbol = ANY(:s) AND moved_on IS NULL"), {"d": d, "s": moved})
-        session.commit()
-        rows = session.execute(text("SELECT tos_symbol, note, moved_on FROM user_my_stock ORDER BY tos_symbol")).fetchall()
-    return [{"sym": r[0], "note": r[1], "moved_on": r[2].isoformat() if r[2] else None} for r in rows]
+    return [{"sym": r[0], "note": r[1], "moved_on": None, "also_hedgeye": r[0] in hed} for r in rows]
 
 
 def add_my_stock(session, d: date, sym: str, note: Optional[str] = None) -> dict:
     sym = (sym or "").strip().upper()
     if not sym:
         raise PlanError("Type a symbol.")
-    if sym in hedgeye_names(session, d):
-        raise PlanError("%s is on a Hedgeye list today, so pick it from the Hedgeye names." % sym)
     session.execute(text("INSERT INTO user_my_stock (tos_symbol, note, moved_on) VALUES (:s, :n, NULL) "
-                         "ON CONFLICT (tos_symbol) DO UPDATE SET note = EXCLUDED.note, moved_on = NULL"), {"s": sym, "n": note})
+                         "ON CONFLICT (tos_symbol) DO UPDATE SET note = COALESCE(EXCLUDED.note, user_my_stock.note), moved_on = NULL"),
+                    {"s": sym, "n": note})
     session.commit()
     return {"sym": sym}
+
+
+# ---------------------------------------------------------------- preferred buys
+def pref_syms(session) -> set:
+    """The starred names as saved (no Hedgeye check). Use pref_list for the checked list."""
+    try:
+        return {r[0] for r in session.execute(text("SELECT tos_symbol FROM user_pref_buy")).fetchall()}
+    except Exception as e:      # table missing on a fresh DB
+        log.warning("pref_syms: %s", e)
+        session.rollback()
+        return set()
+
+
+def pref_list(session, d: date) -> dict:
+    """Preferred buys. 2026-12-02, user: a starred name that no Hedgeye list is bullish on any more is DELETED (and reported in
+    `removed`); coming back later means starring it again. {stocks: [{sym, note, added_at}], removed: [sym]}."""
+    rows = session.execute(text("SELECT tos_symbol, note, added_at FROM user_pref_buy ORDER BY tos_symbol")).fetchall()
+    if not rows:
+        return {"stocks": [], "removed": []}
+    hed = hedgeye_names(session, d)
+    gone = [r[0] for r in rows if r[0] not in hed]
+    if gone:
+        session.execute(text("DELETE FROM user_pref_buy WHERE tos_symbol = ANY(:s)"), {"s": gone})
+        session.commit()
+    return {"stocks": [{"sym": r[0], "note": r[1], "added_at": r[2].isoformat() if r[2] else None} for r in rows if r[0] in hed],
+            "removed": gone}
+
+
+def add_pref(session, d: date, sym: str, note: Optional[str] = None) -> dict:
+    sym = (sym or "").strip().upper()
+    if not sym:
+        raise PlanError("Type a symbol.")
+    if sym not in hedgeye_names(session, d):
+        raise PlanError("%s is not bullish on any Hedgeye list today, so it cannot be a preferred buy. Use My stocks for your own names." % sym)
+    session.execute(text("INSERT INTO user_pref_buy (tos_symbol, note) VALUES (:s, :n) "
+                         "ON CONFLICT (tos_symbol) DO UPDATE SET note = COALESCE(EXCLUDED.note, user_pref_buy.note)"), {"s": sym, "n": note})
+    session.commit()
+    return {"sym": sym}
+
+
+def remove_pref(session, sym: str) -> None:
+    session.execute(text("DELETE FROM user_pref_buy WHERE tos_symbol = :s"), {"s": (sym or "").strip().upper()})
+    session.commit()
 
 
 def remove_my_stock(session, sym: str) -> None:
@@ -626,7 +662,7 @@ def todo_page(session, d: date, account: str, plan: Optional[dict] = None) -> di
             if len(pk["members"]) > 1 and any(v > 0 for v in got.values()):
                 pk["members"] = [max(pk["members"], key=lambda m: got[m])]     # the stock actually bought carries it to its own sector / class
     out = pc.todo(row["active"], {"value": snap["value"], "cash": snap["cash"], "holdings": snap["holdings"]},
-                  picks, calls, info, style_groups(), final_call_side, sizes_for(session, d, account, syms), assume_sells=True, warn_only=True)
+                  picks, calls, info, style_groups(), final_call_side, sizes_for(session, d, account, syms), assume_sells=True, warn_only=True, prefs=pref_syms(session))
     out.update({"account": account, "state": "active", "active_at": row.get("active_at"), "plan": row["active"], "preview": plan is not None,
                 "snap_date": snap["snap_date"].isoformat() if snap["snap_date"] else None, "stale": snap["stale"],
                 "problems": problems})

@@ -9736,6 +9736,13 @@ CREATE TABLE IF NOT EXISTS user_my_stock (
     moved_on   DATE
 );
 
+-- 2026-12-02: Builder preferred buys (starred names inside the Hedgeye bullish universe). Deleted when no Hedgeye list is bullish on them.
+CREATE TABLE IF NOT EXISTS user_pref_buy (
+    tos_symbol TEXT PRIMARY KEY,
+    note       TEXT,
+    added_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- 2026-11-14: history of pasted monthly-quad imports (ref_quad_periods) so each can be reviewed/undone.
 -- changes = JSON list of {year, num, status, old, new}; only new/changed months are stored.
 CREATE TABLE IF NOT EXISTS meta_quad_import_log (

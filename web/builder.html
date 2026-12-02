@@ -149,6 +149,7 @@
     .bld-amt { font-weight: 600; }
     .bld-symt tr.sec td .bld-amt, .bld-symt tr.sec td.bld-amt { color: var(--text-1); font-weight: 700; }
     /* 2026-11-18: first-column cell = fixed slots (ticker | group | 🔭 | 🔔) so the icons line up on every row */
+    /* 2026-12-02, user: names grid -- Can pick / Asset / Style 10% narrower (measured 130 / 74 / 160 px), the room goes to Symbol (star + pin icons); Asset's class picker 50% narrower */
     .bld-sc { display: inline-flex; align-items: center; gap: 1px; white-space: nowrap; }
     .bld-sct { display: inline-block; width: 32px; overflow: hidden; text-overflow: ellipsis; }
     .bld-scg { display: inline-block; width: 18px; text-align: center; }
@@ -308,18 +309,18 @@
     /* 2026-11-18, user: tighter names list. Fixed column widths (Lsts / Asset / Sector / Quad / Beta / Style), Lsts in a smaller font */
     .bld-side .bld-t { table-layout: fixed; width: 100%; }
     .bld-side .bld-t th:nth-child(1), .bld-side .bld-t td:nth-child(1) { width: 26px; }
-    .bld-side .bld-t th:nth-child(2), .bld-side .bld-t td:nth-child(2) { width: 80px; }
+    .bld-side .bld-t th:nth-child(2), .bld-side .bld-t td:nth-child(2) { width: 133px; }   /* 2026-12-02, user: Symbol 20% wider (was 80px) for the star / pin icons */
     .bld-side .bld-t th:nth-child(3), .bld-side .bld-t td:nth-child(3) { width: 130px; }
     .bld-side .bld-t th:nth-child(4), .bld-side .bld-t td:nth-child(4) { width: 40px; font-size: 9px; }
-    .bld-side .bld-t th:nth-child(5), .bld-side .bld-t td:nth-child(5) { width: 74px; }
+    .bld-side .bld-t th:nth-child(5), .bld-side .bld-t td:nth-child(5) { width: 37px; }   /* Asset: 50% narrower (was 74px), 2026-12-02 */
     .bld-side .bld-t th:nth-child(6), .bld-side .bld-t td:nth-child(6) { width: 50px; }
     .bld-side .bld-t th:nth-child(7), .bld-side .bld-t td:nth-child(7) { width: 136px; }
     .bld-side .bld-t th:nth-child(8), .bld-side .bld-t td:nth-child(8) { width: 46px; }
     .bld-side .bld-t th:nth-child(10), .bld-side .bld-t td:nth-child(10) { width: 44px; }   /* Actn */
-    .bld-side .bld-t th:nth-child(9), .bld-side .bld-t td:nth-child(9) { width: 160px; }   /* Style: 5% narrower, the 10px went to Actn */   /* Action */
+    .bld-side .bld-t th:nth-child(9), .bld-side .bld-t td:nth-child(9) { width: 144px; }   /* Style: 5% narrower, the 10px went to Actn */   /* Action */
     .bld-side .bld-t td { overflow: hidden; text-overflow: ellipsis; }
     .bld-side .bld-t .bld-qp { width: 29px; margin-right: 1px; }
-    .bld-side .bld-t td select[data-assign] { width: 58px; box-sizing: border-box; }   /* the "Class..." box in the Asset column */
+    .bld-side .bld-t td select[data-assign] { width: 29px; box-sizing: border-box; }   /* the "Class..." box in the Asset column */
     /* 2026-10-28, user: the Build new / My model portfolios buttons sit at the top of the left column, level with
        the Names and Picks-vs-portfolio cards (not in a band above all three). The page becomes one grid whose three
        columns match .bld-grid; the build view and its grid dissolve into it (display:contents). */
@@ -483,11 +484,12 @@
             <button class="bld-btn sm alt" id="selShown">Select all shown</button>
             <button class="bld-btn sm alt" id="clearPicks">Clear picks</button>
             <button class="bld-btn sm alt" id="clearFilters">Clear filters</button>
-            <input type="search" id="myAddSym" placeholder="Add my stock" style="width:110px"><button class="bld-btn sm" id="myAdd" title="Add a stock of your own to the My stocks list. A stock Hedgeye lists moves to the Hedgeye names.">Add</button><span class="bld-muted" id="myMsg"></span>
+            <input type="search" id="myAddSym" placeholder="Add my stock" style="width:110px"><button class="bld-btn sm" id="myAdd" title="Add a stock of your own to My stocks. It stays until you remove it, even if Hedgeye lists it.">Add</button><span class="bld-muted" id="myMsg"></span>
             <span class="bld-muted" id="srcNamesCount"></span>
             <span class="bld-muted" id="srcNamesHint"></span>
             <button type="button" class="bld-copy" data-copy="shown" title="Copy the symbols shown in this list (comma separated)"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
           </div>
+          <details class="bld-muted" style="margin:2px 0 6px"><summary style="cursor:pointer"><b>My lists</b> (Preferred buys and My stocks)</summary><div id="myLists" style="margin-top:4px"></div></details>
           <div class="bld-side-scroll"><table class="bld-t"><thead><tr><th></th><th>Symbol</th><th class="bld-tip" data-tip="Can you pick it, and is there room to buy it? A dollar amount = the most you can still add under your limits. Full = a limit has no room left (you can still pick it: it is a warning only). No class / No price = it cannot be picked yet.">Can pick</th><th title="Which Hedgeye lists the name is on">Lsts</th><th title="Asset class">Asset</th><th>Sector</th><th>Quad</th><th class="n">Beta</th><th>Style</th><th title="Action: the Actionable screen's Final Call">Actn</th></tr></thead><tbody id="srcNamesRows"></tbody></table></div>
         </aside>
         </div>
@@ -525,7 +527,7 @@
   <script src="/static/actions.js"></script>   <!-- the Action popup (web/actionable_pops_dash.js) needs actionDisplay / actionText / actionIcon from here -->
   <script src="/static/portfolio_mix.js?v=20261020h5"></script>
   <script src="/static/builder_notes.js?v=20261118d"></script>
-  <script src="/static/builder.js?v=20261202a"></script>
+  <script src="/static/builder.js?v=20261202f"></script>
   <script src="/static/actionable_pops_dash.js?v=20261130b" defer></script>
   <script src="/static/act_pop_toggle.js?v=20261118a" defer></script>   <!-- the 💬 switch next to "As of": Action popup on hover, on / off -->
   <script src="/static/warning_badge.js"></script>

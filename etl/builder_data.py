@@ -170,6 +170,18 @@ def source_bullish(code: str, outlook, weight, sign) -> bool:
     return False
 
 
+def hedgeye_bullish(session, d: date, problems: Optional[list] = None) -> set:
+    """Every name any Hedgeye list is bullish on today (one rule per list: source_bullish)."""
+    out: set = set()
+    for code, sym, outlook, weight, sign in _q(
+            session, "SELECT source_code, tos_symbol, outlook, weight, signal_sign FROM drv_source_standing "
+                     "WHERE as_of_date = :d AND on_list AND source_code = ANY(:c)", {"d": d, "c": list(SOURCE_LABELS)},
+            problems, "drv_source_standing"):
+        if sym and source_bullish(code, outlook, weight, sign):
+            out.add(sym)
+    return out
+
+
 def source_pool(session, d: date, sources: list, problems: Optional[list] = None) -> dict:
     """{tos_symbol: [source codes]} of every on-list, bullish name in the chosen sources (drv_source_standing)."""
     codes = [c for c in (sources or []) if c in SOURCE_LABELS]
@@ -189,7 +201,7 @@ def source_pool(session, d: date, sources: list, problems: Optional[list] = None
 
 def source_names(session, d: date, sources: list, problems: Optional[list] = None, account: Optional[str] = None,
                  call_days: Optional[int] = None) -> list:
-    """Every name on the ticked lists (Hedgeye lists, FUND = the fixed fund list, HELD = what the account holds),
+    """Every name on the ticked lists (Hedgeye lists, HELD = what the account holds),
     bullish or not, mapped or not: one row per name with its lists, asset class, factors and a status. 'usable'
     means the Builder can buy it (price, volume, in today's TOS export); a missing asset class does not block it
     because the user can assign one."""
@@ -221,20 +233,21 @@ def source_names(session, d: date, sources: list, problems: Optional[list] = Non
                 on.setdefault(sym, set()).add("CALL")
                 bull.add(sym)
     uni_bucket: dict = {}
-    if "FUND" in (sources or []):
-        for sym, bucket in _q(session, "SELECT tos_symbol, bucket FROM ref_pb_universe", None, problems, "ref_pb_universe"):
-            on.setdefault(sym, set()).add("FUND")
-            bull.add(sym)
-            uni_bucket[sym] = bucket
     if "HELD" in (sources or []) and account and account != "ALL":
         g = account_groups(session, problems).get(account)
         pos = account_positions(session, g, d) if g else None
         for sym in ((pos or {}).get("holdings") or {}):
             on.setdefault(sym, set()).add("HELD")
             bull.add(sym)
-    if "MINE" in (sources or []):         # the user's own stocks (one Hedgeye lists is stamped moved_on and leaves this list)
-        for (sym,) in _q(session, "SELECT tos_symbol FROM user_my_stock WHERE moved_on IS NULL", None, problems, "user_my_stock"):
+    if "MINE" in (sources or []):         # 2026-12-02, user: the user's own stocks stay until removed, even when Hedgeye lists them
+        for (sym,) in _q(session, "SELECT tos_symbol FROM user_my_stock", None, problems, "user_my_stock"):
             on.setdefault(sym, set()).add("MINE")
+            bull.add(sym)
+    mine_syms = {r[0] for r in _q(session, "SELECT tos_symbol FROM user_my_stock", None, None, "user_my_stock")}
+    pref_syms = {r[0] for r in _q(session, "SELECT tos_symbol FROM user_pref_buy", None, None, "user_pref_buy")}
+    if "PREF" in (sources or []) and pref_syms:   # 2026-12-02, user: preferred buys count only while a Hedgeye list is bullish on them
+        for sym in pref_syms & hedgeye_bullish(session, d, problems):
+            on.setdefault(sym, set()).add("PREF")
             bull.add(sym)
     if "ACT" in (sources or []):          # 2026-11-17, user: every stock the Actionable screen gives a buy- or sell-side Final Call
         for (sym,) in _q(session, "SELECT tos_symbol FROM drv_actionable WHERE as_of_date = :d AND final_side IN ('buy', 'sell')",
@@ -259,7 +272,8 @@ def source_names(session, d: date, sources: list, problems: Optional[list] = Non
         {"d": d, "s": sorted(on)}, problems, "drv_actionable")}     # 2026-11-17, user: the Actionable Final Call as a column / filter
     out = []
     for sym in sorted(on):
-        out.append(dict(info[sym], sources=sorted(on[sym]), bullish=sym in bull, act=act.get(sym)))
+        out.append(dict(info[sym], sources=sorted(on[sym]), bullish=sym in bull, act=act.get(sym),
+                        pref=sym in pref_syms, mine=sym in mine_syms))
     return out
 
 

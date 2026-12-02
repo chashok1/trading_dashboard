@@ -432,8 +432,10 @@
     const qsel = [...$('srcfQuad').querySelectorAll('input:checked')].map(i => parseInt(i.value, 10));
     const hidePicked = !!($('srcfHidePicked') && $('srcfHidePicked').checked);
     // 2026-11-17, user: "Picked grid only" leaves the names list unfiltered (Hide picked still applies)
-    if ($('srcfScope').value === 'picks') return all.filter(n => !hidePicked || !picked(n.sym));
-    return all.filter(n => (!fs || n.sources.includes(fs)) &&
+    const rank = n => (n.pref ? 2 : 0) + (n.mine ? 1 : 0);      // 2026-12-02, user: Preferred buys first, then My stocks, then the rest
+    const byRank = list => list.map((n, i) => [n, i]).sort((a, b) => rank(b[0]) - rank(a[0]) || a[1] - b[1]).map(x => x[0]);
+    if ($('srcfScope').value === 'picks') return byRank(all.filter(n => !hidePicked || !picked(n.sym)));
+    return byRank(all).filter(n => (!fs || n.sources.includes(fs)) &&
       (!qsel.length || qsel.some(i => (n.quad || [])[i] === 'bull')) &&
       (!sc || (bucketOf(n) === 'Equities' && (sc === '__none' ? noSector(n) : n.sector === sc))) && (!ind || n.industry === ind) &&
       (!fc || (fc === '__missing' ? !bucketOf(n) : bucketOf(n) === fc)) && factorOk(n, ff) &&
@@ -527,6 +529,43 @@
     return rm.max > 0 ? `<td class="n bld-up bld-tip" data-tip="${tip}">${usd(rm.max)}</td>` : `<td class="n bld-warn bld-tip" data-tip="${tip}">Full <span class="bld-muted" style="font-size:9px">${esc(whyShort(rm.binding))}</span></td>`;
   }
 
+  // 2026-12-02, user: two lists. ★ Preferred buys (inside the Hedgeye bullish universe; deleted when no list is bullish on them) and
+  // 📌 My stocks (your own names, kept until you remove them). Both are one click on a row of the names list.
+  const listBtns = n => `<button type="button" class="bld-ic ${n.pref ? 'on' : 'off'}" data-pref="${esc(n.sym)}" title="${n.pref ? 'Preferred buy: click to remove' : 'Make this a Preferred buy (only while a Hedgeye list is bullish on it)'}">&#9733;</button>` +
+    `<button type="button" class="bld-ic ${n.mine ? 'on' : 'off'}" data-mine="${esc(n.sym)}" title="${n.mine ? 'In My stocks: click to remove' : 'Add to My stocks (stays until you remove it)'}">&#128204;</button>`;
+  async function toggleList(kind, sym) {
+    const n = (S.srcNames || []).find(x => x.sym === sym) || {};
+    const url = withDate('/api/builder/' + (kind === 'pref' ? 'pref-buys/' : 'my-stocks/') + encodeURIComponent(sym));
+    try {
+      if (n[kind]) await api(url, { method: 'DELETE' }); else await planSend(url, {}, 'PUT');
+      n[kind] = !n[kind];
+      $('myMsg').textContent = sym + (n[kind] ? ' added to ' : ' removed from ') + (kind === 'pref' ? 'Preferred buys.' : 'My stocks.');
+      renderSourceNames(); renderMyLists(); if (S.acct && S.acct !== 'ALL') schedule(0);
+    } catch (e) { $('myMsg').textContent = e.message; }
+  }
+  async function renderMyLists() {
+    const box = $('myLists');
+    if (!box) return;
+    let pf = { stocks: [], removed: [] }, my = { stocks: [] };
+    try { pf = await api(withDate('/api/builder/pref-buys')); my = await api(withDate('/api/builder/my-stocks')); } catch (e) { box.innerHTML = `<span class="bld-warn">${esc(e.message)}</span>`; return; }
+    const row = (kind, r) => `<div class="bld-line" style="gap:6px;padding:1px 0"><b>${esc(r.sym)}</b>` +
+      `<input type="text" data-note="${kind}:${esc(r.sym)}" value="${esc(r.note || '')}" placeholder="note" style="width:150px">` +
+      (kind === 'mine' && r.also_hedgeye ? '<span class="bld-muted" title="Hedgeye now lists this name too">also on Hedgeye</span>' : '') +
+      `<button type="button" class="bld-btn sm alt" data-rm="${kind}:${esc(r.sym)}" title="Remove from this list">Remove</button></div>`;
+    box.innerHTML = (pf.removed && pf.removed.length ? `<div class="bld-warn">Removed from Preferred buys (no Hedgeye list is bullish on them now): ${esc(pf.removed.join(', '))}</div>` : '') +
+      `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px"><div><b>&#9733; Preferred buys (${pf.stocks.length})</b>${pf.stocks.map(r => row('pref', r)).join('') || '<div class="bld-muted">None. Click &#9733; on a name in the list.</div>'}</div>` +
+      `<div><b>&#128204; My stocks (${my.stocks.length})</b>${my.stocks.map(r => row('mine', r)).join('') || '<div class="bld-muted">None. Click &#128204; on a name, or type one above.</div>'}</div></div>`;
+    box.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+      const [k, s] = b.dataset.rm.split(':');
+      try { await api(withDate('/api/builder/' + (k === 'pref' ? 'pref-buys/' : 'my-stocks/') + encodeURIComponent(s)), { method: 'DELETE' }); } catch (e) { $('myMsg').textContent = e.message; return; }
+      const n = (S.srcNames || []).find(x => x.sym === s); if (n) n[k] = false;
+      renderSourceNames(); renderMyLists(); if (S.acct && S.acct !== 'ALL') schedule(0);
+    });
+    box.querySelectorAll('[data-note]').forEach(i => i.onchange = () => {
+      const [k, s] = i.dataset.note.split(':');
+      planSend(withDate('/api/builder/' + (k === 'pref' ? 'pref-buys/' : 'my-stocks/') + encodeURIComponent(s)), { note: i.value }, 'PUT').catch(e => { $('myMsg').textContent = e.message; });
+    });
+  }
   function renderSourceNames() {
     const heldSyms = new Set(((S.preview && S.preview.account && S.preview.account.holdings) || []).filter(h => h.value > 0).map(h => h.sym));
     markActiveFilters();
@@ -542,9 +581,11 @@
       const st = (n.styles || []).map(t => { const f = STYLE_TO_FACTOR[String(t).toLowerCase()]; const sh = STY_ABBR[String(t).toLowerCase()] || t; return f ? ftag('factor', f, esc(sh), t + '. Filter: ' + ((FACTORS.find(x => x[0] === f) || [])[1] || f) + ' (a group of related tags)') : `<span title="${esc(t)}">${esc(sh)}</span>`; }).join(', ') || '<span class="bld-muted">-</span>';
       const heldNow = on;      // on = already in the picks on the right (held or not)      // 2026-11-19: a stock already on the right is ticked; 2026-12-01, user: the tick can be removed again (same as the x on the right)
       return `<tr><td><input type="checkbox" data-pick="${esc(n.sym)}" ${on ? 'checked' : ''} ${(!b && !heldNow) ? 'disabled' : ''} title="${(!b && !heldNow) ? 'Choose an asset class first' : (heldNow ? (heldSyms.has(n.sym) ? 'You hold this stock and it is in the picks on the right. Untick to remove it (same as the x there)' : 'In the picks on the right. Untick to remove it (same as the x there)') : 'Add to picks')}"></td>` +
-        `<td>${symCell(n.sym)}</td>${canPickTd(n, b)}<td>${n.sources.map(c => ftag('src', c, esc(c), 'Show only the ' + c + ' list')).join(', ')}</td><td>${b ? ftag('cls', b, esc(CLS_ABBR[b] || b), 'Show only ' + b) : cls}</td><td>${(bucketOf(n) === 'Equities' && n.sector && !['Unmapped', 'Other'].includes(n.sector)) ? ftag('sector', n.sector, esc(SEC_ABBR[n.sector] || n.sector), 'Show only ' + n.sector) : '<span class="bld-muted">-</span>'}</td>` +
+        `<td>${symCell(n.sym)}${listBtns(n)}</td>${canPickTd(n, b)}<td>${n.sources.map(c => ftag('src', c, esc(c), 'Show only the ' + c + ' list')).join(', ')}</td><td>${b ? ftag('cls', b, esc(CLS_ABBR[b] || b), 'Show only ' + b) : cls}</td><td>${(bucketOf(n) === 'Equities' && n.sector && !['Unmapped', 'Other'].includes(n.sector)) ? ftag('sector', n.sector, esc(SEC_ABBR[n.sector] || n.sector), 'Show only ' + n.sector) : '<span class="bld-muted">-</span>'}</td>` +
         `<td>${(n.quad || []).map((w, i) => `<span class="bld-qp ${w || 'none'}${w ? ' bld-ftag' : ''}${w && $('srcfQuad').querySelector('input[value="' + i + '"]:checked') ? ' on' : ''}"${w ? ` data-ftype="quad" data-fval="${i}"` : ''} title="Q${i + 1}: ${w || 'no view'}${w ? ' (click: filter to Quad ' + (i + 1) + ' favored)' : ''}">${w ? 'Q' + (i + 1) : '-'}</span>`).join('')}</td><td class="n">${n.beta == null ? '<span class="bld-muted">-</span>' : n.beta.toFixed(2)}</td><td>${st}</td><td>${actHtml(n.act, n.sym)}</td></tr>`;
     }).join('') || '<tr><td colspan="10" class="bld-muted">No names match.</td></tr>';
+    $('srcNamesRows').querySelectorAll('[data-pref]').forEach(b => b.onclick = () => toggleList('pref', b.dataset.pref));
+    $('srcNamesRows').querySelectorAll('[data-mine]').forEach(b => b.onclick = () => toggleList('mine', b.dataset.mine));
     $('srcNamesRows').querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { setPick(c.dataset.pick, c.checked); renderSourceNames(); if (!c.checked) planDirty(); schedule(0); });
     $('srcNamesRows').querySelectorAll('[data-assign]').forEach(sel => sel.onchange = () => {
       if (!sel.value) return;
@@ -1616,11 +1657,12 @@
       await planSend(withDate('/api/builder/my-stocks/' + encodeURIComponent(sym)), {}, 'PUT');
       $('myAddSym').value = ''; $('myMsg').textContent = sym + ' added to My stocks.';
       if (!S.sources.includes('MINE')) S.sources.push('MINE');
-      renderSources(); loadSourceNames();
+      renderSources(); loadSourceNames(); renderMyLists();
     } catch (e) { $('myMsg').textContent = e.message; }
   }
   function planInit() {
     if ($('myAdd')) $('myAdd').onclick = myAdd;
+    renderMyLists();
     if ($('tdRefresh')) $('tdRefresh').onclick = todoLoad;
     if (!$('planPill')) return;
     $('planSave').onclick = () => planSave().catch(e => planNote(esc(e.message), true));

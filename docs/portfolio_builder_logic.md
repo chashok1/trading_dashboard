@@ -114,3 +114,12 @@ they were: a typed Picks % is re-worked against the new target (`keepPickDollars
 changes while the money does not. The difference shows on the class's "Left to set" / "Over target" line. Exception: a
 target of 0.
 
+
+## Two lists: Preferred buys and My stocks (2026-12-02)
+- **Preferred buys** (`user_pref_buy`, source code `PREF`): starred with the ★ on a row of the names list. A name can only be added while a Hedgeye
+  list is bullish on it, and it is DELETED (reported as "Removed from Preferred buys") the next time the Builder loads when no Hedgeye list is bullish
+  on it any more (`plan_store.pref_list`, `builder_data.hedgeye_bullish`). Starring it again is the only way back.
+- **My stocks** (`user_my_stock`, source `MINE`): pinned with the 📌. Stays until removed, even when Hedgeye lists it (`also on Hedgeye` tag). `moved_on` is no longer used.
+- **Priority**: the names list sorts Preferred, then My stocks, then the rest. When money is short, starting amounts go to Preferred picks first, then Buy calls,
+  then the rest (`plan_check.room_for(prefs=)`); in a buy-one-of group the Preferred member is the one funded (`plan_check.todo(prefs=)`). Typed amounts, the Final Call and picks are never changed.
+- Screen: "My lists" box above the names grid (notes, remove); endpoints `GET/PUT/DELETE /api/builder/pref-buys[/{sym}]`.
