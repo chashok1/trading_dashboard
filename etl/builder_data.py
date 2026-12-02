@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 
 from sqlalchemy import text
@@ -185,7 +185,8 @@ def source_pool(session, d: date, sources: list, problems: Optional[list] = None
     return {k: sorted(v) for k, v in pool.items()}
 
 
-def source_names(session, d: date, sources: list, problems: Optional[list] = None, account: Optional[str] = None) -> list:
+def source_names(session, d: date, sources: list, problems: Optional[list] = None, account: Optional[str] = None,
+                 call_days: Optional[int] = None) -> list:
     """Every name on the ticked lists (Hedgeye lists, FUND = the fixed fund list, HELD = what the account holds),
     bullish or not, mapped or not: one row per name with its lists, asset class, factors and a status. 'usable'
     means the Builder can buy it (price, volume, in today's TOS export); a missing asset class does not block it
@@ -194,15 +195,29 @@ def source_names(session, d: date, sources: list, problems: Optional[list] = Non
     codes = [c for c in (sources or []) if c in SOURCE_LABELS]
     on: dict = {}
     bull: set = set()
+    # 2026-12-02, user-directed: "Call days". Calls arrive every day, so with call_days = N the Calls list is every name whose
+    # NEWEST call in the last N calendar days (up to the picked date) is Bullish, not just today's carried-forward standing.
+    win_calls = bool(call_days and call_days > 0 and "CALL" in codes)
     if codes:
         for code, sym, outlook, weight, sign in _q(
                 session, "SELECT source_code, tos_symbol, outlook, weight, signal_sign FROM drv_source_standing "
                          "WHERE as_of_date = :d AND on_list AND source_code = ANY(:c)", {"d": d, "c": codes},
                 problems, "drv_source_standing"):
+            if win_calls and code == "CALL":
+                continue
             if not sym or not source_bullish(code, outlook, weight, sign):
                 continue
             on.setdefault(sym, set()).add(code)
             bull.add(sym)
+    if win_calls:
+        for sym, outlook in _q(
+                session, "SELECT DISTINCT ON (tos_symbol) tos_symbol, outlook FROM hist_call "
+                         "WHERE snapshot_date > :d0 AND snapshot_date <= :d AND tos_symbol IS NOT NULL "
+                         "ORDER BY tos_symbol, snapshot_date DESC",
+                {"d": d, "d0": d - timedelta(days=int(call_days))}, problems, "hist_call"):
+            if sym and str(outlook or "").strip().lower() in ("bullish", "long"):
+                on.setdefault(sym, set()).add("CALL")
+                bull.add(sym)
     uni_bucket: dict = {}
     if "FUND" in (sources or []):
         for sym, bucket in _q(session, "SELECT tos_symbol, bucket FROM ref_pb_universe", None, problems, "ref_pb_universe"):

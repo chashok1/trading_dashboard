@@ -188,6 +188,7 @@
     });
     ['srcfSource', 'srcfClass', 'srcfFactor', 'srcfIndustry', 'srcfAction'].forEach(id => $(id).onchange = renderSourceNames);
     $('srcfSector').onchange = () => { fillIndustries(''); renderSourceNames(); };
+    $('srcfCallDays').onchange = loadSourceNames;
     $('clearFilters').onclick = () => {
       ['srcfSource', 'srcfClass', 'srcfSector', 'srcfFactor', 'srcfAction'].forEach(id => { $(id).value = ''; });
       fillIndustries('');
@@ -239,11 +240,13 @@
 
   // every name on the ticked lists, even when its asset class etc. is missing (information only)
   async function loadSourceNames() {
+    $('srcfCallDays').hidden = !S.sources.includes('CALL');
     if (!S.sources.length) { S.srcNames = []; renderSourceNames(); return; }
     const seq = ++S.namesSeq;
     $('srcNamesRows').innerHTML = '<tr><td colspan="10" class="bld-muted">Loading...</td></tr>';
     try {
-      const r = await api(withDate('/api/builder/source-names?sources=' + encodeURIComponent(S.sources.join(',')) + '&account=' + encodeURIComponent(S.acct || '')));
+      const cd = $('srcfCallDays').value;      // 2026-12-02: Calls from the last N days (only when the Calls list is ticked)
+      const r = await api(withDate('/api/builder/source-names?sources=' + encodeURIComponent(S.sources.join(',')) + '&account=' + encodeURIComponent(S.acct || '') + (cd && S.sources.includes('CALL') ? '&call_days=' + cd : '')));
       if (seq !== S.namesSeq) return;
       S.srcNames = r.names || [];
       S.srcNames.forEach(n => { S.nameCache[n.sym] = n; });

@@ -271,7 +271,8 @@ def get_sym_flags():
 
 
 @router.get("/api/builder/source-names")
-def get_source_names(sources: str = Query(""), account: Optional[str] = Query(None), date: Optional[str] = Query(None)):
+def get_source_names(sources: str = Query(""), account: Optional[str] = Query(None), date: Optional[str] = Query(None),
+                     call_days: Optional[int] = Query(None, ge=1, le=365, description="Calls list = names with a Bullish call in the last N days")):
     """Every name on the ticked Hedgeye lists, with asset class and a Usable / reason status (information only)."""
     d = _resolve_date(date)
     problems: list = []
@@ -279,7 +280,7 @@ def get_source_names(sources: str = Query(""), account: Optional[str] = Query(No
     with session_scope() as s:
         if "MINE" in codes:
             ps.my_stocks(s, d)       # stamps any of the user's stocks that Hedgeye now lists, so they leave My stocks
-        names = bd.source_names(s, d, codes, problems, account)
+        names = bd.source_names(s, d, codes, problems, account, call_days)
     return {"names": names, "problems": problems}
 
 
