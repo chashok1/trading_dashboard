@@ -1059,7 +1059,8 @@ uses the same order):
 - **Room / Plan** (one column since 2026-12-03, replacing the Buy $ / Plan Buy column; `_roomPlanHtml` / `_ownPlanHtml`, data
   `levels` and `max` from `plan_check.room_for`). One line per level -- asset class (cash instead when it leaves less), sector,
   this stock; another limit only when tightest. The top lines show only the room ("$X left" / "no cash" / "full" / "over $X";
-  planned totals in the hover) plus "<class> over $X" when the class is over target. This stock's line carries the instruction:
+  planned totals in the hover); under them, on their own lines, "<class> over $X" when the class is over target and the
+  instruction (widths: `_fitSourcesCol` narrows Room / Plan and Sources and widens the first five columns and RR..RSI):
   "Sell $X" (planned sale), "Buy $X · as planned / plan $Y", "Can buy $X · in plan / not in your plan / not planned",
   "No buy · ..." ($500, or 0.5% of the account, or less), then the Done marks.
   Buy amount (`_canBuy`): planned stock = smaller of its planned buy and `max` (what fits after the OTHER planned buys);

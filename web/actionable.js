@@ -4394,20 +4394,21 @@ function _roomPlanHtml(x, doneHtml, value) {
   const own = _ownPlanHtml(x, tol) + (doneHtml || '');
   if (_canBuy(x) == null) return own || '<span style="color:#9ca3af">-</span>';
   const levels = _chainLevels(x), tight = _tightLine(x);
-  const row = (label, num, bold, plan, tip) => `<span style="color:#9ca3af;justify-self:start;">${escapeHtml(label)}</span>`
-    + `<span style="color:${num.startsWith('over') ? '#b91c1c' : '#1f2937'};${bold ? 'font-weight:700;font-size:12px;' : ''}" title="${tip}">${escapeHtml(num)}</span>`
-    + `<span style="justify-self:start;">${plan}</span>`;
-  const body = levels.map((l, i) => {
-    // 2026-12-03, user: these lines show only the room (planned totals are in the hover). An asset class over its target is
-    // still said, on the top line; it is not assigned to any stock.
-    const co = i === 0 && x.cls_over ? `<span style="color:#b45309;" title="${_hoverAttr([_groupName(x.cls_over.cls) + ' is over its target by ' + _planUsd(x.cls_over.by), 'No stock is chosen to be sold: set a lower Target in the Builder'])}">${escapeHtml(_groupName(x.cls_over.cls))} over ${_planUsd(x.cls_over.by)}</span>` : '';
-    return row(_levelName(l), _roomWords(_remaining(l), l.kind === 'cash', tol), l === tight, co, _hoverAttr([_levelTip(l)]));
-  }).join('') + (x.over_max > 0
-    ? row('This stock', 'over ' + _planUsd(x.over_max), tight === 'own', own, _hoverAttr(['You hold ' + _planUsd(x.over_max) + " more than this stock's maximum"]))
-    : row('This stock', x.stock == null ? 'no limit' : (x.stock <= tol ? 'at max' : _planUsd(x.stock) + ' left'), tight === 'own', own,
-      _hoverAttr([x.stock == null ? 'No per-stock limit' : _planUsd(x.stock) + ' to its own maximum'])));
-  return `<div style="display:grid;width:100%;grid-template-columns:64px minmax(max-content,1fr) minmax(max-content,1fr);column-gap:10px;text-align:left;align-items:baseline;justify-items:end;`
-    + `font-size:11px;line-height:1.35;white-space:nowrap;">${body}</div>`;
+  const row = (label, num, bold, tip) => `<span style="color:#9ca3af;white-space:nowrap;">${escapeHtml(label)}</span>`
+    + `<span style="white-space:nowrap;color:${num.startsWith('over') ? '#b91c1c' : '#1f2937'};${bold ? 'font-weight:700;font-size:12px;' : ''}" title="${tip}">${escapeHtml(num)}</span>`;
+  // 2026-12-03, user: these lines show only the room (planned totals are in the hover). An asset class over its target is
+  // still said, on its own line under them; it is not assigned to any stock.
+  const co = x.cls_over ? `<div style="color:#b45309;" title="${_hoverAttr([_groupName(x.cls_over.cls) + ' is over its target by ' + _planUsd(x.cls_over.by), 'No stock is chosen to be sold: set a lower Target in the Builder'])}">${escapeHtml(_groupName(x.cls_over.cls))} over ${_planUsd(x.cls_over.by)}</div>` : '';
+  const body = levels.map(l => row(_levelName(l), _roomWords(_remaining(l), l.kind === 'cash', tol), l === tight, _hoverAttr([_levelTip(l)]))).join('')
+    + (x.over_max > 0
+      ? row('This stock', 'over ' + _planUsd(x.over_max), tight === 'own', _hoverAttr(['You hold ' + _planUsd(x.over_max) + " more than this stock's maximum"]))
+      : row('This stock', x.stock == null ? 'no limit' : (x.stock <= tol ? 'at max' : _planUsd(x.stock) + ' left'), tight === 'own',
+        _hoverAttr([x.stock == null ? 'No per-stock limit' : _planUsd(x.stock) + ' to its own maximum'])));
+  // 2026-12-03, user: narrow column -- the instruction has its own line under the room figures. A fixed-width block, centred, so
+  // the labels line up down the rows; a very long instruction wraps instead of widening the column.
+  return `<div style="width:190px;margin:0 auto;text-align:left;font-size:11px;line-height:1.35;">`
+    + `<div style="display:grid;grid-template-columns:62px max-content;column-gap:8px;align-items:baseline;">${body}</div>`
+    + co + (own ? `<div style="white-space:normal;">${own}</div>` : '') + '</div>';
 }
 // The short name of a stock's tightest group limit.
 function _groupName(b) {
@@ -5387,19 +5388,29 @@ function renderGrid() {
   _fitSourcesCol();
 }
 
-// 2026-12-03, user: Sources is 20% narrower than its natural width and Room / Plan gets that room. Measured on screen, because
-// the natural width depends on the longest reason shown; a cut-off reason is still in the hover popup.
+// 2026-12-03, user: Sources and Room / Plan narrowed (first Sources gave 20% to Room / Plan, then both lost a further 25%);
+// the room they free is shared by the first five columns and RR..RSI, in proportion to their widths. Measured on screen,
+// because the natural widths depend on what is shown; a cut-off reason is still in the hover popup.
+const _WIDEN_COLS = ['bulk', 'h', 'chg', 'sym', 'action', 'rr', 'vlm', 'iv', 'macd', 'macdh', 'rsi'];
 function _fitSourcesCol() {
   const grid = document.getElementById('actGrid');
-  const src = grid && grid.querySelector('thead th[data-col="sources"]'), apl = grid && grid.querySelector('thead th[data-col="apl"]');
+  if (!grid) return;
+  const th = c => grid.querySelector(`thead th[data-col="${c}"]`);
+  const src = th('sources'), apl = th('apl'), others = _WIDEN_COLS.map(th).filter(Boolean);
   if (!src || !apl) return;
   grid.style.setProperty('--src-max', 'none');
-  apl.style.width = apl.style.minWidth = '240px';
+  for (const el of [apl, ...others]) {                    // back to the page's own widths before measuring
+    if (el.dataset.w0 === undefined) { el.dataset.w0 = el.style.width; el.dataset.m0 = el.style.minWidth; }
+    el.style.width = el.dataset.w0; el.style.minWidth = el.dataset.m0;
+  }
   const sw = src.offsetWidth, aw = apl.offsetWidth;       // 0 = column hidden
   if (!sw || !aw) return;
-  const cut = Math.round(sw * 0.2);
-  grid.style.setProperty('--src-max', (sw - cut - 8) + 'px');     // 8 = the cell's left and right padding
-  apl.style.width = apl.style.minWidth = (aw + cut) + 'px';
+  const widths = others.map(el => el.offsetWidth), total = widths.reduce((a, w) => a + w, 0);
+  const srcW = Math.round(sw * 0.8 * 0.75), aplW = Math.round((aw + sw * 0.2) * 0.75);
+  const freed = Math.max(0, sw + aw - srcW - aplW);
+  grid.style.setProperty('--src-max', (srcW - 8) + 'px');     // 8 = the cell's left and right padding
+  apl.style.width = apl.style.minWidth = aplW + 'px';
+  if (total) others.forEach((el, i) => { if (widths[i]) el.style.width = el.style.minWidth = Math.round(widths[i] + freed * widths[i] / total) + 'px'; });
 }
 
 // Holds start closed; picking an account, ticking only Hold, a search or a pick-your-own-rows filter opens them. A click
