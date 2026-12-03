@@ -355,10 +355,12 @@
     return { lo: Math.min(rm.rule_min || 0, hi), hi };
   }
   const rangeUsd = n => usd(n).replace(/\.0+(?=[KM]$)/, '');     // 2026-12-03, user: a decimal only when it is real ($2K, $7.5K)
-  function rangeTd(sym, held) {
+  // 2026-12-03, user: a miss smaller than this is not worth a warning ($500, or 0.5% of the account if that is smaller)
+  const warnTol = amt => Math.min(500, 0.005 * (amt || 0)) || 500;
+  function rangeTd(sym, held, tol) {
     const g = rangeOf(sym);
     if (!g) return '<td class="n bld-muted" title="No Min / Max rule for this stock">-</td>';
-    const st = !(held > 0) ? ['not held', 'bld-muted'] : held < g.lo - 50 ? ['under', 'bld-warn'] : held > g.hi + 50 ? ['over', 'bld-over'] : ['in', 'bld-up'];
+    const st = !(held > 0) ? ['not held', 'bld-muted'] : held < g.lo - tol ? ['under', 'bld-warn'] : held > g.hi + tol ? ['over', 'bld-over'] : ['in', 'bld-up'];
     const tip = 'Range for ' + sym + ' in this account: ' + usd(g.lo) + ' to ' + usd(g.hi) + '. You hold ' + usd(held || 0) + '. Actionable buys and sells inside this range when a signal says so. Nothing trades here.';
     return `<td class="n" title="${esc(tip)}"><span class="bld-muted" style="font-size:9px">${rangeUsd(g.lo)}–${rangeUsd(g.hi)}</span> <span class="${st[1]}" style="font-size:9px;display:inline-block;width:40px;text-align:left">${st[0]}</span></td>`;
   }
@@ -1014,6 +1016,7 @@
     const vsBy = {};
     ((res.vs_account && res.vs_account.rows) || []).forEach(r => { vsBy[r.sym] = r; });
     const acctVal = (res.account && res.account.value) || 0, amt = res.amount || 1, fin = res.mix_final || {};
+    const tol = warnTol(acctVal || amt);
     const syms = [...new Set(S.picks.map(p => p.sym).concat(Object.keys(holdBy)))];
     if (!syms.length) return '<div class="bld-muted" style="margin-top:8px">Nothing picked yet. Tick names in the list on the left.</div>';
     const rows = syms.map(sym => {
@@ -1092,7 +1095,7 @@
         const maxTd = !rm ? '<td></td>' : (rm.stock == null ? '<td class="n bld-muted" title="No per-stock limit for this class">-</td>'
           : `<td class="n bld-tip" data-tip="${esc('Most you can still buy of this one stock: ' + usd(rm.stock) + '. (Its Max rule less what you hold; an ETF with no rule uses your usual stock limit.)')}">${rm.stock > 0 ? usd(rm.stock) : (() => {
             const mm0 = S.myMax[r.sym], cap0 = mm0 != null ? (rm.rule_max != null ? Math.min(mm0, rm.rule_max) : mm0) : rm.rule_max, over0 = cap0 != null ? (r.hold || 0) - cap0 : 0;   // 2026-11-20: show HOW MUCH over the limit
-            return over0 > 0.5 ? `<span class="bld-over" title="You hold ${usd(r.hold)}; the limit is ${usd(cap0)} (${mm0 != null && mm0 <= (rm.rule_max ?? mm0) ? 'your Stk Max' : 'the Max rule'}). Over by ${usd(over0)}.">Over ${usd(over0)}</span>` : '<span class="bld-warn">$0</span> <span class="bld-muted" style="font-size:9px">at max</span>';
+            return over0 >= tol ?`<span class="bld-over" title="You hold ${usd(r.hold)}; the limit is ${usd(cap0)} (${mm0 != null && mm0 <= (rm.rule_max ?? mm0) ? 'your Stk Max' : 'the Max rule'}). Over by ${usd(over0)}.">Over ${usd(over0)}</span>` : '<span class="bld-warn">$0</span> <span class="bld-muted" style="font-size:9px">at max</span>';
           })()}</td>`);
         const mmv = S.myMax[r.sym];
         // 2026-12-02, user: the arrow sits at the start of the column, left of the Stk Max box; rows with no arrow keep an empty slot so every box lines up
@@ -1104,7 +1107,7 @@
         // 2026-11-20, user: when the picks in this class add up to no more than the class target, the grid's own sells pay for its buys (the class ends on target),
         // so a class-full limit is not an overrun. Only a real overrun (picks above the class target, or another limit) says Over.
         const clsFundedBySells = (fin[b] || 0) > 0 && amt > 0 && mTot / amt * 100 <= fin[b] + 0.5;   // same 0.5%-of-account slack the class header uses (whole shares round the dollars)
-        const overBy = rm && rm.max != null && planBuy > rm.max + 50 && !(clsFundedBySells && rm.binding === b) ? planBuy - rm.max : 0;
+        const overBy = rm && rm.max != null && planBuy > rm.max + tol&& !(clsFundedBySells && rm.binding === b) ? planBuy - rm.max : 0;
         // 2026-12-02, user: the hover lists every bucket this stock sits in: its limit, what is held (after the sales this grid shows), the other planned buys, and what is left
         const levelTxt = rm && rm.levels && rm.levels.length
           ? '\n\nBucket by bucket (limit - held - other planned buys = room):\n' + rm.levels.map(l => '• ' + (l.kind === 'cash' ? 'Cash to spend' : (l.kind === 'cls' ? (CLS_ABBR[l.name] || l.name) : l.name)) + (l.kind === 'sector' ? ' (sector)' : '') + ': '
@@ -1113,13 +1116,13 @@
           : '';
         const bindLbl = b0 => b0 === 'Cash to spend' ? 'cash' : (b0 === "The stock's own Max" ? 'own max' : (CLS_ABBR[b0] || String(b0 || '').replace(/ favored \(Bull\)/, '')));
         const bktTd = overBy > 0 ? `<td class="n bld-tip" data-tip="${esc('This buy (' + usd(planBuy) + ') is ' + usd(overBy) + ' more than the room left (' + usd(rm.max) + '). Tightest limit: ' + rm.binding + '. Warning only: nothing is cut.' + levelTxt)}"><span class="bld-muted" style="font-size:9px">${esc(bindLbl(rm.binding))}</span> <span class="bld-over" style="white-space:nowrap">Plan ${usd(overBy)} over</span></td>`
-          : !rm ? '<td></td>' : `<td class="n bld-tip" data-tip="${esc('Room left in its buckets: ' + usd(rm.bucket) + '. Tightest: ' + rm.bucket_binding + '. Other planned buys already counted.' + levelTxt + callTxt)}">${(rm.bucket <= 0 || (rm.stock != null && rm.bucket < rm.stock) || (rm.stock == null && rm.bucket < 5000)) ? '<span class="bld-muted" style="font-size:9px">' + esc(rm.bucket > 0 || (rm.bucket_raw < -0.5 && !(clsFundedBySells && rm.bucket_binding === b)) ? whyShort(rm.bucket_binding).replace(/ full$/, '') : whyShort(rm.bucket_binding)) + '</span> ' : ''}${rm.bucket > 0 ? '<span class="bld-amt">' + usd(rm.bucket) + '</span>' : (rm.bucket_raw < -0.5 && !(clsFundedBySells && rm.bucket_binding === b) ? '<span class="bld-over" title="' + esc('Already over this limit by ' + usd(-rm.bucket_raw) + ' (held plus planned buys).') + '">Over ' + usd(-rm.bucket_raw) + '</span>' : '<span class="bld-warn">$0</span>')}</td>`;   // 2026-12-02, user: bucket name first, then the amount ("Consumer Staples  Over $6.5K"); "full" only at exactly $0
+          : !rm ? '<td></td>' : `<td class="n bld-tip" data-tip="${esc('Room left in its buckets: ' + usd(rm.bucket) + '. Tightest: ' + rm.bucket_binding + '. Other planned buys already counted.' + levelTxt + callTxt)}">${(rm.bucket <= 0 || (rm.stock != null && rm.bucket < rm.stock) || (rm.stock == null && rm.bucket < 5000)) ? '<span class="bld-muted" style="font-size:9px">' + esc(rm.bucket > 0 || (rm.bucket_raw <= -tol && !(clsFundedBySells && rm.bucket_binding === b)) ? whyShort(rm.bucket_binding).replace(/ full$/, '') : whyShort(rm.bucket_binding)) + '</span> ' : ''}${rm.bucket > 0 ? '<span class="bld-amt">' + usd(rm.bucket) + '</span>' : (rm.bucket_raw <= -tol && !(clsFundedBySells && rm.bucket_binding === b) ? '<span class="bld-over" title="' + esc('Already over this limit by ' + usd(-rm.bucket_raw) + ' (held plus planned buys).') + '">Over ' + usd(-rm.bucket_raw) + '</span>' : '<span class="bld-warn">$0</span>')}</td>`;   // 2026-12-02, user: bucket name first, then the amount ("Consumer Staples  Over $6.5K"); "full" only at exactly $0
         const amtCells = r.pk
           ? `<td><select data-grp="${esc(r.sym)}" title="Give two or more picks the same letter to buy any one of them">${['', 'A', 'B', 'C', 'D', 'E', 'F'].map(g => `<option value="${g}"${(r.pk.grp || '') === g ? ' selected' : ''}>${g || '-'}</option>`).join('')}</select>` +
             (r.pk.grp ? ` <input type="number" min="0" step="500" data-amt="${esc(r.sym)}" value="${r.pk.amt ? r.pk.amt : ''}" placeholder="group $" style="width:70px" title="The most to buy across the whole group (all members share it). Blank = the biggest room any member has.">` : '') + '</td>'
           : '<td></td>';
         S.gridSell[r.sym] = r.kept || !r.h ? 0 : (!r.pk ? (r.hold > 0 ? r.hold : 0) : (sellToTarget(r) > 0 ? sellToTarget(r) : (/^Sell /.test(r.trade) ? Math.max(0, r.hold - r.model) : 0)));
-        t += `<tr${(!r.pk && !r.kept) ? ' class="zero"' : ''}${gcol ? ` style="box-shadow:inset 3px 0 0 ${gcol}"` : ''}><td>${notInListMark(r)}${symCell(r.sym, gl ? `<span class="bld-badge" style="background:${gcol};color:#fff;padding:1px 5px" title="Buy one of group ${gl}: you buy only one of these">${gl}</span>` : '')}</td><td class="n">${hCell}</td><td class="n bld-muted" style="font-size:9px">${hPct}</td>${rangeTd(r.sym, r.hold)}<td class="n">${pCell}</td>` +
+        t += `<tr${(!r.pk && !r.kept) ? ' class="zero"' : ''}${gcol ? ` style="box-shadow:inset 3px 0 0 ${gcol}"` : ''}><td>${notInListMark(r)}${symCell(r.sym, gl ? `<span class="bld-badge" style="background:${gcol};color:#fff;padding:1px 5px" title="Buy one of group ${gl}: you buy only one of these">${gl}</span>` : '')}</td><td class="n">${hCell}</td><td class="n bld-muted" style="font-size:9px">${hPct}</td>${rangeTd(r.sym, r.hold, tol)}<td class="n">${pCell}</td>` +
           (sellToTarget(r) > 0 ? `<td class="bld-dn" title="Same as held, but the ${esc(b)} picks are over the class target. This name's share of the excess, split in proportion to its amount.${esc(gap ? ' Gap (Target minus Held): ' + gap + '.' : '')}">Sell ${usd(sellToTarget(r))}</td>${mmTd}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}</tr>`
             : `<td${!r.kept && r.pk && /^Buy /.test(r.trade) ? ' class="bld-up"' : (!r.kept && ((r.pk && /^Sell /.test(r.trade)) || (!r.pk && r.h && r.hold > 0)) ? (!r.pk ? ' class="bld-over"' : ' class="bld-dn"') : '')}${(() => { const tt = [!r.pk && !r.kept && r.h && r.hold > 0 ? 'Held but not in your picks: selling all of it moves you to your plan.' : '', gap ? 'Gap (Target minus Held): ' + gap : ''].filter(Boolean).join(' '); return tt ? ' title="' + esc(tt) + '"' : ''; })()}>${esc(r.kept ? 'Kept' : (r.pk ? (r.pk.pct == null && !r.pk.grp && !r.h ? 'No amount' : r.trade) :(r.h ? (r.hold > 0 ? 'Sell ' + usd(r.hold) : 'Held, not in picks') : '')))}</td>${mmTd}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}</tr>`);
       });

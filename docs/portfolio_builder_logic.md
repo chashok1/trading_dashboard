@@ -70,6 +70,7 @@ from `ref_asset_allocation`). Tests: `tests/test_blank_pct_sizing.py`. Note: `et
 - **Range** = the stock's Min to Max in this account (`plan_check.room_for` `rule_min` / `rule_max`, the same rules Actionable sizes with; a lower Stk Max caps the top). under / in / over / not held compares what is held.
 - Line above the grids: what all picks still need to reach their Min (a buy-one-of group counts once) against Spendable: "fits" or "short $X". Typed Targets above the min are not added.
 - Builder only. Actionable, the daily brief and Preferred buys are unchanged.
+- Picks grid warnings (Room Left "Over" / "Plan over", Stk Room "Over", Range under / over) ignore a miss smaller than $500, or 0.5% of the account if smaller (`warnTol`). Percents filled from holdings keep 6 decimals (`exactPct`).
 
 ## To do list is read-only (2026-11-19)
 No checkboxes and no Actionable columns in the Builder's To do list. `plan_check.todo(..., assume_sells=True, warn_only=True)` (used by `plan_store.todo_page`): the excess of every class above
