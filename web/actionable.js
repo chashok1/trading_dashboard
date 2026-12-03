@@ -4389,25 +4389,32 @@ function _ownPlanHtml(x) {
   const bold = _tightLine(x) === 'plan' ? 'font-weight:700;' : '';
   return `<span style="color:#2563eb;${bold}" title="Planned buy still to do in this account's active plan${x.planned_group ? ' (a buy-one-of group)' : ''}">plan ${_planUsd(x.planned)}</span>${note}`;
 }
-function _roomPlanHtml(x, doneHtml) {
+// 2026-12-03, user: words with the room figure. tol = a miss this small counts as nothing left / at the limit.
+function _roomWords(left, cash, tol) {
+  if (cash) return left <= tol ? 'no cash' : _planUsd(left) + ' left';
+  if (left < -tol) return 'over ' + _planUsd(-left);
+  return left <= tol ? 'full' : _planUsd(left) + ' left';
+}
+function _roomPlanHtml(x, doneHtml, value) {
   const own = _ownPlanHtml(x) + (doneHtml || '');
   if (_canBuy(x) == null) return own || '<span style="color:#9ca3af">-</span>';
   const levels = _chainLevels(x), tight = _tightLine(x), none = '<span style="color:#9ca3af;">&ndash;</span>';
+  const tol = Math.min(500, 0.005 * (value || 0)) || 500;
   const row = (label, num, bold, plan, tip) => `<span style="color:#9ca3af;justify-self:start;">${escapeHtml(label)}</span>`
-    + `<span style="color:#1f2937;${bold ? 'font-weight:700;font-size:11px;' : ''}" title="${tip}">${escapeHtml(num)}</span>`
+    + `<span style="color:${num.startsWith('over') ? '#b91c1c' : '#1f2937'};${bold ? 'font-weight:700;font-size:12px;' : ''}" title="${tip}">${escapeHtml(num)}</span>`
     + `<span style="justify-self:start;">${plan}</span>`;
   const body = levels.map((l, i) => {
     const left = _remaining(l), total = l.total || 0;
     // 2026-12-03, user: an asset class over its target is said here; it is not assigned to any stock
     const co = i === 0 && x.cls_over ? `<span style="color:#b45309;" title="${_hoverAttr([_groupName(x.cls_over.cls) + ' is over its target by ' + _planUsd(x.cls_over.by), 'No stock is chosen to be sold: set a lower Target in the Builder'])}">${escapeHtml(_groupName(x.cls_over.cls))} over ${_planUsd(x.cls_over.by)}</span>` : '';
     const plan = total >= 1000 ? `<span style="color:${total - left >= 1000 ? '#b91c1c' : '#2563eb'};">plan ${_planUsd(total)}</span>` : (co || none);
-    return row(_levelName(l), _signedUsd(left), l === tight, plan, _hoverAttr([_levelTip(l)]));
+    return row(_levelName(l), _roomWords(left, l.kind === 'cash', tol), l === tight, plan, _hoverAttr([_levelTip(l)]));
   }).join('') + (x.over_max > 0
     ? row('This stock', 'over ' + _planUsd(x.over_max), tight === 'own', own || none, _hoverAttr(['You hold ' + _planUsd(x.over_max) + " more than this stock's maximum"]))
-    : row('This stock', x.stock == null ? 'no limit' : _planUsd(x.stock), tight === 'own', own || none,
+    : row('This stock', x.stock == null ? 'no limit' : (x.stock <= tol ? 'at max' : _planUsd(x.stock) + ' left'), tight === 'own', own || none,
       _hoverAttr([x.stock == null ? 'No per-stock limit' : _planUsd(x.stock) + ' to its own maximum'])));
-  return `<div style="display:inline-grid;grid-template-columns:52px minmax(48px,auto) 120px;column-gap:7px;text-align:left;align-items:baseline;justify-items:end;`
-    + `font-size:9.5px;line-height:1.4;white-space:nowrap;">${body}</div>`;
+  return `<div style="display:grid;width:100%;grid-template-columns:64px minmax(max-content,1fr) minmax(max-content,1fr);column-gap:10px;text-align:left;align-items:baseline;justify-items:end;`
+    + `font-size:11px;line-height:1.35;white-space:nowrap;">${body}</div>`;
 }
 // The short name of a stock's tightest group limit.
 function _groupName(b) {
@@ -4438,7 +4445,7 @@ function _acctCellHtml(r, kind) {
     const done = (v, word) => v > 0 ? ' <span style="color:#9ca3af;font-size:9px" title="Marked Done today for ' + _planUsd(v) + ' (' + word + '); it clears when the positions file shows it">done ' + _planUsd(v) + '</span>' : '';
     const doneTxt = done(x.done_buy, 'bought') + done(x.done_sell, 'sold');
     const undo = acct === state.acctRoom.short && (x.done_buy > 0 || x.done_sell > 0) ? ' <a href="#" data-planundo="' + sym + '" style="font-size:9px;color:#9ca3af" title="Remove today\'s Done amounts for this stock">undo</a>' : '';
-    return _roomPlanHtml(x, doneTxt ? doneTxt + undo : '');
+    return _roomPlanHtml(x, doneTxt ? doneTxt + undo : '', d.value);
   }
   return dash;
 }
@@ -5686,7 +5693,7 @@ function _rowEl(r, ctx) {
         ) : ''}
       </td>
       <td data-col="apl" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'apl')}</td>
-      <td data-col="amax" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'amax')}</td>
+      <td data-col="amax" class="num" style="padding:4px 6px; white-space:nowrap; text-align:center;">${_acctCellHtml(r, 'amax')}</td>
       <td data-col="macro" style="padding:4px 6px; text-align:center;"><div class="hdr-anchor-box">${macroCellHtml(r)}</div></td>
       <td data-col="pvv" style="padding:4px 6px; text-align:center; white-space:nowrap;">${_pvvCellHtml(r)}</td>
       <td data-col="live" style="padding:4px 6px; text-align:center; white-space:nowrap;">${_liveCellHtml(r)}</td>
