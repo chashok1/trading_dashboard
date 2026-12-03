@@ -9,7 +9,7 @@ const COL_STORAGE_KEY = 'act_cols_v1';
 const TOGGLEABLE_COLS = [
   { id: 'chg',       label: '%CHG' },
   { id: 'apl',       label: 'Room / Plan (acct)' },
-  { id: 'amax',      label: 'Buy $ (acct)' },
+  { id: 'amax',      label: 'Plan Buy (acct)' },
   { id: 'macro',     label: 'MACRO' },
   { id: 'pvv',       label: 'PVV' },
   { id: 'live',      label: 'LIVE' },
@@ -4362,8 +4362,8 @@ function _canBuyHtml(x) {
   const limit = tight === 'own' ? "this stock's own maximum" : (tight && tight !== 'plan' ? _levelName(tight) : '');
   // money in the limiting level that is planned for other stocks, so not offered here
   const held = !planned && tight && tight.planned >= 1000 ? tight.planned : 0;
-  const note = planned ? (over ? `plan ${_planUsd(x.planned)} doesn't fit` : 'as planned')
-    : (held ? `${_planUsd(held)} held for others` : '');
+  const note = planned ? (over ? `plan ${_planUsd(x.planned)} doesn't fit` : 'As Planned')
+    : (held ? `${_planUsd(held)} held for others` : 'Not Planned');
   const tip = ['Buy ' + _planUsd(buy)];
   if (planned) tip.push('Your planned buy: ' + _planUsd(x.planned) + (x.planned_group ? ' (a buy-one-of group)' : ''));
   tip.push("Fits without using other stocks' planned money: " + _planUsd(x.max));
