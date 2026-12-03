@@ -10,7 +10,8 @@
   // 2026-10-28, user: amounts shown in K ($442.8K); under $1,000 stays in dollars, $1M and over in M
   const kfmt = a => a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(1) + 'K' : Math.round(a).toLocaleString();
   const usd = n => (n == null || isNaN(n)) ? '-' : (n < 0 ? '-$' : '$') + kfmt(Math.abs(n));
-  const sgnUsd = n => (n == null || isNaN(n)) ? '-' : (n > 0 ? '+' : n < 0 ? '−' : '') + '$' + kfmt(Math.abs(n));
+  const exactPct = v => Math.round(v * 1e6) / 1e6;     // a % taken from holdings: keep it exact to under a cent (the boxes still show 1 decimal)
+  const sgnUsd = n =>(n == null || isNaN(n)) ? '-' : (n > 0 ? '+' : n < 0 ? '−' : '') + '$' + kfmt(Math.abs(n));
   const pct = (x, d = 1) => (x == null || isNaN(x)) ? '-' : (x * 100).toFixed(d) + '%';
   const sgnPct = (x, d = 1) => (x == null || isNaN(x)) ? '-' : (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(d) + '%';
   const cls = x => x == null ? '' : (x > 0 ? 'bld-up' : x < 0 ? 'bld-dn' : '');
@@ -897,10 +898,10 @@
       e.stopPropagation();
       const hm = (S.heldMap || {})[b.dataset.byholdgrid] || {}, tot = Object.values(hm).reduce((a, v) => a + v, 0);
       if (b.dataset.byholdgrid === 'Asset class') {
-        const mix = {}; Object.keys(hm).forEach(k => { if (k.startsWith('asset:')) mix[k.slice(6)] = Math.round(hm[k] * 10) / 10; });
+        const mix = {}; Object.keys(hm).forEach(k => { if (k.startsWith('asset:')) mix[k.slice(6)] = exactPct(hm[k]); });
         keepPickDollars(mix);
         S.mix = mix; S.preset = 'custom';
-      } else Object.keys(hm).forEach(k => { S.targets[k] = Math.round(hm[k] * 10) / 10; });
+      } else Object.keys(hm).forEach(k => { S.targets[k] = exactPct(hm[k]); });
       planDirty(); drawCmpSoon(); schedule(0);
     });
     host.querySelectorAll('[data-bypickgrid]').forEach(b => b.onclick = e => {   // 2026-11-20, user: fill the sector Targets from the picks
@@ -1316,7 +1317,7 @@
   function seedTargets(res) {
     const H = (res.exposure || {}).held || {};
     if (!(H.total > 0)) return;
-    const t = {}, r0 = v => Math.round(v * 100) / 100;   // 2 decimals: a fill from holdings must land on a gap of 0, not a rounded one
+    const t = {}, r0 = exactPct;   // 2026-12-03, user: a fill from holdings must come out exactly $0 against what is held
     const put = (k, v) => { if (v != null && v >= 0.005) t[k] = r0(v); };
     Object.keys(H.sector || {}).filter(isEquitySector).forEach(s => put('sector:' + s, H.sector[s]));   // equity sectors only: Fixed Income, Gold, Currency, 'Equities' (no sector) are not sector limits
     put('sector:Equities', (H.sector || {}).Equities);   // 'No sector' guide row (not a saved limit)
@@ -1331,7 +1332,7 @@
     const H = (res.exposure || {}).held || {};
     if (!(H.total > 0) || !(Object.keys(S.targets).length || (S.legacyKeys || []).length)) return;   // nothing typed or loaded yet: the first fill from holdings covers these rows
     S.guideFor = S.acct;
-    const put = (k, v) => { if (S.targets[k] == null && v != null && v >= 0.005) S.targets[k] = Math.round(v * 100) / 100; };
+    const put = (k, v) => { if (S.targets[k] == null && v != null && v >= 0.005) S.targets[k] = exactPct(v); };
     // limit rows added after this plan was saved (the plan has no such key at all, so it never said "no limit"): fill them from holdings once
     const lg = S.legacyKeys || [];
     if (lg.includes('midbeta')) put('midbeta', H.midbeta);
