@@ -4031,7 +4031,7 @@ state.live = { data: null, bySym: {}, act: new Set(), showAll: false, panelOpen:
 // in its buckets (Room Left $) and the planned buy still to do. Information only. Columns are hidden until an account is picked in the Acct box.
 state.acctRoom = { short: '', data: null };
 state.acctRoomAll = {};   // 2026-11-29: every account's acct-room data (a grid row shows its own account's figures)
-state.planAll = {}; state.planAllBuyers = new Set();      // no-account mode: every account's plan lines by stock
+state.planAll = {}; state.planAllBuyers = new Set(); state.planIn = {};      // no-account mode: every account's plan lines by stock; planIn = accounts that pick it
 function _pickedAccountShort() {
   if (!state.filters.account) return '';
   const a = (state.allAccounts || []).find(x => x.account_number === state.filters.account);
@@ -4205,7 +4205,7 @@ async function _fetchAcctRoom() {
   await _fetchAcctHeader();
   const sn = _roomAccountShort();
   state.acctRoom = { short: sn, data: null };
-  state.planAll = {}; state.planAllBuyers = new Set();
+  state.planAll = {}; state.planAllBuyers = new Set(); state.planIn = {};
   if (sn) {
     try { state.acctRoom.data = await fetchJson('/api/builder/acct-room?account=' + encodeURIComponent(sn) + (state.date ? '&date=' + encodeURIComponent(state.date) : '')); }
     catch (e) { console.warn('account room unavailable:', e); }
@@ -4213,6 +4213,7 @@ async function _fetchAcctRoom() {
     // 2026-11-23, user: no account picked = the plan of EVERY account with an active plan (Planned $ shows one line per account)
     try {
       const d = await fetchJson('/api/builder/todo-all' + (state.date ? '?date=' + encodeURIComponent(state.date) : ''));
+      for (const p of (d.in_plan || [])) (state.planIn[p.sym] = state.planIn[p.sym] || []).push(p.account);
       for (const l of (d.lines || [])) {
         (state.planAll[l.sym] = state.planAll[l.sym] || []).push(l);
         if (l.side === 'BUY') for (const m of (l.members && l.members.length ? l.members : [l.sym])) state.planAllBuyers.add(l.account + '|' + m);
@@ -4375,9 +4376,13 @@ function _canBuyHtml(x) {
 // This stock's planned trade, "over" when a planned buy is $1,000 or more past what can be bought.
 function _ownPlanHtml(x) {
   if (x.planned_sell > 0) {
-    return `<span style="color:#9e3636;" title="The plan sells this much of this stock (its share of the sale planned for its asset class)">sell ${_planUsd(x.planned_sell)}</span>`;
+    return `<span style="color:#9e3636;" title="Your plan's Target for this stock is below what you hold: sell this much to reach it. The Final Call is separate.">sell ${_planUsd(x.planned_sell)}</span>`;
   }
-  if (!(x.planned > 0)) return '';
+  if (!(x.planned > 0)) {     // 2026-12-03, user: every pick shows it is in the plan; a held stock that is not picked says so (it may just have been missed)
+    if (x.in_plan) return '<span style="color:#2563eb;" title="This stock is picked in this account\'s active plan. No amount is planned for it.">in plan</span>';
+    if (x.not_in_plan) return '<span style="color:#b45309;" title="You hold this, but it is not picked in this account\'s active plan. Nothing is planned to be sold: pick it in the Builder, or give it a Target of 0 to sell it.">not in your plan</span>';
+    return '';
+  }
   const over = _planOver(x);
   const note = !over ? '' : ` <span style="color:#b45309;font-weight:600;" title="${_hoverAttr(['The plan says buy ' + _planUsd(x.planned),
     'Only ' + _planUsd(x.max) + ' fits', 'Lower the planned buy, or raise the limit on the bold line'])}">(over ${_planUsd(over)})</span>`;
@@ -4391,13 +4396,17 @@ function _roomPlanHtml(x, doneHtml) {
   const row = (label, num, bold, plan, tip) => `<span style="color:#9ca3af;justify-self:start;">${escapeHtml(label)}</span>`
     + `<span style="color:#1f2937;${bold ? 'font-weight:700;font-size:11px;' : ''}" title="${tip}">${escapeHtml(num)}</span>`
     + `<span style="justify-self:start;">${plan}</span>`;
-  const body = levels.map(l => {
+  const body = levels.map((l, i) => {
     const left = _remaining(l), total = l.total || 0;
-    const plan = total >= 1000 ? `<span style="color:${total - left >= 1000 ? '#b91c1c' : '#2563eb'};">plan ${_planUsd(total)}</span>` : none;
+    // 2026-12-03, user: an asset class over its target is said here; it is not assigned to any stock
+    const co = i === 0 && x.cls_over ? `<span style="color:#b45309;" title="${_hoverAttr([_groupName(x.cls_over.cls) + ' is over its target by ' + _planUsd(x.cls_over.by), 'No stock is chosen to be sold: set a lower Target in the Builder'])}">${escapeHtml(_groupName(x.cls_over.cls))} over ${_planUsd(x.cls_over.by)}</span>` : '';
+    const plan = total >= 1000 ? `<span style="color:${total - left >= 1000 ? '#b91c1c' : '#2563eb'};">plan ${_planUsd(total)}</span>` : (co || none);
     return row(_levelName(l), _signedUsd(left), l === tight, plan, _hoverAttr([_levelTip(l)]));
-  }).join('') + row('This stock', x.stock == null ? 'no limit' : _planUsd(x.stock), tight === 'own', own || none,
-    _hoverAttr([x.stock == null ? 'No per-stock limit' : _planUsd(x.stock) + ' to its own maximum']));
-  return `<div style="display:inline-grid;grid-template-columns:52px 48px 120px;column-gap:7px;text-align:left;align-items:baseline;justify-items:end;`
+  }).join('') + (x.over_max > 0
+    ? row('This stock', 'over ' + _planUsd(x.over_max), tight === 'own', own || none, _hoverAttr(['You hold ' + _planUsd(x.over_max) + " more than this stock's maximum"]))
+    : row('This stock', x.stock == null ? 'no limit' : _planUsd(x.stock), tight === 'own', own || none,
+      _hoverAttr([x.stock == null ? 'No per-stock limit' : _planUsd(x.stock) + ' to its own maximum'])));
+  return `<div style="display:inline-grid;grid-template-columns:52px minmax(48px,auto) 120px;column-gap:7px;text-align:left;align-items:baseline;justify-items:end;`
     + `font-size:9.5px;line-height:1.4;white-space:nowrap;">${body}</div>`;
 }
 // The short name of a stock's tightest group limit.
@@ -4412,7 +4421,10 @@ function _acctCellHtml(r, kind) {
   if (!acct) {       // a New adds row with no account picked: only Planned $ has something to say (every account's lines)
     if (kind !== 'apl') return dash;
     const ls = (state.planAll && state.planAll[r.tos_symbol]) || [];
-    if (!ls.length) return '<span style="color:#9ca3af">-</span>';
+    if (!ls.length) {
+      const inA = (state.planIn || {})[r.tos_symbol] || [];
+      return inA.length ? '<span style="color:#2563eb;font-size:10px" title="' + escapeHtml('Picked in the active plan of ' + inA.join(', ') + '. No amount is planned.') + '">in plan · ' + escapeHtml(inA.join(', ')) + '</span>' : '<span style="color:#9ca3af">-</span>';
+    }
     return ls.map(l => '<div style="white-space:nowrap;"><span style="color:#9ca3af;font-size:9px">' + escapeHtml(l.account) + '</span> <span style="color:' + (l.side === 'BUY' ? '#2f6b45' : '#9e3636') + '" title="' + escapeHtml(l.account + ' plan: ' + (l.side === 'BUY' ? 'buy' : 'sell') + ' ' + _planUsd(l.amount)) + '">' + (l.side === 'BUY' ? 'Buy ' : 'Sell ') + _planUsd(l.amount) + '</span></div>').join('');
   }
   const d = (state.acctRoomAll || {})[acct];
@@ -4471,9 +4483,10 @@ function _planSet() {
   const out = new Set();
   if (_roomAccountShort()) {
     const rows = (state.acctRoom.data && state.acctRoom.data.rows) || {};
-    Object.keys(rows).forEach(s => { if (rows[s].planned > 0 || rows[s].planned_sell > 0) out.add(s); });
+    Object.keys(rows).forEach(s => { if (rows[s].planned > 0 || rows[s].planned_sell > 0 || rows[s].in_plan) out.add(s); });   // 2026-12-03: every pick counts
   } else {
     Object.keys(state.planAll || {}).forEach(s => out.add(s));
+    Object.keys(state.planIn || {}).forEach(s => out.add(s));
   }
   return out;
 }
@@ -4501,7 +4514,7 @@ function _planPillsHtml(r) {
     if (i.kind === 'buy') return '';      // 2026-11-20, user: the Plan column shows only what the PLAN says. Labels that came from today's Buy calls are gone.
     if (i.kind === 'sell') {
       return pill('#f4e6e6', '#9e3636', (i.all ? 'Sell all' : 'Sell') + inAcct(i),
-        [pre(i) + i.cls + (i.all ? ' is planned at 0%' : ' is over its plan by about ' + _planUsd(i.need)), 'You hold ' + _planUsd(i.value) + ' of ' + r.tos_symbol]);
+        [pre(i) + (i.all ? 'sell all of it' : 'sell about ' + _planUsd(i.need) + ' to reach your Target'), 'You hold ' + _planUsd(i.value) + ' of ' + r.tos_symbol]);
     }
     const grp = i.kind === 'group';
     return pill('#e3ebfb', '#1d4ed8', grp ? 'Buy one of ' + i.members.join(' or ') + inAcct(i) : 'Buy' + inAcct(i),

@@ -254,7 +254,8 @@ def test_room_for_counts_the_grid_sales_as_cash_and_frees_their_limits():
     assert pc.room_for(plan, _acct(), c, INFO)["MSFT"]["bucket"] == 0
     rows = [{"sym": "SPY", "hold": 40000.0, "trade": "Sell $10,000", "gap": -10000.0, "kept": False}]
     sells = pc.grid_sells(rows, {"SPY"})
-    assert sells == {"SPY": 10000.0} and pc.grid_sells(rows, set()) == {"SPY": 40000.0}
+    assert sells == {"SPY": 10000.0} and pc.grid_sells(rows, set()) == {}      # a holding that is not picked is never sold
+    assert pc.grid_sells(rows, {"SPY"}, {"SPY"}) == {"SPY": 40000.0}           # a typed Target of 0 sells it all
     after, sold = pc.after_sales(_acct(), sells)
     assert sold == 10000.0 and after["cash"] == _acct()["cash"] + 10000.0
     assert pc.room_for(plan, _acct(), c, INFO, sells=sells)["MSFT"]["bucket"] > 0
@@ -289,17 +290,22 @@ def test_todo_read_only_mode_assumes_sells_and_only_warns():
     cut = pc.todo(plan, acct, picks, {}, INFO, buy_side=SIDE)                # old behaviour: cut to cash
     assert cut["buys"][0]["allowed"] < 50000
     ro = pc.todo(plan, acct, picks, {}, INFO, buy_side=SIDE, assume_sells=True, warn_only=True)
-    assert ro["sell_cash"] == 40000                                         # the excess (10,000) plus the planned equities buy, capped at what is held
+    assert ro["sell_cash"] == 0 and ro["sells"][0]["need"] == 10000          # the class excess is reported, never spread over holdings
     b = ro["buys"][0]
     assert b["allowed"] == 50000 and b["result"] == "OVER_PLAN"            # the amount stands; it is flagged, not cut
 
 
-def test_read_only_buy_inside_an_over_class_is_paid_by_the_classes_own_sells():
-    plan = _plan(Equities=30, **{"Fixed Income": 40, "Gold": 10})            # equities held 40,000 vs 30,000 target
-    picks = [{"id": 1, "side": "BUY", "members": ["AAPL"], "amount": 5000.0, "ticked": False}]
-    ro = pc.todo(plan, _acct(), picks, {}, INFO, buy_side=SIDE, assume_sells=True, warn_only=True)
-    assert ro["sells"][0]["default"] == 15000 and ro["sell_cash"] == 15000   # excess 10,000 + the 5,000 buy
-    assert ro["buys"][0]["result"] == "OK"                                  # swapping within the class is not over plan
+def test_plan_sales_come_only_from_the_users_targets():
+    plan = _plan(Equities=30)                                                # equities target 30,000
+    hold = {"SPY": {"value": 40000.0, "bucket": "Equities"}, "MSFT": {"value": 5000.0, "bucket": "Equities"}}
+    assert pc.plan_sales(plan, 100000.0, hold) == {}                         # nothing picked: nothing sold, however far over
+    plan["picks"] = [{"sym": "SPY", "bucket": "Equities", "pct": 50}, {"sym": "MSFT", "bucket": "Equities", "pct": None}]
+    assert pc.plan_sales(plan, 100000.0, hold) == {"SPY": 25000.0}           # 50% of 30,000 = 15,000; a blank pick is never sold
+    assert pc.plan_sales(plan, 100000.0, hold, buying={"SPY"}) == {}
+    plan["picks"][1]["pct"] = 0
+    assert pc.plan_sales(plan, 100000.0, hold)["MSFT"] == 5000.0             # 0 = sell all
+    plan["sell_hold"] = {"SPY": 1000}
+    assert pc.plan_sales(plan, 100000.0, hold)["SPY"] == 1000.0              # a typed sale wins
 
 
 def test_alloc_sell_is_proportional_and_overrides_stand():
@@ -314,11 +320,11 @@ def test_alloc_sell_is_proportional_and_overrides_stand():
 
 def test_todo_uses_the_typed_sale_amount_and_saves_it_in_the_plan():
     plan = _plan(Equities=30, **{"Fixed Income": 40, "Gold": 10})            # equities over by 10,000
-    plan["sell"] = {"Equities": 4000}
+    plan["sell_hold"] = {"SPY": 4000}
     r = pc.todo(plan, _acct(), [], {}, INFO, buy_side=SIDE, assume_sells=True, warn_only=True)
     assert r["sell_cash"] == 4000
-    assert r["sells"][0]["amount"] == 4000 and r["sells"][0]["holdings"][0]["sell"] == 4000
-    assert pc.clean_plan(plan)["sell"] == {"Equities": 4000.0}
+    assert r["sells"][0]["amount"] == 4000 and r["sells"][0]["left"] == 6000
+    assert pc.clean_plan(plan)["sell_hold"] == {"SPY": 4000.0}
 
 
 def test_done_pending_counts_only_what_the_positions_file_does_not_show_yet():

@@ -1022,7 +1022,8 @@
     const rows = syms.map(sym => {
       const pk = picked(sym), pos = posBy[sym], h = holdBy[sym];
       const bucket = (pk && pk.bucket) || (pos && pos.bucket) || (h && h.bucket) || 'Unmapped';
-      return { sym, pk, pos, h, bucket, hold: h ? h.value : 0, model: pos ? pos.value : 0, kept: !!(h && h.kept), trade: (vsBy[sym] || {}).trade || '' };
+      // 2026-12-03, user: a held stock that is not picked stays as held (it may just have been missed): it fills its class, and nothing is sold
+      return { sym, pk, pos, h, bucket, hold: h ? h.value : 0, model: pos ? pos.value : (!pk && h ? h.value : 0), kept: !!(h && h.kept), trade: (vsBy[sym] || {}).trade || '' };
     }).filter(r => rowPassesFilters(r.sym, r.bucket));
     // 2026-11-17, user: "Matched" must not hide a class that is over its target. A pick equal to its holding in a class whose picks
     // exceed the class target says "Sell $X to reach target", the class excess split in proportion to each pick's amount.
@@ -1121,10 +1122,11 @@
           ? `<td><select data-grp="${esc(r.sym)}" title="Give two or more picks the same letter to buy any one of them">${['', 'A', 'B', 'C', 'D', 'E', 'F'].map(g => `<option value="${g}"${(r.pk.grp || '') === g ? ' selected' : ''}>${g || '-'}</option>`).join('')}</select>` +
             (r.pk.grp ? ` <input type="number" min="0" step="500" data-amt="${esc(r.sym)}" value="${r.pk.amt ? r.pk.amt : ''}" placeholder="group $" style="width:70px" title="The most to buy across the whole group (all members share it). Blank = the biggest room any member has.">` : '') + '</td>'
           : '<td></td>';
-        S.gridSell[r.sym] = r.kept || !r.h ? 0 : (!r.pk ? (r.hold > 0 ? r.hold : 0) : (sellToTarget(r) > 0 ? sellToTarget(r) : (/^Sell /.test(r.trade) ? Math.max(0, r.hold - r.model) : 0)));
+        const outAll = !!(r.pk && r.pk.pct === 0 && r.h && r.hold > 0 && !r.kept);      // a typed Target of 0 = sell all of it
+        S.gridSell[r.sym] = r.kept || !r.h || !r.pk ? 0 : (outAll ? r.hold : (sellToTarget(r) > 0 ? sellToTarget(r) : (/^Sell /.test(r.trade) ? Math.max(0, r.hold - r.model) : 0)));
         t += `<tr${(!r.pk && !r.kept) ? ' class="zero"' : ''}${gcol ? ` style="box-shadow:inset 3px 0 0 ${gcol}"` : ''}><td>${notInListMark(r)}${symCell(r.sym, gl ? `<span class="bld-badge" style="background:${gcol};color:#fff;padding:1px 5px" title="Buy one of group ${gl}: you buy only one of these">${gl}</span>` : '')}</td><td class="n">${hCell}</td><td class="n bld-muted" style="font-size:9px">${hPct}</td>${rangeTd(r.sym, r.hold, tol)}<td class="n">${pCell}</td>` +
           (sellToTarget(r) > 0 ? `<td class="bld-dn" title="Same as held, but the ${esc(b)} picks are over the class target. This name's share of the excess, split in proportion to its amount.${esc(gap ? ' Gap (Target minus Held): ' + gap + '.' : '')}">Sell ${usd(sellToTarget(r))}</td>${mmTd}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}</tr>`
-            : `<td${!r.kept && r.pk && /^Buy /.test(r.trade) ? ' class="bld-up"' : (!r.kept && ((r.pk && /^Sell /.test(r.trade)) || (!r.pk && r.h && r.hold > 0)) ? (!r.pk ? ' class="bld-over"' : ' class="bld-dn"') : '')}${(() => { const tt = [!r.pk && !r.kept && r.h && r.hold > 0 ? 'Held but not in your picks: selling all of it moves you to your plan.' : '', gap ? 'Gap (Target minus Held): ' + gap : ''].filter(Boolean).join(' '); return tt ? ' title="' + esc(tt) + '"' : ''; })()}>${esc(r.kept ? 'Kept' : (r.pk ? (r.pk.pct == null && !r.pk.grp && !r.h ? 'No amount' : r.trade) :(r.h ? (r.hold > 0 ? 'Sell ' + usd(r.hold) : 'Held, not in picks') : '')))}</td>${mmTd}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}</tr>`);
+            : `<td${!r.kept && r.pk && /^Buy /.test(r.trade) ? ' class="bld-up"' : (!r.kept && r.pk && (outAll || /^Sell /.test(r.trade)) ? ' class="bld-dn"' : (!r.kept && !r.pk && r.h ? ' style="color:#b45309"' : ''))}${(() => { const tt = [!r.pk && !r.kept && r.h ? 'You hold this but it is not in your picks. Nothing is sold: tick it to pick it, then type a Target of 0 if you want it sold.' : '', r.pk && gap ? 'Gap (Target minus Held): ' + gap : ''].filter(Boolean).join(' '); return tt ? ' title="' + esc(tt) + '"' : ''; })()}>${esc(r.kept ? 'Kept' : (r.pk ? (outAll ? 'Sell ' + usd(r.hold) : (r.pk.pct == null && !r.pk.grp && !r.h ? 'No amount' : r.trade)) : (r.h ? 'Not in picks' : '')))}</td>${mmTd}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}</tr>`);
       });
       // 2026-11-18, user: one line per class showing the difference between the class target and what the picks add up to.
       // Under target = "Unallocated" (money the class has room for that no stock was given); over = "Over target" (picks add up to more than allowed).
@@ -1158,7 +1160,9 @@
     const limMsg = lim.length ? `<div class="bld-over" style="font-size:10px;margin:4px 0" title="Picks above the limit you set on those rows. Warning only: nothing is cut.">Your picks go over ${lim.length} limit${lim.length === 1 ? '' : 's'}: ${lim.map(l => esc(l.label) + ' +' + usd(l.by)).join(', ')}</div>`
       : (S.picks.length && !overs.length ? '<div class="bld-up" style="font-size:10px;margin:4px 0">All limits OK</div>' : '');
     const overMsg = limMsg + (overs.length ? `<div class="bld-over" style="font-size:10px;margin:4px 0">Over the limit - ${overs.map(esc).join(' | ')}. Lower a pick or raise the class target.</div>` : '');
-    return money + minMsg + overMsg +`<div class="bld-sym2"><div>${tbl(side.left)}</div><div>${tbl(side.right, !!side.left)}</div></div>`;
+    const missed = Object.values(holdBy).filter(h => h.value > 0 && !h.kept && BUCKETS.includes(h.bucket) && !picked(h.sym)).sort((a, b) => b.value - a.value);
+    const missMsg = missed.length ? `<div class="bld-money" style="color:#b45309" title="Held but not picked. Nothing is sold. Add them to your picks (no amount); to sell one, give it a Target of 0.">${missed.length} holding${missed.length === 1 ? '' : 's'} not in your picks (${usd(missed.reduce((a, h) => a + h.value, 0))}): ${missed.slice(0, 12).map(h => esc(h.sym)).join(', ')}${missed.length > 12 ? ' ...' : ''} <button type="button" class="bld-btn sm alt" data-addheld style="padding:0 8px;font-size:9px;margin-left:4px">Add all</button></div>` : '';
+    return money + minMsg + missMsg + overMsg +`<div class="bld-sym2"><div>${tbl(side.left)}</div><div>${tbl(side.right, !!side.left)}</div></div>`;
   }
 
   // ---------------------------------------------------------------- step 2: your picks, actual mix, factor mix
@@ -1241,7 +1245,11 @@
       });
       if (n) { planDirty(); schedule(0); }
     });
-    $('symTable').querySelectorAll('[data-drop]').forEach(btn => btn.onclick = () => { setPick(btn.dataset.drop, false); renderSourceNames(); planDirty(); schedule(0); });
+    $('symTable').querySelectorAll('[data-addheld]').forEach(btn => btn.onclick = () => {
+      ((res.account && res.account.holdings) || []).forEach(h => { if (h.value > 0 && !h.kept && BUCKETS.includes(h.bucket) && !picked(h.sym)) S.picks.push({ sym: h.sym, bucket: h.bucket, pct: null, amt: null, grp: '' }); });
+      renderSourceNames(); planDirty(); schedule(0);
+    });
+    $('symTable').querySelectorAll('[data-drop]').forEach(btn =>btn.onclick = () => { setPick(btn.dataset.drop, false); renderSourceNames(); planDirty(); schedule(0); });
     // 2026-11-14: a pick's dollars, and 'buy one of' groups (same letter = buy any one; the group shares one amount)
     $('symTable').querySelectorAll('[data-amt]').forEach(i => i.onchange = () => {
       const p = picked(i.dataset.amt); if (!p) return;
@@ -1540,14 +1548,16 @@
   function tdSummaryHtml(t) {
     const buys = (t.buys || []).filter(x => (x.amount || 0) > 0);
     const buyTot = buys.reduce((a, x) => a + (x.amount || 0), 0);
-    const sells = (t.sells || []).filter(x => (x.left || 0) > 0 || x.all);
+    const sold = (t.sells || []).reduce((a, x) => a + (x.ticked_total || 0), 0);
+    const sells = (t.sells || []).filter(x => (x.left || 0) >= warnTol(t.value));          // classes still over after your own sales
     const inList = new Set((t.buys || []).flatMap(x => x.members || []));
     const held = new Set(((S.preview && S.preview.account && S.preview.account.holdings) || []).filter(h => h.value > 0).map(h => h.sym));
     const noAmt = S.picks.filter(p => !(p.amt > 0) && !held.has(p.sym)).map(p => p.sym);            // chosen, not held, no Buy $: cannot be a buy
     const unsaved = S.picks.filter(p => p.amt > 0 && !inList.has(p.sym)).map(p => p.sym);          // has a Buy $ but is not in the saved plan yet
     const li = [];
     li.push(buys.length ? `<li><b>Buys:</b> ${buys.length} planned, ${usd(buyTot)} in all (${buys.slice(0, 3).map(x => esc(x.members.join(' or ')) + ' ' + usd(x.amount)).join(', ')}${buys.length > 3 ? ', ...' : ''}). Carry them out on the Actionable screen.</li>` : '<li><b>Buys:</b> none planned yet.</li>');
-    li.push(sells.length ? `<li><b>Sells:</b> ${sells.map(x => esc(x.cls) + (x.all ? ' (plan 0%: sell all ' + usd(x.held) + ')' : ' is ' + usd(x.need) + ' over its target')).join('; ')}. They are counted as sold for the cash below.</li>` : '<li><b>Sells:</b> nothing is over its plan.</li>');
+    li.push(sold > 0 ? `<li><b>Sells:</b> your Targets sell ${usd(sold)}. It is counted as sold for the cash below.</li>` : '<li><b>Sells:</b> none: no Target is below what you hold.</li>');
+    if (sells.length) li.push(`<li class="bld-warn"><b>Over target:</b> ${sells.map(x => esc(x.cls) + ' by ' + usd(x.left)).join('; ')}. No stock is chosen for you.</li>`);
     if (unsaved.length) li.push(`<li class="bld-warn"><b>Not saved yet:</b> ${unsaved.slice(0, 8).map(esc).join(', ')}${unsaved.length > 8 ? ' ...' : ''} ${unsaved.length === 1 ? 'has' : 'have'} a Buy $ but ${unsaved.length === 1 ? 'is' : 'are'} not in this list. Press Save to add ${unsaved.length === 1 ? 'it' : 'them'}.</li>`);
     if (noAmt.length) li.push(`<li class="bld-muted"><b>Chosen but not in the list:</b> ${noAmt.slice(0, 8).map(esc).join(', ')}${noAmt.length > 8 ? ' ...' : ''} ${noAmt.length === 1 ? 'has' : 'have'} no room to add under the limits.</li>`);
     return '<b>What to do</b><ul>' + li.join('') + '</ul>';
@@ -1560,50 +1570,25 @@
     $('tdSummary').innerHTML = tdSummaryHtml(t);
 
     // sells
-    // 2026-11-20, user: type the amount to sell per class; it is split over the holdings in proportion to their value (type over any holding and the
-    // others share the rest). Saved with the plan (Save), shown here at once.
-    const allocSell = (vals, amount, ov) => {
-      const keys = Object.keys(vals), total = keys.reduce((a, k) => a + vals[k], 0);
-      amount = Math.min(Math.max(0, amount || 0), total);
-      const fixed = {}; let fx = 0;
-      keys.forEach(k => { if (ov && ov[k] != null) { fixed[k] = Math.min(Math.max(0, ov[k]), vals[k]); fx += fixed[k]; } });
-      const free = keys.filter(k => fixed[k] == null), base = free.reduce((a, k) => a + vals[k], 0), rest = Math.max(0, amount - fx);
-      const out = {}; keys.forEach(k => { out[k] = fixed[k] != null ? Math.round(fixed[k]) : 0; });
-      if (base > 0 && rest > 0) {
-        free.forEach(k => { out[k] = Math.round(rest * vals[k] / base); });
-        const diff = Math.round(rest) - free.reduce((a, k) => a + out[k], 0), big = free.slice().sort((a, b) => vals[b] - vals[a])[0];
-        out[big] = Math.min(vals[big], Math.max(0, out[big] + diff));
-      }
-      return out;
-    };
+    // 2026-12-03, user: a sale comes only from your Targets (or an amount typed on a line here). A class over its target is only reported.
+    const tdTol = warnTol(t.value);
     $('tdSells').innerHTML = (t.sells || []).length ? t.sells.map(sl => {
-      const vals = {}; sl.holdings.forEach(h => { vals[h.sym] = h.value; });
-      const held = Object.values(vals).reduce((a, v) => a + v, 0);
-      const gs = S.gridSell || {}, haveGrid = sl.holdings.some(h => gs[h.sym] != null);
-      const def = haveGrid ? sl.holdings.reduce((a, h) => a + Math.min(h.value, gs[h.sym] || 0), 0) : (sl.default != null ? sl.default : sl.need);   // 2026-11-20, user: the same sells as the picks grid
-      const amt = S.sell[sl.cls] != null ? Math.min(S.sell[sl.cls], held) : def;
-      let split;
-      if (haveGrid && S.sell[sl.cls] == null) {      // no class amount typed: each holding sells what the picks grid says (a typed holding amount still wins)
-        split = {}; sl.holdings.forEach(h => { split[h.sym] = S.sellHold[h.sym] != null ? Math.min(Math.max(0, S.sellHold[h.sym]), h.value) : Math.round(Math.min(h.value, gs[h.sym] || 0)); });
-      } else split = allocSell(vals, amt, S.sellHold);
+      const gs = S.gridSell || {};
+      const split = {};
+      sl.holdings.forEach(h => { split[h.sym] = S.sellHold[h.sym] != null ? Math.min(Math.max(0, S.sellHold[h.sym]), h.value) : Math.round(Math.min(h.value, gs[h.sym] != null ? gs[h.sym] : (h.sell || 0))); });
       const tot = Object.values(split).reduce((a, v) => a + v, 0);
       const shown = sl.holdings.filter(h => (split[h.sym] || 0) > 0 || S.sellHold[h.sym] != null);   // 2026-11-20, user: no $0 sells in the list
       const shownVal = shown.reduce((a, h) => a + h.value, 0);
+      const still = (sl.need || 0) - tot;
       return `<div style="margin-bottom:10px"><div class="bld-line"><b>${esc(sl.cls)}</b>` +
-        tdPill('sell', sl.all ? 'Plan 0%: sell all ' + usd(sl.held) : 'Over plan by about ' + usd(sl.need)) +
-        `<span style="margin-left:auto">Amount to sell <input type="number" min="0" step="1000" data-tdcls="${esc(sl.cls)}" value="${Math.round(amt)}" style="width:92px" title="Defaults to how far the class is over its plan plus the buys you planned in the same class (the sells pay for them). Split over the holdings below in proportion to their value."></span></div>` +
-        '<table class="bld-t"><thead><tr><th>Holding</th><th class="n">Value</th><th class="n">Sell $</th><th class="n" title="What you still hold after selling: Value minus Sell $">Remaining</th></tr></thead><tbody>' +
+        (still >= tdTol ? tdPill('warn', 'Over its target by ' + usd(still)) + '<span class="bld-muted">no stock chosen: set a lower Target on the ones to sell</span>' : '') + '</div>' +
+        (shown.length ? '<table class="bld-t"><thead><tr><th>Holding</th><th class="n">Value</th><th class="n">Sell $</th><th class="n" title="What you still hold after selling: Value minus Sell $">Remaining</th></tr></thead><tbody>' +
         shown.map(h => {
           const sv = split[h.sym] || 0;
-          return `<tr><td><b>${esc(h.sym)}</b></td><td class="n">${usd(h.value)}</td><td class="n"><input type="number" min="0" step="500" data-tdhold="${esc(h.sym)}" value="${Math.round(sv)}" style="width:80px"${S.sellHold[h.sym] != null ? ' class="tgt-over" title="You typed this amount: the other holdings share the rest"' : ''}></td><td class="n">${usd(Math.max(0, h.value - sv))}</td></tr>`;
+          return `<tr><td><b>${esc(h.sym)}</b></td><td class="n">${usd(h.value)}</td><td class="n"><input type="number" min="0" step="500" data-tdhold="${esc(h.sym)}" value="${Math.round(sv)}" style="width:80px"${S.sellHold[h.sym] != null ? ' class="tgt-over" title="You typed this amount"' : ''}></td><td class="n">${usd(Math.max(0, h.value - sv))}</td></tr>`;
         }).join('') +
-        `<tr><td><b>Total</b></td><td class="n">${usd(shownVal)}</td><td class="n"><b>${usd(tot)}</b></td><td class="n"><b>${usd(Math.max(0, shownVal - tot))}</b></td></tr></tbody></table></div>`;
-    }).join('') : '<div class="bld-muted">Nothing is over its plan. No sells needed.</div>';
-    $('tdSells').querySelectorAll('[data-tdcls]').forEach(e => e.onchange = () => {
-      S.sell[e.dataset.tdcls] = Math.max(0, Number(e.value) || 0);
-      Object.keys(S.sellHold).forEach(k => { delete S.sellHold[k]; });       // a new class amount re-splits everything
-      planDirty(); todoRender();
-    });
+        `<tr><td><b>Total</b></td><td class="n">${usd(shownVal)}</td><td class="n"><b>${usd(tot)}</b></td><td class="n"><b>${usd(Math.max(0, shownVal - tot))}</b></td></tr></tbody></table>` : '') + '</div>';
+    }).join('') : '<div class="bld-muted">Nothing is over its plan and no Target is below what you hold. No sells.</div>';
     $('tdSells').querySelectorAll('[data-tdhold]').forEach(e => e.onchange = () => {
       S.sellHold[e.dataset.tdhold] = Math.max(0, Number(e.value) || 0);
       planDirty(); todoRender();

@@ -72,6 +72,13 @@ from `ref_asset_allocation`). Tests: `tests/test_blank_pct_sizing.py`. Note: `et
 - Builder only. Actionable, the daily brief and Preferred buys are unchanged.
 - Picks grid warnings (Room Left "Over" / "Plan over", Stk Room "Over", Range under / over) ignore a miss smaller than $500, or 0.5% of the account if smaller (`warnTol`). Percents filled from holdings keep 6 decimals (`exactPct`).
 
+## Sales come only from what you set (2026-12-03; replaces the class-excess split and "not picked = sell")
+- `plan_check.plan_sales`: a pick whose typed Target % is below what is held sells the difference (0 = all; under $1,000 no entry); a sale typed on a To do line wins. A blank pick, a stock not picked, and a stock with a planned buy are never sold. The class-level "Amount to sell" box is gone.
+- A class over its target is only reported ("over target by $X"), never spread over holdings.
+- Builder: a held stock not picked shows "Not in picks", fills its class and is not counted as cash; a line above the grids lists them with **Add all**.
+- Actionable (`acct_room_page`), Room / Plan column: "sell $X", "in plan" (any pick), "not in your plan", This stock "over $X" (above its max), "<class> over $X" on the class line. My plan chip counts every pick. Final Calls are unchanged. A sale marked Done counts as sold (cash and limits).
+- Still as before: the room / Buy $ maths counts money above a class target as cash that can be spent (`cash_summary`).
+
 ## To do list is read-only (2026-11-19)
 No checkboxes and no Actionable columns in the Builder's To do list. `plan_check.todo(..., assume_sells=True, warn_only=True)` (used by `plan_store.todo_page`): the excess of every class above
 its plan counts as sold (no ticks), and a buy is never cut or blocked for cash: the planned amount stands and the result says "Over plan" (warning). The old behaviour (ticked sells, cut / blocked)

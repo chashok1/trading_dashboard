@@ -400,13 +400,17 @@ def acct_room_page(session, d: date, account: str) -> dict:
     for m, v in pend.items():                                                  # a stock bought today that was not planned also uses room
         if v.get("BUY", 0.0) > 0:
             planned.setdefault(m, {"amount": 0.0, "group": False, "first": True})
-    syms = sorted(set(holdings) | set(buy_syms) | set(planned))
+    in_plan = {p["sym"] for p in plan["picks"]}                 # 2026-12-03, user: every pick shows as "in plan", with or without an amount
+    syms = sorted(set(holdings) | set(buy_syms) | set(planned) | in_plan)
+    done_sold = {m: v["SELL"] for m, v in pend.items() if v.get("SELL", 0.0) > 0}      # marked Done today: counts as sold, so as cash
     info = bd.name_info(session, d, syms, problems) if syms else {}
     cands = [{"sym": s, "bucket": (holdings.get(s) or {}).get("bucket"), "amt": (charge.get(s, 0.0) + (pend.get(s) or {}).get("BUY", 0.0)) if s in planned else 0.0, "pick": False}
              for s in syms]
     room = pc.room_for(plan, {"value": value, "cash": snap["cash"], "holdings": holdings}, cands, info, style_groups(),
-                       sizes_for(session, d, account, syms), None, account_default_size(session, d, account))
-    summ = pc.cash_summary(plan, {"value": value, "cash": snap["cash"], "holdings": holdings}, info, style_groups())
+                       sizes_for(session, d, account, syms), None, account_default_size(session, d, account), done_sold)
+    after, _sold = pc.after_sales({"value": value, "cash": snap["cash"], "holdings": holdings}, done_sold)
+    summ = pc.cash_summary(plan, after, info, style_groups())
+    tol = min(500.0, 0.005 * value) or 500.0
     for s in syms:
         r = room.get(s)
         if r is None:
@@ -419,35 +423,36 @@ def acct_room_page(session, d: date, account: str) -> dict:
             o["planned_group"] = planned[s]["group"]
         if (pend.get(s) or {}).get("BUY", 0.0) > 0:
             o["done_buy"] = pend[s]["BUY"]
-    # planned SELLS: each class above its plan is sold by the amount saved in the plan (default: the excess), split over its holdings in proportion to their value
-    now = pc.now_lines(holdings, info, snap["cash"], style_groups())
+    # planned SELLS (2026-12-03, user): only what the plan itself sets -- a pick whose Target is below what is held (plan_check.plan_sales)
     buying = {m for m, x in planned.items() if x["amount"] > 0}
-    # 2026-11-23, user: same sale as the To do list -- the excess PLUS the buys planned inside the class (a group counts once, under the member bought, else its first)
-    buy_by_cls: dict = {}
-    for pk in picks:
-        mem = pk["members"]
-        left = (planned.get(mem[0]) or {}).get("amount", 0.0) if mem else 0.0
-        if left > 0:
-            m0 = next((m for m in mem if charge.get(m, 0.0) > 0 and len(mem) > 1 and m in charge), mem[0])
-            c0 = pc._lines_of(m0, (holdings.get(m0) or {}).get("bucket"), info, style_groups())["cls"]
-            if c0:
-                buy_by_cls[c0] = buy_by_cls.get(c0, 0.0) + left
+    sales = pc.plan_sales(plan, value, holdings, buying)
+    for sym in set(sales) | set(done_sold):
+        dn = done_sold.get(sym, 0.0)
+        if sales.get(sym, 0.0) - dn > 0.5:
+            out["rows"].setdefault(sym, {})["planned_sell"] = sales[sym] - dn
+        if dn > 0:
+            out["rows"].setdefault(sym, {})["done_sell"] = dn
+    # marks: in the plan / held but not in it / over the stock's own max / its asset class over target (reported, never assigned to a stock)
+    now = pc.now_lines(holdings, info, snap["cash"], style_groups())
+    over_cls = {}
     for n in pc.sell_needs(plan, now, value):
-        vals = {sym: float(h.get("value") or 0.0) for sym, h in holdings.items() if h.get("bucket") == n["cls"] and float(h.get("value") or 0.0) > 0}
-        amt = plan["sell"].get(n["cls"])
-        held_rows = sum(vals.values())
-        amt = min(held_rows, n["need"] + (0.0 if n["all"] else buy_by_cls.get(n["cls"], 0.0))) if amt is None else min(amt, held_rows)
-        hold = dict(plan["sell_hold"])
-        for m in buying:                       # a stock with a planned buy is never also sold (same rule as the To do list)
-            hold.setdefault(m, 0.0)
-        for sym, v in pc.alloc_sell(vals, amt, hold).items():
-            dn = (pend.get(sym) or {}).get("SELL", 0.0)
-            if v < pc.MIN_ENTRY:
-                v = 0.0
-            if v - dn > 0.5:
-                out["rows"].setdefault(sym, {})["planned_sell"] = v - dn
-            if dn > 0:
-                out["rows"].setdefault(sym, {})["done_sell"] = dn
+        still = n["need"] - sum(v for s, v in sales.items() if (holdings.get(s) or {}).get("bucket") == n["cls"])
+        if still >= tol:
+            over_cls[n["cls"]] = still
+    for sym in syms:
+        h = holdings.get(sym) or {}
+        held = float(h.get("value") or 0.0)
+        o = out["rows"].setdefault(sym, {})
+        if sym in in_plan:
+            o["in_plan"] = True
+        elif held > 0 and in_plan:
+            o["not_in_plan"] = True
+        mx, _mine = pc.eff_max({"max": (room.get(sym) or {}).get("rule_max")}, plan["my_max"].get(sym))
+        if mx is not None and held - mx >= tol:
+            o["over_max"] = held - mx
+        if held > 0 and h.get("bucket") in over_cls:
+            o["cls_over"] = {"cls": h["bucket"], "by": over_cls[h["bucket"]]}
+    out["class_over"] = [{"cls": c, "by": v} for c, v in over_cls.items()]
     out["spendable"] = summ["spendable"]
     out["sells"] = summ["sells"]
     return out
@@ -488,12 +493,11 @@ def plan_check_page(session, d: date) -> dict:
         accounts.append({"account": acct, "active_at": plans[acct]["active_at"], "cash_to_spend": spend, "stale": snap["stale"]})
         used = {"cls": {}, "sector": {}, "style": {}, "beta": {}, "quad": {}}
         left = {(r["kind"], r["key"]): r for r in pc._line_rows(plan, value, now, used)}
-        # sells: holdings in classes above their plan
-        for n in pc.sell_needs(plan, now, value):
-            for sym, h in snap["holdings"].items():
-                if h.get("bucket") == n["cls"] and float(h.get("value") or 0) > 0:
-                    rows.setdefault(sym, []).append({"account": acct, "kind": "sell", "cls": n["cls"], "all": n["all"], "need": n["need"],
-                                                     "plan_pct": n["plan_pct"], "value": float(h["value"])})
+        # sells (2026-12-03, user): only the plan's own sales -- a pick whose Target is below what is held
+        for sym, amt in pc.plan_sales(plan, value, snap["holdings"]).items():
+            h = snap["holdings"][sym]
+            rows.setdefault(sym, []).append({"account": acct, "kind": "sell", "cls": h.get("bucket"), "all": amt >= float(h["value"]) - 1.0,
+                                             "need": amt, "value": float(h["value"])})
         # planned picks / groups
         for pk in picks:
             if pk["side"] != "BUY":

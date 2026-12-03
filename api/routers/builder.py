@@ -157,7 +157,8 @@ def post_preview(body: dict = Body(...), date: Optional[str] = Query(None)):
                     info.update(bd.name_info(s, d, missing, ctx["problems"]))
                 holder = {"value": acct["value"], "cash": acct.get("cash") or 0.0, "holdings": acct["holdings"]}
                 # 2026-11-30, user: the sales the picks grid shows count as cash and come off every group limit
-                sells = pc.grid_sells((res.get("vs_account") or {}).get("rows"), picked)
+                zero = {str(x["sym"]).upper() for x in plan_picks if x.get("pct") is not None and float(x["pct"]) == 0}
+                sells = pc.grid_sells((res.get("vs_account") or {}).get("rows"), picked, zero)
                 res["room"] = pc.room_for(body["plan"], holder, cands, info, ps.style_groups(), ps.sizes_for(s, d, account, syms), None,
                                           ps.account_default_size(s, d, account), sells, prefs=ps.pref_syms(s))
                 res["room_default"] = ps.account_default_size(s, d, account)
@@ -373,7 +374,7 @@ def get_todo(account: str = Query(...), date: Optional[str] = Query(None)):
 def get_todo_all(account: Optional[str] = Query(None), date: Optional[str] = Query(None)):
     """Actionable 'Plan to do' panel: the buys and sells of every account's ACTIVE plan in one flat list (or just `account`)."""
     d = _resolve_date(date)
-    lines, skipped = [], []
+    lines, skipped, in_plan = [], [], []
     with session_scope() as s:
         states = ps.account_states(s)
         names = [account] if account else sorted(a for a, st in states.items() if st == "active")
@@ -386,6 +387,7 @@ def get_todo_all(account: Optional[str] = Query(None), date: Optional[str] = Que
             if t.get("state") != "active":
                 skipped.append({"account": a, "why": "no active plan"})
                 continue
+            in_plan += [{"account": a, "sym": str(p["sym"]).upper()} for p in (t.get("plan") or {}).get("picks") or [] if p.get("sym")]
             for n in t.get("sells") or []:
                 for h in n.get("holdings") or []:
                     if float(h.get("sell") or 0) > 0:
@@ -398,7 +400,7 @@ def get_todo_all(account: Optional[str] = Query(None), date: Optional[str] = Que
                 sym = b.get("buy_member") or b.get("count_sym") or (b.get("members") or [""])[0]
                 lines.append({"account": a, "side": "BUY", "sym": sym, "amount": amt, "members": b.get("members") or [],
                               "call": (b.get("calls") or {}).get(sym), "result": b.get("result"), "why": b.get("why") or ""})
-    return {"as_of": d.isoformat(), "lines": lines, "skipped": skipped}
+    return {"as_of": d.isoformat(), "lines": lines, "skipped": skipped, "in_plan": in_plan}
 
 
 def _plan_lines(t: dict) -> list:

@@ -271,6 +271,36 @@ def sell_needs(plan: dict, now: dict, value: float) -> list:
     return out
 
 
+def plan_sales(plan: dict, value: float, holdings: dict, buying=()) -> dict:
+    """{sym: dollars} the plan sells (2026-12-03, user): a sale comes ONLY from something the user set. A picked stock with a typed
+    Target % below what is held sells the difference (0% = all of it; under MIN_ENTRY no entry). A per-holding sale typed on the To do
+    list wins. A pick with no Target, a stock not picked, and a stock with a planned buy are never sold. A class over its target is
+    NOT spread over its holdings: it is only reported (sell_needs)."""
+    p = clean_plan(plan)
+    out: dict = {}
+    for pk in p["picks"]:
+        sym, pct = pk["sym"], pk["pct"]
+        h = holdings.get(sym) or {}
+        held = float(h.get("value") or 0.0)
+        if pct is None or held <= 0:
+            continue
+        cls_pct = p["cls"].get(pk.get("bucket") or h.get("bucket"), 0.0)
+        if pct > 0 and cls_pct <= 0:          # no class target to take a share of: reported as a class over its target instead
+            continue
+        sell = held - cls_pct / 100.0 * value * pct / 100.0
+        if sell >= MIN_ENTRY:
+            out[sym] = float(round(min(sell, held)))
+    for sym, v in p["sell_hold"].items():
+        held = float((holdings.get(sym) or {}).get("value") or 0.0)
+        out.pop(sym, None)
+        if min(v, held) > 0:
+            out[sym] = float(round(min(v, held)))
+    for sym in buying:
+        if sym not in p["sell_hold"]:
+            out.pop(sym, None)
+    return out
+
+
 def _line_rows(p: dict, value: float, now: dict, used: dict) -> list:
     """What is left per plan line (class always; sector / style / beta only when the user gave a number)."""
     rows = []
@@ -334,17 +364,17 @@ def todo(plan: dict, account: dict, picks: list, calls: dict, info: dict, style_
     sells = []
     sell_cash = 0.0
     sold_by_cls = {}
-    # 2026-11-20, user: a class above its plan sells to reach it AND to pay for the buys planned inside the same class (the picks swap the
-    # overweight names for the others), so those buys are not "over plan". The default sell = the excess + the planned buys in the class.
-    buy_by_cls: dict = {}
     buying = {m for pk in picks if pk["side"] == "BUY" and float(pk.get("amount") or 0.0) > 0 for m in pk["members"]}
     assumed_sold: dict = {}          # {sym: dollars} the read-only list assumes sold (so sector / style / beta / Quad lines free up too)
-    for pk in picks:
-        if pk["side"] == "BUY" and float(pk.get("amount") or 0.0) > 0 and pk["members"]:
-            m0 = pk["members"][0]
-            c0 = _lines_of(m0, (holdings.get(m0) or {}).get("bucket"), info, style_groups)["cls"]
-            if c0:
-                buy_by_cls[c0] = buy_by_cls.get(c0, 0.0) + float(pk["amount"])
+    planned_sales: dict = {}
+    if assume_sells:                 # 2026-12-03, user: only the plan's own sales (plan_sales); a class over its target is reported, not spread
+        planned_sales = plan_sales(p, value, holdings, buying)
+        have = {n["cls"] for n in needs}
+        for sym in planned_sales:
+            c = holdings[sym].get("bucket")
+            if c in CLASSES and c not in have:
+                have.add(c)
+                needs.append({"cls": c, "plan_pct": p["cls"][c], "held": now["cls"].get(c, 0.0), "need": 0.0, "all": False})
     for n in needs:
         rows = []
         tot = 0.0
@@ -358,24 +388,15 @@ def todo(plan: dict, account: dict, picks: list, calls: dict, info: dict, style_
             rows.append({"sym": sym, "value": v, "qty": float(h.get("qty") or 0.0) or None, "call": calls.get(sym), "side": buy_side(calls.get(sym)), "ticked": on,
                          "pick_id": ticked_sell[sym]["id"] if on else None})
         if assume_sells:
-            amt = p["sell"].get(n["cls"])
-            held_rows = sum(r["value"] for r in rows)
-            dflt = min(held_rows, n["need"] + (0.0 if n["all"] else buy_by_cls.get(n["cls"], 0.0)))
-            amt = dflt if amt is None else min(amt, held_rows)
-            # 2026-11-23, user: a stock with a planned buy is never also sold: it takes 0 of the sale and the others share it (unless you typed its sale yourself)
-            hold = dict(p["sell_hold"])
-            for m in buying:
-                hold.setdefault(m, 0.0)
-            split = {k: (v if v >= MIN_ENTRY else 0.0) for k, v in alloc_sell({r["sym"]: r["value"] for r in rows}, amt, hold).items()}
             for r in rows:
                 hh = holdings.get(r["sym"]) or {}
-                r["sell"] = split.get(r["sym"], 0.0)
+                r["sell"] = planned_sales.get(r["sym"], 0.0)
                 if r["sell"] > 0:
                     assumed_sold[r["sym"]] = r["sell"]
                 q = float(hh.get("qty") or 0.0)
                 r["shares"] = round(q * r["sell"] / r["value"], 1) if q and r["value"] else None
-            tot = sum(split.values())
-            n = dict(n, amount=amt, default=dflt)
+            tot = sum(r["sell"] for r in rows)
+            n = dict(n, amount=tot, default=tot)
         sell_cash += tot
         sold_by_cls[n["cls"]] = tot
         sells.append(dict(n, holdings=rows, ticked_total=tot, left=max(0.0, n["need"] - tot)))
@@ -559,16 +580,16 @@ def cash_summary(plan: dict, account: dict, info: dict, style_groups: Optional[d
     return {"cash": cash, "sells": sells, "keep": p["cash_keep"], "spendable": cash_to_spend(cash, sells, value, p)}
 
 
-def grid_sells(rows: list, picked: set) -> dict:
-    """{sym: dollars} the Builder picks grid says to sell (mirrors web/builder.js S.gridSell): a held stock that is not
-    picked is sold in full; a picked one whose "To match" says Sell is sold down to its pick. Kept holdings never.
-    rows = vs_account()["rows"]."""
+def grid_sells(rows: list, picked: set, zero: Optional[set] = None) -> dict:
+    """{sym: dollars} the Builder picks grid says to sell (mirrors web/builder.js S.gridSell): a picked stock whose "To do" says
+    Sell is sold down to its pick; one with a typed Target of 0 (`zero`) in full. A held stock that is NOT picked is never a sale
+    (2026-12-03, user: it may just have been missed). Kept holdings never. rows = vs_account()["rows"]."""
     out = {}
     for r in rows or []:
         held = float(r.get("hold") or 0.0)
-        if r.get("kept") or held <= 0:
+        if r.get("kept") or held <= 0 or r["sym"] not in picked:
             continue
-        if r["sym"] not in picked:
+        if r["sym"] in (zero or ()):
             out[r["sym"]] = held
         elif str(r.get("trade") or "").startswith("Sell "):
             out[r["sym"]] = min(held, max(0.0, -float(r.get("gap") or 0.0)))
