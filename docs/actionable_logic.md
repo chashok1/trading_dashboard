@@ -1073,3 +1073,17 @@ uses the same order):
 - Done rows stay in place, dimmed. The column sort applies inside each group.
 - The Trade buy tests stay in code: New adds, sort priority, the win-% badge, Today's actions and the email use them.
 
+
+## Action popup: one money table (2026-12-03)
+
+- `web/actionable_pops.js::_actpopMoneyHtml` / `_actpopMoneyBody` / `_moneyDo`, above the "Why" card. One line per account
+  (those holding the stock or with something to do, plus the picked one, which gets a blue band and a marker; none = all): Held (+ "over $X" past its max),
+  Min / Max, Plan (no plan / buy $X / sell $X / in plan / not in plan / not planned), What to do.
+- One amount. Active plan: a planned sale = "Sell $X · your plan" (marks a Buy call); a planned buy or a Buy call = what the
+  plan allows (planned: smaller of planned and `max`; otherwise smaller of signal and `max`), signal amount as a note; nothing
+  fits = "No buy · reason". Otherwise, and without a plan: the signal amount (`drv_account_size`), or "Hold".
+- Line hover: shares, % of account, unit, cash, class / sector room, Done today.
+- It replaced: the account amounts and suggested trade under the price (those lines stay blank / keep only the Bought/Sold
+  tag), the over-max warning, per-account lines, NEAR MAX / ESTABLISHED lines, and the Held / Max / Bucket line.
+- Dashboard / Builder popups fetch the plan data on first use (`_actpopFillMoney`). The grid and the Final Call are unchanged.
+- Under the price: two lines "Held $X" and "Avg $X" (avg green below the current price, red above), or "Not held".

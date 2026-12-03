@@ -1197,6 +1197,7 @@ function _actpopNotesHtml(notes) {
 
 async function _actpopLoadNotes(sym) {
   // Also mounts the popup's candle chart (this is the one post-render hook the grid and the dashboard both already call).
+  _actpopFillMoney().catch(e => console.warn('popup money table:', e));
   const _gc = document.querySelector('#sourcePop .actpop-gchart');
   if (_gc && window.mountRrChart) window.mountRrChart(_gc, _gc.dataset.sym);
   const _st = document.querySelector('#sourcePop .actpop-studies');
@@ -2522,25 +2523,131 @@ function _actpopSummaryLineHtml(row, c) {
   return { html, aligned };
 }
 
-// 2026-11-20, user: the picked account's numbers for this stock, so the room is visible without leaving the popup. Same figures as the Actionable columns.
-function _actpopAcctLineHtml(row) {
-  try {
-    const sn = (typeof _roomAccountShort === 'function') ? _roomAccountShort() : '';
-    const d = sn && state.acctRoom && state.acctRoom.data;
-    const x = d && (d.rows || {})[row.tos_symbol];
-    if (!x) return '';
-    const u = v => _planUsd(v);
-    const bits = [];
-    bits.push('Held <b>' + (x.held ? u(x.held) : '$0') + '</b>');
-    if (d.state === 'active') {
-      if (x.stock != null) bits.push('Max <b>' + (x.stock > 0 ? u(x.stock) : '$0 (at max)') + '</b>');
-      if (x.bucket != null) bits.push('Bucket <b>' + (x.bucket > 0 ? u(x.bucket) : '$0') + '</b>' + (x.bucket > 0 ? '' : ' <span style="color:#b45309">' + escapeHtml(_acctWhy(x.bucket_binding)) + '</span>'));
-      if (x.planned_sell > 0) bits.push('Plan: <b style="color:#9e3636">Sell ' + u(x.planned_sell) + '</b>');
-      else if (x.planned > 0) bits.push('Plan: <b style="color:#2f6b45">Buy ' + u(x.planned) + '</b>');
-      if (x.done_buy > 0 || x.done_sell > 0) bits.push('<span style="color:#6b7280">done ' + u((x.done_buy || 0) + (x.done_sell || 0)) + ' today</span>');
+// 2026-12-03, user: the popup's ONE money table (replaces the account lines under the price, the over-max warning, the per-account
+// lines, the NEAR MAX / ESTABLISHED lines and the Held / Max / Bucket line). One line per account: held (and over its max),
+// the stock's Min / Max, what the plan says, and ONE amount to trade: with an active plan what the plan allows (signal amount as
+// a note), without one the signal amount. Information only: never changes the Final Call.
+function _moneyUsd(v) { return '$' + _amtK(v); }
+// The account's plan data (api acct-room). {state:'none'} = known to have no active plan; null = not loaded yet.
+function _moneyRoom(name) {
+  const all = state.acctRoomAll || {};
+  if (all[name]) return all[name];
+  if (state.acctRoom && state.acctRoom.short === name && state.acctRoom.data) return state.acctRoom.data;
+  const h = state.acctHeader;
+  if (h && Object.keys(h).length && !(h[name] && h[name].state === 'active')) return { state: 'none' };
+  return null;
+}
+function _moneyZeroShort(a, side) {
+  const short = { 'at maximum': 'at max', 'already at minimum or more': 'already at min', 'not held': 'not held', 'no unit size': 'no unit size' };
+  if (a.note === 'at or below minimum') return Number(a.held) < Number(a.min) ? 'below min' : 'at min';
+  return short[a.note] || (side === 'buy' ? 'no source asks to add' : 'no suggested trade');
+}
+function _moneyLimit(b) {
+  if (b === 'Cash to spend') return 'no cash';
+  if (b === "The stock's own Max") return 'at max';
+  return b ? String(b).replace(/ favored \(Bull\)/, '') + ' full' : 'no room';
+}
+// {text, color, notes[], active} -- the one thing to do with this stock in this account.
+function _moneyDo(a, side, d, x, tol) {
+  const GREEN = '#15803d', RED = '#b91c1c', AMBER = '#b45309', GREY = '#64748b';
+  const sig = _acctTradeAmt(a, side), unknown = a.computed === false && (side === 'buy' || side === 'sell');
+  const out = (text, color, notes, active) => ({ text, color, notes: (notes || []).filter(Boolean), active: !!active });
+  const signal = sig > 0 ? 'signal ' + _moneyUsd(sig) : '';
+  if (d && d.state === 'active') {
+    const planned = Number(x && x.planned) || 0, sale = Number(x && x.planned_sell) || 0;
+    if (sale > 0) return out('Sell ' + _moneyUsd(sale), RED, ['your plan', side === 'buy' ? '\u26A0 call is Buy' : ''], true);
+    if (planned > 0 || side === 'buy') {
+      if (!x || x.max == null) return out(sig > 0 ? 'Buy ' + _moneyUsd(sig) : 'Buy', GREY, ['plan limit not known'], true);
+      const amt = planned > 0 ? Math.min(planned, x.max) : Math.min(sig, x.max);
+      const clash = side === 'sell' ? '\u26A0 call is Sell' : (side !== 'buy' ? 'call is Hold' : '');
+      if (amt > tol) return out('Buy ' + _moneyUsd(amt), clash.startsWith('\u26A0') ? AMBER : GREEN,
+        [planned > 0 ? 'your plan' : (amt < sig - tol ? _moneyLimit(x.binding).replace(/^(no|at) .*/, 'plan limit') : ''), Math.abs(sig - amt) > tol ? signal : '', clash], true);
+      const why = planned > 0 || sig > 0 ? _moneyLimit(x.binding) : (unknown ? 'amount not calculated' : _moneyZeroShort(a, side));
+      return out('No buy', sig > 0 || planned > 0 ? AMBER : GREY, [why, planned > 0 ? 'plan ' + _moneyUsd(planned) : signal, clash], sig > 0 || planned > 0);
     }
-    return '<div class="actpop-neutral" style="font-size:11px;" title="Information only. Same numbers as the account columns on the grid.">' + escapeHtml(sn) + ': ' + bits.join(' &middot; ') + '</div>';
-  } catch (e) { return ''; }
+  }
+  if (side !== 'buy' && side !== 'sell') return out('Hold', GREY, [a.over ? 'over max' : ''], false);
+  const word = side === 'buy' ? 'Buy' : 'Sell';
+  if (unknown) return out(word + ' $\u2014', GREY, ['amount not calculated'], true);
+  if (sig > 0) return out(word + ' ' + _moneyUsd(sig), side === 'buy' ? GREEN : RED, [], true);
+  return out('No ' + side, GREY, [_moneyZeroShort(a, side)], false);
+}
+function _moneyTip(row, a, d, x) {
+  const t = [a.name + ' holds ' + _moneyUsd(a.held)];
+  const q = (Array.isArray(row.held_by_account) ? row.held_by_account : []).find(h => h.name === a.name);
+  if (q && Number(q.qty) > 0) t.push(Math.round(Number(q.qty)).toLocaleString() + ' shares');
+  if (d && Number(d.value) > 0 && Number(a.held) > 0) t.push((Number(a.held) / Number(d.value) * 100).toFixed(1) + '% of the account');
+  t.push('Minimum ' + _moneyUsd(a.min) + ', maximum ' + _moneyUsd(a.max) + ', unit ' + _moneyUsd(a.unit));
+  if (d && d.cash != null) t.push('Account cash ' + _moneyUsd(d.cash));
+  if (d && d.state === 'active' && x) {
+    for (const l of (x.levels || [])) {
+      const left = l.kind === 'cash' ? l.plan : l.plan - l.held;
+      t.push((l.kind === 'cash' ? 'Cash to spend' : l.name) + ': ' + (left < 0 ? 'over by ' + _moneyUsd(-left) : _moneyUsd(left) + ' left'));
+    }
+    if (x.max != null) t.push("Fits without using other stocks' planned money: " + _moneyUsd(x.max));
+    if (x.done_buy > 0) t.push('Marked Done today: bought ' + _moneyUsd(x.done_buy));
+    if (x.done_sell > 0) t.push('Marked Done today: sold ' + _moneyUsd(x.done_sell));
+  }
+  if (!d || d.state !== 'active') t.push('No active plan: cash and class / sector limits are not checked');
+  return escapeHtml(t.map(s => '\u2022 ' + s).join('\n'));
+}
+function _actpopMoneyBody(row) {
+  const side = finalCall(row).side;
+  const picked = (typeof _pickedAccountShort === 'function') ? _pickedAccountShort() : '';
+  const list = (row.account_sizes || []).map(a => {      // 2026-12-03, user: every account; the picked one is highlighted
+    const d = _moneyRoom(a.name), x = d && (d.rows || {})[row.tos_symbol];
+    const held = Number(a.held) || 0, value = Number(d && d.value) || 0;
+    const tol = Math.min(500, 0.005 * value) || 500;
+    return { a, d, x, held, tol, todo: _moneyDo(a, side, d, x, tol) };
+  });
+  if (!list.length) return '';
+  const busy = list.filter(l => l.held > 0 || l.todo.active || l.a.name === picked);
+  const cell = (html, style) => `<span style="padding:0 7px;${style || ''}">${html}</span>`;
+  const head = ['Account', 'Held', 'Min / Max', 'Plan', 'What to do'].map(h => cell(h, 'color:#94a3b8;font-size:9px;')).join('');
+  const lines = (busy.length ? busy : list).map(l => {
+    const { a, d, x, held, tol, todo } = l;
+    const over = a.max > 0 ? held - a.max : 0;
+    const planned = Number(x && x.planned) || 0, sale = Number(x && x.planned_sell) || 0;
+    const plan = !d ? '\u2026' : d.state !== 'active' ? 'no plan'
+      : sale > 0 ? 'sell ' + _moneyUsd(sale) : planned > 0 ? 'buy ' + _moneyUsd(planned)
+      : (x && x.in_plan) ? 'in plan' : (x && x.not_in_plan) ? 'not in plan' : 'not planned';
+    const done = (Number(x && x.done_buy) || 0) + (Number(x && x.done_sell) || 0);
+    const tip = _moneyTip(row, a, d, x);
+    const sel = a.name === picked;      // the account picked in Acct: blue band and a marker
+    const c = (html, style) => `<span title="${tip}" style="padding:0 7px;${sel ? 'background:#dbeafe;' : ''}${style || ''}">${html}</span>`;
+    return c((sel ? '&#9656; ' : '') + escapeHtml(a.name), 'font-weight:700;color:' + (sel ? '#1d4ed8' : '#0f172a') + ';')
+      + c((held > 0 ? _moneyUsd(held) : '-') + (over >= tol ? ` <span style="color:#b45309;">over ${_moneyUsd(over)}</span>` : ''))
+      + c(a.max > 0 ? _moneyUsd(a.min) + ' / ' + _moneyUsd(a.max) : '-')
+      + c(escapeHtml(plan), 'color:#64748b;')
+      + c(`<b style="color:${todo.color};">${escapeHtml(todo.text)}</b>` + todo.notes.map(n => ` <span style="color:#64748b;">&middot; ${escapeHtml(n)}</span>`).join('')
+        + (done > 0 ? ` <span style="color:#94a3b8;">&middot; done ${_moneyUsd(done)}</span>` : ''));
+  }).join('');
+  return `<div style="display:grid;grid-template-columns:repeat(4,max-content) 1fr;column-gap:0;row-gap:1px;align-items:baseline;`
+    + `font-size:11px;color:#334155;white-space:nowrap;margin:4px 0;padding:4px 0;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">${head}${lines}</div>`;
+}
+function _actpopMoneyHtml(row) {
+  try {
+    const need = (row.account_sizes || []).some(a => !_moneyRoom(a.name));
+    return `<div class="actpop-money" data-sym="${escapeHtml(row.tos_symbol || '')}"${need ? ' data-need="1"' : ''}>${_actpopMoneyBody(row)}</div>`;
+  } catch (e) { console.warn('popup money table:', e); return ''; }
+}
+// Pages that have not loaded the plan data (Dashboard, Builder): fetch it once, then redraw the table.
+async function _actpopFillMoney() {
+  const el = document.querySelector('#sourcePop .actpop-money[data-need]');
+  if (!el) return;
+  const row = (state.allRows || []).find(r => r.tos_symbol === el.dataset.sym);
+  if (!row) return;
+  const get = u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  const qs = state.date ? 'date=' + encodeURIComponent(state.date) : '';
+  const head = (state.acctHeader && Object.keys(state.acctHeader).length) ? state.acctHeader : await get('/api/builder/header' + (qs ? '?' + qs : ''));
+  if (!head) return;
+  state.acctHeader = head;
+  state.acctRoomAll = state.acctRoomAll || {};
+  await Promise.all((row.account_sizes || []).filter(a => !_moneyRoom(a.name)).map(async a => {
+    const d = await get('/api/builder/acct-room?account=' + encodeURIComponent(a.name) + (qs ? '&' + qs : ''));
+    if (d) state.acctRoomAll[a.name] = d;
+  }));
+  if (el.isConnected) el.innerHTML = _actpopMoneyBody(row);
 }
 
 function _actpopWhyCardHtml(row) {
@@ -2603,35 +2710,20 @@ function _buildActionPopHtmlV2(row) {
   // then shares/avg-cost/amount and earnings lines under the action pill.
   // (The old "$9k . 10d" line, .actpop-co, was removed 2026-10-02.)
   const nameTxt = row.company_name ? `<span class="actpop-name" title="${escapeHtml(row.company_name)}">${escapeHtml(row.company_name)}</span>` : '';
-  // Suggested trade size next to the pill (same _amt the grid's AMT column shows), only for a
-  // real buy/sell call -- for HOLD _amt is just the current holding, not a trade.
-  const _pickSn = (typeof _pickedAccountShort === 'function') ? _pickedAccountShort() : '';
-  const tradeAmtTxt = ((side === 'buy' || side === 'sell') && Number(row._amt) > 0)
-    ? `<span class="actpop-amt ${side === 'sell' ? 'actpop-amt-sell' : 'actpop-amt-buy'}" title="Suggested trade size (${side})" style="color:${_rowActColor(row)}">Act $${_amtK(row._amt)}</span>`
-    : ((side === 'buy' || side === 'sell') && _pickSn
-      ? `<span class="actpop-amt" style="color:${_rowActColor(row)}" title="${escapeHtml(_zeroTip((row.account_sizes || []).find(a => a.name === _pickSn), side, row.tos_symbol))}">${row._amtUnknown ? 'Act $—' : 'Act $0'}</span>` : '');
   const pxTxt = row.last_price != null ? `<div class="actpop-px">${_fmtUsd2(row.last_price)}</div>` : '';
   const hq = Number(row.held_qty), hc = Number(row.held_cost);
-  // 2026-10-03 (user): "$17K · Avg $14.20" (avg green below the current price, red above), then
-  // one line per account: "F-A: 10K (700 sh) · A: 7K (500 sh)" = shares x current price.
+  // 2026-12-03 (user): two lines, "Held $12.7K" and "Avg $1,061.42" (avg green below the current price, red above).
   const _px = Number(row.last_price);
   const _avg = hq > 0 && hc > 0 ? hc / hq : null;
   const _avgColor = (_avg != null && _px > 0) ? (_avg < _px ? '#15803d' : _avg > _px ? '#b91c1c' : '') : '';
-  const _acctAmt = v => _amtK(v);
-  const _accts = (Array.isArray(row.held_by_account) ? row.held_by_account : []).filter(a => Number(a.qty) > 0);
-  // 2026-10-23, user: the per-account amounts always take TWO fixed-height lines (first half of the accounts on line 1, the rest on
-  // line 2; blank when not held) so nothing below or beside them moves with the data.
-  const _acctParts = (_px > 0 && _accts.length)
-    ? _accts.map(a => `${escapeHtml(a.name)}: ${_acctAmt(Number(a.qty) * _px)} (${Math.round(Number(a.qty)).toLocaleString()} sh)`) : [];
-  const _acctHalf = Math.ceil(_acctParts.length / 2);
-  const acctLines = [_acctParts.slice(0, _acctHalf), _acctParts.slice(_acctHalf)].map(l => l.join(' &middot; '));
-  const ownTxt = row.held_today && hq > 0
-    ? [row.current_position_dollar != null ? _amtK(row.current_position_dollar) : '',
-       _avg != null ? `Avg <span${_avgColor ? ` style="color:${_avgColor};font-weight:700;"` : ''}>${_fmtUsd2(_avg)}</span>` : '']
-      .filter(Boolean).join(' &middot; ')
-    : 'Not held';
-  const ownLine = `<div class="actpop-own">${ownTxt}</div>`
-    + acctLines.map(l => `<div class="actpop-own actpop-acct-line">${row.held_today && l ? l : '&nbsp;'}</div>`).join('');
+  const _ownRow = (label, val) => `<div class="actpop-own actpop-acct-line">${label ? `<span style="display:inline-block;width:32px;">${label}</span>` : ''}${val}</div>`;
+  const _isHeld = row.held_today && hq > 0;
+  // Always three lines (the per-account amounts moved to the money table), so nothing beside them moves.
+  const ownLine = (_isHeld
+    ? _ownRow('Held', row.current_position_dollar != null ? '$' + _amtK(row.current_position_dollar) : '-')
+      + _ownRow('Avg', _avg != null ? `<span${_avgColor ? ` style="color:${_avgColor};font-weight:700;"` : ''}>${_fmtUsd2(_avg)}</span>` : '-')
+    : _ownRow('', 'Not held') + _ownRow('', '&nbsp;'))
+    + _ownRow('', '&nbsp;');
   const earnLine = hasEd
     ? `<div class="actpop-earn">Earnings in ${edDays <= 3 ? `<span class="opex-soon">${edDays}d</span>` : `${edDays}d`}</div>`
     : '';
@@ -2670,23 +2762,6 @@ function _buildActionPopHtmlV2(row) {
   const _ai = row._actionInfo;
   const _at = (_ai && _ai.doneOnly) ? '' : _actionTagHtml(row, true);
   // 2026-10-23, user: the Bought/Sold tag now shares the suggested-trade line (e.g. "Bought 10/22  sell $6K") in the price block.
-  if (_isOverMaxOverlay(row)) {
-    symExtras += `<div class="actpop-xl" style="color:#b45309;font-weight:700;">${escapeHtml(_overMaxLabel(row))}</div>`;
-  }
-  // 2026-11-25, user: one line per account (only the picked one when an account is picked): holding, its own
-  // min / max / unit (hover) and its own suggested amount. Nothing is added across accounts.
-  _acctTradeLines(row, side, _pickSn).filter(a => _pickSn || a.held > 0 || a.amt > 0).forEach(a => {
-    const tip = [a.why ? `• ${a.why}` : (a.act ? `• ${a.act} (${side})` : '• No suggested trade'), ...(a.plan ? [`• ${a.plan}`] : []),
-                 `• ${a.name} holds ${_amtK(a.held)}`,
-                 `• Minimum ${_amtK(a.min)}, maximum ${_amtK(a.max)}, unit ${_amtK(a.unit)}`].join('\n');
-    symExtras += `<div class="actpop-xl" style="text-align:left;" title="${escapeHtml(tip)}"><b>${escapeHtml(a.name)}</b> ${_fmtK(a.held)}`
-      + (a.act ? ` &middot; ${_actSpan(escapeHtml(a.act), _rowActColor(row))}` : '')
-      + `${a.over ? ' <span style="color:#b45309">(over max)</span>' : ''}</div>`;
-  });
-  const _sz = _sizingStageInfo(row);
-  if (_sz) {
-    symExtras += `<div class="actpop-xl"><b>${_sz.label}</b> ${escapeHtml(_sz.detail)}</div>`;
-  }
   if (row.low_confidence && side === 'sell') {
     symExtras += `<div class="actpop-xl" style="color:#b45309;"><b>LOW CONF</b> weak sell evidence, cross-check</div>`;
   }
@@ -2719,7 +2794,7 @@ function _buildActionPopHtmlV2(row) {
     <div class="actpop-sym"><div class="actpop-symline" aria-hidden="true" style="visibility:hidden;"><span>${escapeHtml(sym)}</span><span style="margin-left:8px;">${_pill}</span></div>`
     // price / shares / earnings share one fixed band with the right-hand control groups
     // (.actpop-px-group and .actpop-ctrl-c have the same top and height, contents centered)
-    + `<div class="actpop-px-group">${pxTxt}${ownLine}${(_at || tradeAmtTxt) ? `<div class="actpop-own actpop-acct-line" style="display:flex;align-items:center;gap:6px;">${_at}${tradeAmtTxt}</div>` : ''}</div>`   // 2026-10-23, user: "Bought 10/22" tag and "sell $6K" on ONE line
+    + `<div class="actpop-px-group">${pxTxt}${ownLine}${_at ? `<div class="actpop-own actpop-acct-line" style="display:flex;align-items:center;gap:6px;">${_at}</div>` : ''}</div>`   // 2026-10-23, user: "Bought 10/22" tag and "sell $6K" on ONE line
     + `</div>`
     + `<div class="actpop-ctrl-row">`
     // 2026-10-02 (user): every control group except the vertical bar is centered on the
@@ -2793,7 +2868,7 @@ function _buildActionPopHtmlV2(row) {
   }
 
   h += _actpopIndicatorsLineHtml(row);   // 2026-10-21, user: IV / MACD / MACDH / RSI as on the grid, one line above "Why"
-  h += _actpopAcctLineHtml(row);        // 2026-11-20: the picked account's Held / Max / Bucket / Planned for this stock (empty without an account)
+  h += _actpopMoneyHtml(row);           // 2026-12-03: the one money table (held, Min / Max, plan, what to do) per account
   h += _actpopWhyCardHtml(row);
   h += _actpopDriverBullets(row, side);
   h += tug.html;
