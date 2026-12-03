@@ -64,6 +64,13 @@ when pressed: **Spread equally** gives the unallocated money to them equally, **
 Sector / Style / Beta rows the picks go over ("All limits OK" otherwise). Asset class names show the min-max % of one position (`GET /api/builder/class-bands`,
 from `ref_asset_allocation`). Tests: `tests/test_blank_pct_sizing.py`. Note: `etl/` is not hot-reloaded: touch `api/routers/builder.py` after an engine edit.
 
+## Shortlist picks, Range and the min money line (2026-12-03)
+- Ticking a new stock no longer types a % for you (`web/builder.js::setPick`). A pick with a blank Target plans nothing: its Target shows "no amount" and To do shows "No amount".
+- Picks grid columns: Symbol, Held $, Held %, **Range**, Target, To do, Stk Max $, Stk Room $, Room Left $, One of, Actn.
+- **Range** = the stock's Min to Max in this account (`plan_check.room_for` `rule_min` / `rule_max`, the same rules Actionable sizes with; a lower Stk Max caps the top). under / in / over / not held compares what is held.
+- Line above the grids: what all picks still need to reach their Min (a buy-one-of group counts once) against Spendable: "fits" or "short $X". Typed Targets above the min are not added.
+- Builder only. Actionable, the daily brief and Preferred buys are unchanged.
+
 ## To do list is read-only (2026-11-19)
 No checkboxes and no Actionable columns in the Builder's To do list. `plan_check.todo(..., assume_sells=True, warn_only=True)` (used by `plan_store.todo_page`): the excess of every class above
 its plan counts as sold (no ticks), and a buy is never cut or blocked for cash: the planned amount stands and the result says "Over plan" (warning). The old behaviour (ticked sells, cut / blocked)
