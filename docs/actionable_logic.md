@@ -1065,7 +1065,9 @@ uses the same order):
   "No buy · ..." ($500, or 0.5% of the account, or less), then the Done marks.
   Buy amount (`_canBuy`): planned stock = smaller of its planned buy and `max` (what fits after the OTHER planned buys);
   otherwise `max`, the same figure AMT$ is limited to. Amber when the plan does not fit. Bold room = what limits it.
-  The column shows on every row for that row's account (only with an active plan; New adds
+  Account without an active plan (`_noPlanHtml`, 2026-12-03): "This stock $X left / at max / over $X · no plan" and
+  "Min / Max" from the row's `account_sizes`; no instruction, cash and class / sector limits are not checked; no size rule = "no plan".
+  The column shows on every row for that row's account (New adds
   rows show it only with an account picked). The Plan tag column is hidden. There is no Held $ column: **POS$**
   starts with that account's amount (total in brackets only when more than one account holds it; the split is on hover).
 - Done rows stay in place, dimmed. The column sort applies inside each group.

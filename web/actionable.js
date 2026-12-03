@@ -4410,6 +4410,20 @@ function _roomPlanHtml(x, doneHtml, value) {
   return `<div style="display:grid;width:100%;grid-template-columns:62px minmax(84px,max-content) minmax(140px,max-content);column-gap:8px;justify-content:center;text-align:left;align-items:baseline;justify-items:start;`
     + `font-size:11px;line-height:1.35;white-space:nowrap;">${body}</div>`;
 }
+// 2026-12-03, user: an account with no active plan shows this stock's own Min / Max (drv_account_size) and says "no plan".
+// Cash and the class / sector limits are not checked, so there is no Buy / Sell instruction here.
+function _noPlanHtml(a, value) {
+  const note = '<span style="color:#64748b;font-size:10px;">no plan</span>';
+  if (!a || !(a.max > 0)) return note;
+  const tol = Math.min(500, 0.005 * (value || 0)) || 500;
+  const left = a.max - (a.held || 0);
+  const words = left < -tol ? 'over ' + _planUsd(-left) : (left <= tol ? 'at max' : _planUsd(left) + ' left');
+  const tip = _hoverAttr(['This account has no active plan', 'You hold ' + _planUsd(a.held || 0) + '; the room is up to this stock\'s own maximum only', 'Cash and stock-type / sector limits are not checked']);
+  const label = t => `<span style="color:#9ca3af;">${t}</span>`;
+  return `<div title="${tip}" style="display:grid;width:100%;grid-template-columns:62px minmax(84px,max-content) minmax(140px,max-content);column-gap:8px;justify-content:center;text-align:left;align-items:baseline;justify-items:start;font-size:11px;line-height:1.35;white-space:nowrap;">`
+    + label('This stock') + `<span style="color:${left < -tol ? '#b91c1c' : '#1f2937'};">${escapeHtml(words)}</span>` + note
+    + label('Min / Max') + `<span style="color:#1f2937;">${escapeHtml(_planUsd(a.min || 0) + ' / ' + _planUsd(a.max))}</span><span></span></div>`;
+}
 // The short name of a stock's tightest group limit.
 function _groupName(b) {
   const short = { Equities: 'Stocks', 'Fixed Income': 'Bonds', 'Cash to spend': 'Cash' };
@@ -4430,9 +4444,9 @@ function _acctCellHtml(r, kind) {
   }
   const d = (state.acctRoomAll || {})[acct];
   if (!d) return dash;
+  if (d.state === 'none') return kind === 'apl' ? _noPlanHtml((r.account_sizes || []).find(a => a.name === acct), d.value) : dash;
   const x = (d.rows || {})[r.tos_symbol];
   if (!x) return dash;
-  if (d.state === 'none') return dash;
   if (kind === 'apl') {
     const sym = escapeHtml(r.tos_symbol);
     const done = (v, word) => v > 0 ? ' <span style="color:#9ca3af;font-size:9px" title="Marked Done today for ' + _planUsd(v) + ' (' + word + '); it clears when the positions file shows it">done ' + _planUsd(v) + '</span>' : '';
