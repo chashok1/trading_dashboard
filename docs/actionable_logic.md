@@ -1087,3 +1087,8 @@ uses the same order):
   tag), the over-max warning, per-account lines, NEAR MAX / ESTABLISHED lines, and the Held / Max / Bucket line.
 - Dashboard / Builder popups fetch the plan data on first use (`_actpopFillMoney`). The grid and the Final Call are unchanged.
 - Under the price: two lines "Held $X" and "Avg $X" (avg green below the current price, red above), or "Not held".
+
+## Grid row click removed (2026-12-03)
+
+- Clicking a row no longer opens the detail window (`openDrilldown`). The Rules cell still links to Rule Flow, a symbol click
+  still opens its chart, and the top tape chips still open the detail window.

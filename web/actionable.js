@@ -5774,14 +5774,10 @@ function _rowEl(r, ctx) {
       <td data-col="bullprob" class="num" style="padding:4px 6px; white-space:nowrap;">${_bullProbCellHtml(r)}</td>
       <td data-col="agree" style="padding:4px 6px; white-space:nowrap;">${_agreementCellHtml(r)}</td>
     `;
+    // 2026-12-03, user: clicking a row no longer opens the detail window. Only the Rules cell is still a link.
     tr.onclick = (e) => {
-      if (e.target.closest('.row-act-btn') || e.target.closest('.lt-quick-btn') || e.target.closest('.watch-quick-btn')) return;
       const rulesCell = e.target.closest('.rules-link-cell');
-      if (rulesCell) {
-        window.location.href = '/rule-flow?symbol=' + encodeURIComponent(rulesCell.dataset.sym);
-        return;
-      }
-      openDrilldown(r);
+      if (rulesCell) window.location.href = '/rule-flow?symbol=' + encodeURIComponent(rulesCell.dataset.sym);
     };
     return tr;
 }
