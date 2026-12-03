@@ -387,6 +387,14 @@
     #actGrid th[data-col="pos"], #actGrid td[data-col="pos"],
     #actGrid th[data-col="amt"], #actGrid td[data-col="amt"],
     #actGrid th[data-col="chg"], #actGrid td[data-col="chg"] { text-align: center; }
+    /* 2026-12-03, user: RR to MACDH centred. In RR the LRR / TRR prices stay at the ends of the bar. */
+    #actGrid th[data-col="rr"], #actGrid td[data-col="rr"],
+    #actGrid th[data-col="vlm"], #actGrid td[data-col="vlm"],
+    #actGrid th[data-col="iv"], #actGrid td[data-col="iv"],
+    #actGrid th[data-col="macd"], #actGrid td[data-col="macd"],
+    #actGrid th[data-col="macdh"], #actGrid td[data-col="macdh"],
+    #actGrid th[data-col="rsi"], #actGrid td[data-col="rsi"] { text-align: center; }
+    #actGrid td[data-col="vlm"] svg, #actGrid td[data-col="iv"] svg { margin-left: auto; margin-right: auto; }
     /* %CHG aligned to Symbol (2026-09-02, first user request) -- superseded
        its own first attempt (vertical-align:top on both) once the user
        clarified "content should be in middle of the row vertically": a
@@ -1659,7 +1667,7 @@
   <script src="/static/technical_graphs.js?v=20261127a"></script>
   <script src="/static/actionable_pops.js?v=20261130b"></script>
   <script src="/static/actionable_layout.js?v=20261202a"></script>
-  <script src="/static/actionable.js?v=20261203j"></script>
+  <script src="/static/actionable.js?v=20261203m"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261126a" defer></script>
   <script src="/static/today_strip.js?v=20261201c" defer></script>
