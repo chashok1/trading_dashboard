@@ -100,7 +100,7 @@
   // One price chip (VIX-pill look). Used by both lines below.
   var SHORT = { 'DJIA': 'DJI', 'S&P 500': 'S&P', 'HY bonds': 'HYG', 'Nasdaq': 'Nq', 'Russell': 'Rus' };   // short chip names; lookups still use the full names
   function priceChip(c) {
-      var nm = SHORT[c.name] || c.name;
+      var nm = (SHORT[c.name] || c.name) + (c.fut ? ' fut' : '');   // before 9:30: the futures price
       var mv = c.bp != null ? fbp(c.bp) : (c.pct != null ? fpct(c.pct) : '');
       var v = c.bp != null ? c.bp : c.pct;
       var tip = tipRows(nm, [['Last', levelText(c)], ['Today', mv, v > 0 ? 'ts-ut' : v < 0 ? 'ts-dt' : ''], ['Hedgeye outlook', c.outlook || '--'], ['Position in risk range', c.rr_pos == null ? '--' : Math.round(c.rr_pos * 100) + '%']], c.stale ? 'This yield is from yesterday: today’s price is not in the data yet.' : 'Click to open the Macro Rail.');

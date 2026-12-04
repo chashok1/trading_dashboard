@@ -282,7 +282,7 @@ def _spx_trend_note(session, d) -> Optional[str]:
 
 
 def _spx_cap_note(gauges: list, evaluable_weight: float, fired_weight: float) -> Optional[str]:
-    """Why the dial is held at Caution, when the 20-day or the futures rule is on."""
+    """Why the dial is held at Caution, when the 20-day or the market-down rule is on."""
     from etl.derive_risk_dial import CAUTION_CAP_GAUGES
     on = [x for x in gauges if x.get("key") in CAUTION_CAP_GAUGES and x.get("fired") is True]
     if not on:
@@ -290,19 +290,6 @@ def _spx_cap_note(gauges: list, evaluable_weight: float, fired_weight: float) ->
     raw = round(100 * (1 - fired_weight / evaluable_weight)) if evaluable_weight else None
     held = f"Held at Caution (would be {raw})" if raw is not None and raw > 79 else "Caution or lower"
     return f"{held}: " + "; ".join(str(x.get("detail")) for x in on) + "."
-
-
-def _futures_line(session, d) -> Optional[dict]:
-    """The futures line on the Risk Dial: read live, so it is as new as the last fetch."""
-    from etl.derive_risk_dial import futures_state
-    f = futures_state(session, d)
-    if f is None:
-        return None
-    worst = min(p for _n, p in f["items"])
-    level = "old" if not f["fresh"] else "red" if worst <= -f["down_pct"] else "amber" if worst < 0 else "green"
-    t = f["time"].astimezone()
-    when = f"{t:%b} {t.day} {t.hour % 12 or 12}:{t:%M %p}"
-    return {"items": [{"name": n, "pct": round(p, 2)} for n, p in f["items"]], "time": when, "level": level, "kind": f["kind"]}
 
 
 @router.get("/api/cockpit/risk-dial")
@@ -375,7 +362,6 @@ def get_risk_dial(date: Optional[str] = Query(None)):
                 break
 
         trend_note = _spx_trend_note(s, d)
-        futures = _futures_line(s, d)
         cap_note = _spx_cap_note(gauges, evaluable_weight, fired_weight)
 
         size_phrase = _RISK_SIZE_PHRASE.get(risk_label, "")
@@ -408,7 +394,6 @@ def get_risk_dial(date: Optional[str] = Query(None)):
             "stale_as_of": stale_as_of,
             "trend_note": trend_note,
             "cap_note": cap_note,
-            "futures": futures,
         }
 
 
@@ -3294,6 +3279,17 @@ def get_today_strip(date: Optional[str] = Query(None)):
         # 2026-11-12, user: FX breadth chip -- six currencies vs the dollar (a futures/ETF price up = that currency up vs USD).
         _fx_def = [("EUR", "/6E"), ("GBP", "/6B"), ("CAD", "/6C"), ("JPY", "/6J"), ("AUD", "FXA"), ("CHF", "FXF")]
         fx = [{"name": n, "sym": sym, "pct": f2(q[sym]["pct_change"])} for n, sym in _fx_def if sym in q and q[sym]["pct_change"] is not None]
+
+        # 2026-12-04, user: before 9:30 ET the S&P / Nasdaq / Russell chips show their futures (marked "fut").
+        from etl.derive_risk_dial import futures_state
+        from etl.yahoo_fetch import before_open
+        fs = futures_state(s, d) if before_open() else None
+        if fs and fs["kind"] == "Futures" and fs["fresh"]:
+            pcts = dict(fs["items"])
+            for c in cross:
+                key = {"S&P 500": "S&P", "Nasdaq": "Nasdaq", "Russell": "Russell"}.get(c["name"])
+                if key in pcts:
+                    c.update(level=f2(fs["levels"][key]), pct=f2(pcts[key]), rr_pos=None, fut=True)
 
         # US Dollar chip: same facts as the top-bar US Dollar pill (level, 5-session move, risk-range position, Hedgeye outlook).
         from api._helpers import rr_pos as _rr_pos

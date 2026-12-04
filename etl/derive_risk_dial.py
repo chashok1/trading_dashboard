@@ -25,11 +25,14 @@ predicate logic itself lives here, per the table's own comment.
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 from typing import Callable, Optional
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+from etl.market_date import is_trading_day
 
 from api._helpers import rr_pos
 from etl.market_date import is_trading_day, market_calendar, previous_trading_day
@@ -1673,31 +1676,43 @@ def _g_spx_below_20d(ctx):
 
 GAUGES.append(("spx_below_20d", _g_spx_below_20d))
 
-FUTURES_MAX_AGE_MIN = 360   # futures come with the 8:00 / 9:00 / 9:15 / 10:00 / 3:00 price fetches; the longest gap is 5 hours
+MARKET_MAX_AGE_MIN = 360   # futures come with the 8:00 / 9:00 / 9:15 fetches, index prices with 10:00 / 3:00; longest gap 5 hours
+# The same three prices the dashboard's market chips show: (name, index symbol in drv_quote)
+MARKET_CHIPS = [("S&P", "SPX"), ("Nasdaq", "$COMP"), ("Russell", "RUT")]
 
 
-def futures_state(session: Session, as_of_date: date) -> Optional[dict]:
-    """Index futures, or from 9:30 the indexes, as last fetched: {'kind': 'Futures'|'Market', 'items': [(name, pct)],
-    'time': datetime, 'fresh': bool, 'down_pct': float}. Whichever set holds the newest price is used. Current conditions
-    only, so None for any date but the latest one."""
+def futures_state(session: Session, as_of_date: date, now_et: Optional[datetime] = None) -> Optional[dict]:
+    """How the market is doing now: from 9:30 ET the index prices of the market chips (drv_quote, loaded today after the
+    open), before that the index futures. {'kind': 'Market'|'Futures', 'items': [(name, pct)], 'levels': {name: price},
+    'fresh': bool, 'down_pct': float}. Current conditions only, so None for any date but the latest one."""
     if as_of_date != session.execute(text("SELECT MAX(export_date) FROM hist_td")).scalar():
         return None
-    rows = session.execute(text(
-        "SELECT tos_symbol, name, pct_change, quote_time, EXTRACT(EPOCH FROM (now() - quote_time)) / 60 AS age "
-        "FROM cache_futures_quote ORDER BY CASE tos_symbol WHEN '/ES' THEN 1 WHEN 'SPX' THEN 1 "
-        "WHEN '/NQ' THEN 2 WHEN 'NDX' THEN 2 ELSE 3 END")).all()
+    now_et = now_et or datetime.now(ZoneInfo("America/New_York"))
+    kind, rows = "Futures", []
+    if is_trading_day(now_et.date()) and (now_et.hour, now_et.minute) >= (9, 30):
+        got = {r.tos_symbol: r for r in session.execute(text(
+            "SELECT tos_symbol, last_price AS price, net_chng, EXTRACT(EPOCH FROM (LOCALTIMESTAMP - loaded_at)) / 60 AS age "
+            "FROM drv_quote WHERE as_of_date = :d AND tos_symbol = ANY(:syms) AND loaded_at >= :since"),
+            {"d": as_of_date, "syms": [s for _n, s in MARKET_CHIPS],
+             "since": datetime.combine(now_et.date(), time(9, 30))})}
+        # % from the point change: drv_quote.pct_change is a fraction on some days and a percent on others
+        rows = [(n, float(got[s].net_chng) / float(got[s].price - got[s].net_chng) * 100, float(got[s].price), float(got[s].age))
+                for n, s in MARKET_CHIPS if s in got and got[s].net_chng is not None and got[s].price is not None]
+        if rows:
+            kind = "Market"
+    if not rows:
+        rows = [(r.name, float(r.pct_change), float(r.last_price), float(r.age)) for r in session.execute(text(
+            "SELECT name, pct_change, last_price, EXTRACT(EPOCH FROM (now() - quote_time)) / 60 AS age FROM cache_futures_quote "
+            "WHERE tos_symbol LIKE '/%' ORDER BY CASE tos_symbol WHEN '/ES' THEN 1 WHEN '/NQ' THEN 2 ELSE 3 END"))]
     if not rows:
         return None
-    futures = max(rows, key=lambda r: r.quote_time).tos_symbol.startswith("/")
-    rows = [r for r in rows if r.tos_symbol.startswith("/") == futures]
     down = session.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = 'rd_futures_down_pct'")).scalar()
-    return {"kind": "Futures" if futures else "Market", "items": [(r.name, float(r.pct_change)) for r in rows],
-            "time": min(r.quote_time for r in rows),
-            "fresh": max(float(r.age) for r in rows) <= FUTURES_MAX_AGE_MIN, "down_pct": float(down or 1.0)}
+    return {"kind": kind, "items": [(r[0], r[1]) for r in rows], "levels": {r[0]: r[2] for r in rows},
+            "fresh": max(r[3] for r in rows) <= MARKET_MAX_AGE_MIN, "down_pct": float(down or 1.0)}
 
 
 def _g_futures_down(ctx):
-    """2026-12-04, user: stock index futures well down right now. Weight 0; holds the dial at Caution (CAUTION_CAP_GAUGES)."""
+    """2026-12-04, user: the market (before 9:30: its futures) well down right now. Weight 0; holds the dial at Caution (CAUTION_CAP_GAUGES)."""
     f = ctx.get("futures")
     if f is None or not f["fresh"]:
         return None, None, "no current futures or index price"

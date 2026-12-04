@@ -2483,13 +2483,6 @@ details[open].msr-all-sectors .msr-all-summary::before { content: "▾ "; }
    middle of a line-height:1 box in Segoe UI, so nudge the glyphs up 3px. */
 .rd-top-row .rd-budget { transform: translateY(-3px); }
 /* 2026-12-04: "S&P is below its 50-day average" line under the dial (information only) */
-.rd-fut { margin: 3px 0 1px; padding: 2px 6px; font-size: 11px; color: var(--text-1); border-left: 3px solid #8a95a0; background: rgba(138,149,160,.12); border-radius: 3px; }
-.rd-fut-green { border-left-color: #1f8a4c; background: rgba(31,138,76,.12); }
-.rd-fut-amber { border-left-color: #d97706; background: rgba(217,119,6,.12); }
-.rd-fut-red { border-left-color: #b91c1c; background: rgba(185,28,28,.14); }
-.rd-fut-old { color: var(--text-3); }
-.rd-fut-up { color: #1f8a4c; }
-.rd-fut-dn { color: #b91c1c; }
 .rd-trend-note { margin: 3px 0 1px; padding: 2px 6px; font-size: 11px; font-weight: 600; color: var(--text-1); border-left: 3px solid #d97706; background: rgba(217,119,6,.12); border-radius: 3px; }
 .rd-budget.b-clear      { color: var(--ok); }
 .rd-budget.b-caution    { color: var(--warn); }

@@ -9800,6 +9800,6 @@ ON CONFLICT (setting_name) DO NOTHING;
 INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
 ('futures_down', 'Futures or market down', 0, TRUE, 'trend', 'holds the dial at Caution or lower; takes no points')
 ON CONFLICT (gauge_key) DO NOTHING;
-UPDATE ref_risk_gauge SET help = E'S&P, Nasdaq or Russell 2000 are well below their previous close right now: futures before 9:30, the indexes after.\n- Fires when: any of the three is down 1% or more (price no older than 6 hours).\n- Why it matters: it describes the market as it is now; it does not predict the day.',
+UPDATE ref_risk_gauge SET help = E'S&P, Nasdaq or Russell 2000 are well below their previous close right now (the market chips; before 9:30 their futures).\n- Fires when: any of the three is down 1% or more (price no older than 6 hours).\n- Why it matters: it describes the market as it is now; it does not predict the day.',
   how_helps = 'Keeps new trades smaller while the market is sharply lower.'
 WHERE gauge_key = 'futures_down' AND help IS NULL;
