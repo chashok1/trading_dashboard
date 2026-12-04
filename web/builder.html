@@ -476,7 +476,7 @@
             <select id="srcfFactor" title="Factor"></select>
             <select id="srcfAction" title="Actionable Final Call"><option value="">All actions</option><option value="any">Any action</option><option value="buy">Buy side</option><option value="sell">Sell side</option></select>
             <span class="bld-quadf" id="srcfQuad" title="Show only names Hedgeye favours (Bull) in the Quad(s) ticked. A stock takes its sector's view.">Quad favored <label><input type="checkbox" value="0">Q1</label><label><input type="checkbox" value="1">Q2</label><label><input type="checkbox" value="2">Q3</label><label><input type="checkbox" value="3">Q4</label></span>
-            <input type="search" id="srcfText" placeholder="Symbol" style="width:90px">
+            <input type="search" id="srcfText" placeholder="Symbol" title="Filter by symbol. Type a full symbol to show it even when it is on none of the ticked lists." style="width:90px">
             <label class="bld-muted" style="white-space:nowrap" title="Hide the stocks already in your picks, so only the ones left to choose show"><input type="checkbox" id="srcfHidePicked" checked> Hide picked</label>
             <select id="srcfScope" title="Which grids the filters cut: both, the Target grid (your picks, right) only, or the Selection grid (names to choose from, middle) only"><option value="both">Filters: both grids</option><option value="picks">Filters: Target grid only</option><option value="names">Filters: Selection grid only</option></select>
 
@@ -491,7 +491,7 @@
             <button type="button" class="bld-copy" data-copy="shown" title="Copy the symbols shown in this list (comma separated)"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
           </div>
           <details class="bld-muted" style="margin:2px 0 6px"><summary style="cursor:pointer"><b>My lists</b> (Preferred buys and My stocks)</summary><div id="myLists" style="margin-top:4px"></div></details>
-          <div class="bld-side-scroll"><table class="bld-t"><thead><tr><th></th><th>Symbol</th><th class="bld-tip" data-tip="Can you pick it, and is there room to buy it? A dollar amount = the most you can still add under your limits. Full = a limit has no room left (you can still pick it: it is a warning only). No class / No price = it cannot be picked yet.">Can pick</th><th title="Which Hedgeye lists the name is on">Lsts</th><th title="Asset class">Asset</th><th>Sector</th><th>Quad</th><th class="n">Beta</th><th>Style</th><th title="Action: the Actionable screen's Final Call">Actn</th></tr></thead><tbody id="srcNamesRows"></tbody></table></div>
+          <div class="bld-side-scroll"><table class="bld-t"><thead><tr><th></th><th>Symbol</th><th class="bld-tip" data-tip="Can you pick it, and is there room to buy it? A dollar amount = the most you can still add under your limits. Full = a limit has no room left (you can still pick it: it is a warning only). No class = tick it and choose one. No price = it can be picked, but cannot be turned into shares.">Can pick</th><th title="Which Hedgeye lists the name is on">Lsts</th><th title="Asset class">Asset</th><th>Sector</th><th>Quad</th><th class="n">Beta</th><th>Style</th><th title="Action: the Actionable screen's Final Call">Actn</th></tr></thead><tbody id="srcNamesRows"></tbody></table></div>
         </aside>
         </div>
 
@@ -528,7 +528,7 @@
   <script src="/static/actions.js"></script>   <!-- the Action popup (web/actionable_pops_dash.js) needs actionDisplay / actionText / actionIcon from here -->
   <script src="/static/portfolio_mix.js?v=20261020h5"></script>
   <script src="/static/builder_notes.js?v=20261118d"></script>
-  <script src="/static/builder.js?v=20261203f"></script>
+  <script src="/static/builder.js?v=20261203g"></script>
   <script src="/static/actionable_pops_dash.js?v=20261203c" defer></script>
   <script src="/static/act_pop_toggle.js?v=20261118a" defer></script>   <!-- the 💬 switch next to "As of": Action popup on hover, on / off -->
   <script src="/static/warning_badge.js"></script>

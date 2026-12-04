@@ -201,8 +201,9 @@ def source_pool(session, d: date, sources: list, problems: Optional[list] = None
 
 
 def source_names(session, d: date, sources: list, problems: Optional[list] = None, account: Optional[str] = None,
-                 call_days: Optional[int] = None) -> list:
-    """Every name on the ticked lists (Hedgeye lists, HELD = what the account holds),
+                 call_days: Optional[int] = None, extra: Optional[list] = None) -> list:
+    """extra = symbols to return even when they are on none of the lists (a symbol typed in the Builder).
+    Every name on the ticked lists (Hedgeye lists, HELD = what the account holds),
     bullish or not, mapped or not: one row per name with its lists, asset class, factors and a status. 'usable'
     means the Builder can buy it (price, volume, in today's TOS export); a missing asset class does not block it
     because the user can assign one."""
@@ -265,6 +266,8 @@ def source_names(session, d: date, sources: list, problems: Optional[list] = Non
         for (sym,) in _q(session, "SELECT tos_symbol FROM ref_watch WHERE status = 'ACTIVE'", None, problems, "ref_watch"):
             on.setdefault(sym, set()).add("WATCH")
             bull.add(sym)
+    for sym in (extra or []):             # 2026-12-03, user: any stock / ETF can be picked, on a list or not
+        on.setdefault(sym, set())
     if not on:
         return []
     info = name_info(session, d, sorted(on), problems, uni_bucket)

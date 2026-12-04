@@ -284,6 +284,17 @@ def get_source_names(sources: str = Query(""), account: Optional[str] = Query(No
     return {"names": names, "problems": problems}
 
 
+@router.get("/api/builder/lookup")
+def get_lookup(sym: str = Query(..., min_length=1, max_length=20), account: Optional[str] = Query(None), date: Optional[str] = Query(None)):
+    """One typed symbol as a names-list row, on any list or none."""
+    d = _resolve_date(date)
+    code = sym.strip().upper()
+    problems: list = []
+    with session_scope() as s:
+        names = bd.source_names(s, d, [], problems, account, extra=[code] if code else [])
+    return {"name": names[0] if names else None, "problems": problems}
+
+
 # ---------------------------------------------------------------------------
 # Plan per account, picks and the To do list (DESIGN_SPEC_16). The Builder never trades.
 # ---------------------------------------------------------------------------

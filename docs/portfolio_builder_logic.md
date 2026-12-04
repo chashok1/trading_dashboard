@@ -143,3 +143,9 @@ target of 0.
 
 In the plan grids, Gap reads "On target" (green, and the Picks $ colour follows) when picks are within $500 of the target, the same
 cut-off as "To plan"; the hover still shows the exact dollars over or short. Replaces the old 0.05-point cut-off, which could print "Over $0K".
+
+## Any stock / ETF can be picked (2026-12-03)
+
+A symbol typed in full in the Symbol box shows as a row even when it is on none of the ticked lists (`GET /api/builder/lookup`),
+and an exact typed symbol ignores the other filters. The tick box is never greyed out: without an asset class, ticking asks for one
+and choosing it picks the name. Limits stay warnings. No price = can be picked, but cannot be turned into shares.

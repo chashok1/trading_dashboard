@@ -67,7 +67,7 @@
       pl.picks = S.picks.map(p => ({ sym: p.sym, bucket: p.bucket, pct: p.pct, amt: autoAmt(p) ? 0 : (p.amt || 0), grp: p.grp || '' }));
       req.plan = pl;
       // every name in the names list, so each can show whether there is room to pick it (Can pick column)
-      req.names = S.srcNames.slice(0, 800).map(n => ({ sym: n.sym, bucket: bucketOf(n), sector: n.sector, beta: n.beta, styles: n.styles, quad: n.quad }));
+      req.names = allNames().slice(-800).map(n => ({ sym: n.sym, bucket: bucketOf(n), sector: n.sector, beta: n.beta, styles: n.styles, quad: n.quad }));
     }
     return req;
   }
@@ -199,7 +199,7 @@
     $('srcfQuad').querySelectorAll('input').forEach(c => c.onchange = renderSourceNames);
     $('srcfFactor').innerHTML = FACTORS.map(f => `<option value="${f[0]}">${esc(f[1])}</option>`).join('');
     $('srcfFactor').title = FACTOR_TIP;
-    $('srcfText').oninput = renderSourceNames;
+    $('srcfText').oninput = () => { renderSourceNames(); lookupTyped(); };
     $('srcfHidePicked').onchange = renderSourceNames;
     $('srcfScope').onchange = renderSourceNames;
     $('selShown').onclick = selectShown;
@@ -237,6 +237,28 @@
     };
     $('clearPicks').onclick = () => { S.picks = []; renderSourceNames(); schedule(0); };
     renderSourceNames();
+  }
+
+  // 2026-12-03, user: any stock / ETF can be picked. A symbol typed in the Symbol box that is on none of the ticked lists is looked up
+  // and shown as its own row.
+  const typedText = () => $('srcfText').value.trim().toUpperCase();
+  function allNames() {
+    const all = S.srcNames || [], t = S.typed;
+    return t && t.sym.toUpperCase() === typedText() && !all.some(n => n.sym === t.sym) ? all.concat([t]) : all;
+  }
+  let typedT = null;
+  function lookupTyped() {
+    clearTimeout(typedT);
+    const tx = typedText();
+    if (!/^[A-Z0-9./$^:_-]{1,20}$/.test(tx) || (S.srcNames || []).some(n => n.sym.toUpperCase() === tx)) return;
+    typedT = setTimeout(async () => {
+      let r;
+      try { r = await api(withDate('/api/builder/lookup?sym=' + encodeURIComponent(tx))); } catch (e) { $('myMsg').textContent = e.message; return; }
+      if (typedText() !== tx || !r.name) return;
+      S.typed = r.name; S.nameCache[r.name.sym] = r.name;
+      renderSourceNames();
+      if (S.acct && S.acct !== 'ALL') schedule(0);        // its Can pick room
+    }, 450);
   }
 
   // every name on the ticked lists, even when its asset class etc. is missing (information only)
@@ -459,7 +481,7 @@
       (!tx || sym.toUpperCase().includes(tx)) && actOk(((S.preview || {}).final_calls || {})[sym], fa);
   }
   function shownNames() {
-    const all = S.srcNames || [];
+    const all = allNames();
     const sc = $('srcfSector').value, ind = $('srcfIndustry').value;
     const fs =$('srcfSource').value, fc = $('srcfClass').value, ff = $('srcfFactor').value, tx = $('srcfText').value.trim().toUpperCase();
     const qsel = [...$('srcfQuad').querySelectorAll('input:checked')].map(i => parseInt(i.value, 10));
@@ -467,13 +489,16 @@
     // 2026-11-17, user: "Picked grid only" leaves the names list unfiltered (Hide picked still applies)
     const rank = n => (n.pref ? 2 : 0) + (n.mine ? 1 : 0);      // 2026-12-02, user: Preferred buys first, then My stocks, then the rest
     const byRank = list => list.map((n, i) => [n, i]).sort((a, b) => rank(b[0]) - rank(a[0]) || a[1] - b[1]).map(x => x[0]);
-    if ($('srcfScope').value === 'picks') return byRank(all.filter(n => !hidePicked || !picked(n.sym)));
-    return byRank(all).filter(n => (!fs || n.sources.includes(fs)) &&
+    // the exact symbol typed always shows (first), whatever the other filters say
+    const exact = tx ? all.find(n => n.sym.toUpperCase() === tx && (!hidePicked || !picked(n.sym))) : null;
+    const withExact = list => exact ? [exact].concat(list.filter(n => n !== exact)) : list;
+    if ($('srcfScope').value === 'picks') return withExact(byRank(all.filter(n => !hidePicked || !picked(n.sym))));
+    return withExact(byRank(all).filter(n => (!fs || n.sources.includes(fs)) &&
       (!qsel.length || qsel.some(i => (n.quad || [])[i] === 'bull')) &&
       (!sc || (bucketOf(n) === 'Equities' && (sc === '__none' ? noSector(n) : n.sector === sc))) && (!ind || n.industry === ind) &&
       (!fc || (fc === '__missing' ? !bucketOf(n) : bucketOf(n) === fc)) && factorOk(n, ff) &&
       (!tx || n.sym.toUpperCase().includes(tx)) &&
-      actOk(n.act, $('srcfAction').value) && (!hidePicked || !picked(n.sym)));
+      actOk(n.act, $('srcfAction').value) && (!hidePicked || !picked(n.sym))));
   }
 
   // 2026-11-17, user: "Allocate my holdings". Ticks the stocks the account holds (only in asset classes that have a target, or all of
@@ -555,7 +580,7 @@
   const listBtns = n => `<button type="button" class="bld-ic ${n.pref ? 'on' : 'off'}" data-pref="${esc(n.sym)}" title="${n.pref ? 'Preferred buy: click to remove' : 'Make this a Preferred buy (only while a Hedgeye list is bullish on it)'}">&#9733;</button>` +
     `<button type="button" class="bld-ic ${n.mine ? 'on' : 'off'}" data-mine="${esc(n.sym)}" title="${n.mine ? 'In My stocks: click to remove' : 'Add to My stocks (stays until you remove it)'}">&#128204;</button>`;
   async function toggleList(kind, sym) {
-    const n = (S.srcNames || []).find(x => x.sym === sym) || {};
+    const n = allNames().find(x => x.sym === sym) || {};
     const url = withDate('/api/builder/' + (kind === 'pref' ? 'pref-buys/' : 'my-stocks/') + encodeURIComponent(sym));
     try {
       if (n[kind]) await api(url, { method: 'DELETE' }); else await planSend(url, {}, 'PUT');
@@ -595,19 +620,29 @@
     const rows = shownNames();
     $('srcNamesCount').textContent = all.length ? `${all.length} names` + (rows.length !== all.length ? ` · showing ${rows.length}` : '') : '';
     $('srcNamesHint').textContent = S.picks.length ? `${S.picks.length} picked` : '';
-    if (!all.length) { $('srcNamesRows').innerHTML = `<tr><td colspan="10" class="bld-muted">${S.sources.length ? 'No names on those lists today.' : 'Tick a list on the left to see its names here.'}</td></tr>`; return; }
+    if (!all.length && !rows.length) { $('srcNamesRows').innerHTML = `<tr><td colspan="10" class="bld-muted">${S.sources.length ? 'No names on those lists today.' : 'Tick a list on the left to see its names here.'}</td></tr>`; return; }
     $('srcNamesRows').innerHTML = rows.map(n => {
       const b = bucketOf(n), on = !!picked(n.sym);
       const cls = b ? esc(b) : `<select data-assign="${esc(n.sym)}"><option value="">Class...</option>${BUCKETS.map(x => `<option>${esc(x)}</option>`).join('')}</select>`;
       const st = (n.styles || []).map(t => { const f = STYLE_TO_FACTOR[String(t).toLowerCase()]; const sh = STY_ABBR[String(t).toLowerCase()] || t; return f ? ftag('factor', f, esc(sh), t + '. Filter: ' + ((FACTORS.find(x => x[0] === f) || [])[1] || f) + ' (a group of related tags)') : `<span title="${esc(t)}">${esc(sh)}</span>`; }).join(', ') || '<span class="bld-muted">-</span>';
       const heldNow = on;      // on = already in the picks on the right (held or not)      // 2026-11-19: a stock already on the right is ticked; 2026-12-01, user: the tick can be removed again (same as the x on the right)
-      return `<tr><td><input type="checkbox" data-pick="${esc(n.sym)}" ${on ? 'checked' : ''} ${(!b && !heldNow) ? 'disabled' : ''} title="${(!b && !heldNow) ? 'Choose an asset class first' : (heldNow ? (heldSyms.has(n.sym) ? 'You hold this stock and it is in the picks on the right. Untick to remove it (same as the x there)' : 'In the picks on the right. Untick to remove it (same as the x there)') : 'Add to picks')}"></td>` +
-        `<td>${symCell(n.sym)}${listBtns(n)}</td>${canPickTd(n, b)}<td>${n.sources.map(c => ftag('src', c, esc(c), 'Show only the ' + c + ' list')).join(', ')}</td><td>${b ? ftag('cls', b, esc(CLS_ABBR[b] || b), 'Show only ' + b) : cls}</td><td>${(bucketOf(n) === 'Equities' && n.sector && !['Unmapped', 'Other'].includes(n.sector)) ? ftag('sector', n.sector, esc(SEC_ABBR[n.sector] || n.sector), 'Show only ' + n.sector) : '<span class="bld-muted">-</span>'}</td>` +
+      return `<tr><td><input type="checkbox" data-pick="${esc(n.sym)}" ${on ? 'checked' : ''} title="${(!b && !heldNow) ? 'Click: you will be asked to choose an asset class' : (heldNow ? (heldSyms.has(n.sym) ? 'You hold this stock and it is in the picks on the right. Untick to remove it (same as the x there)' : 'In the picks on the right. Untick to remove it (same as the x there)') : 'Add to picks')}"></td>` +
+        `<td>${symCell(n.sym)}${listBtns(n)}</td>${canPickTd(n, b)}<td>${n.sources.map(c => ftag('src', c, esc(c), 'Show only the ' + c + ' list')).join(', ') || '<span class="bld-muted" title="On none of the ticked lists">-</span>'}</td><td>${b ? ftag('cls', b, esc(CLS_ABBR[b] || b), 'Show only ' + b) : cls}</td><td>${(bucketOf(n) === 'Equities' && n.sector && !['Unmapped', 'Other'].includes(n.sector)) ? ftag('sector', n.sector, esc(SEC_ABBR[n.sector] || n.sector), 'Show only ' + n.sector) : '<span class="bld-muted">-</span>'}</td>` +
         `<td>${(n.quad || []).map((w, i) => `<span class="bld-qp ${w || 'none'}${w ? ' bld-ftag' : ''}${w && $('srcfQuad').querySelector('input[value="' + i + '"]:checked') ? ' on' : ''}"${w ? ` data-ftype="quad" data-fval="${i}"` : ''} title="Q${i + 1}: ${w || 'no view'}${w ? ' (click: filter to Quad ' + (i + 1) + ' favored)' : ''}">${w ? 'Q' + (i + 1) : '-'}</span>`).join('')}</td><td class="n">${n.beta == null ? '<span class="bld-muted">-</span>' : n.beta.toFixed(2)}</td><td>${st}</td><td>${actHtml(n.act, n.sym)}</td></tr>`;
     }).join('') || '<tr><td colspan="10" class="bld-muted">No names match.</td></tr>';
     $('srcNamesRows').querySelectorAll('[data-pref]').forEach(b => b.onclick = () => toggleList('pref', b.dataset.pref));
     $('srcNamesRows').querySelectorAll('[data-mine]').forEach(b => b.onclick = () => toggleList('mine', b.dataset.mine));
-    $('srcNamesRows').querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { setPick(c.dataset.pick, c.checked); renderSourceNames(); if (!c.checked) planDirty(); schedule(0); });
+    $('srcNamesRows').querySelectorAll('[data-pick]').forEach(c => c.onchange = () => {
+      const sel = c.checked && !picked(c.dataset.pick) ? c.closest('tr').querySelector('[data-assign]') : null;
+      if (sel) {      // no asset class yet: ask for it; choosing one picks the name
+        c.checked = false;
+        $('myMsg').textContent = 'Choose an asset class for ' + c.dataset.pick + ' to pick it.';
+        sel.style.outline = '2px solid #d97706'; sel.focus();
+        try { sel.showPicker(); } catch (e) { /* the highlighted list is enough */ }
+        return;
+      }
+      setPick(c.dataset.pick, c.checked); renderSourceNames(); if (!c.checked) planDirty(); schedule(0);
+    });
     $('srcNamesRows').querySelectorAll('[data-assign]').forEach(sel => sel.onchange = () => {
       if (!sel.value) return;
       S.assign[sel.dataset.assign] = sel.value;
