@@ -359,8 +359,8 @@
           <div class="macro-rail-row">
           <!-- 2026-09-24 -- 5-column reorg per user-supplied layout:
                  col1: Major Markets / Sectors (2026-10-15: now 6 columns) -- col2: USD, Rates & Duration / Credit / Crypto
-                 col2: Volatility / Cannabis / Currency
-                 col3: Energy / Precious Metals / Ag (Industrial now sits under Other RR in col2)
+                 col2: Volatility / Rates & Duration (swapped with Cannabis & Crypto, now at the end of the last column)
+                 col3: Energy / Precious Metals / Ag (Industrial now sits under Credit in col2)
                  col4: Sectors / Country ETFs
                  col5: Tech & ETFs (unchanged)
                Same container ids/markup throughout -- web/macro_areas.js::
@@ -388,20 +388,17 @@
             <div id="macroRailVolatility" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
           </section>
 
-          <section class="cockpit-band rail-band" id="macroCannabisBand">
-            <div class="msr-section-hdr">Cannabis &amp; Crypto<button class="msr-sort-btn" data-area="cannabis" title="Sort: most bullish first (click to sort % change high to low)">&#8645;</button></div>
-            <div id="macroRailCannabis" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
+          <section class="cockpit-band rail-band" id="macroRatesBand">
+            <div class="msr-section-hdr">Rates &amp; Duration<button class="msr-sort-btn" data-area="rates_duration" title="Sort: most bullish first (click to sort % change high to low)">&#8645;</button></div>
+            <div id="macroRailRates" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
           </section>
 
-          <!-- 2026-10-16 -- Other RR: symbols on the newest Hedgeye RR file that are not on any panel above
-               (replaces the RR strips card). Built on every load by api/routers/macro_areas.py (area_key
-               rr_other); hidden by web/macro_areas.js when empty. -->
-          <section class="cockpit-band rail-band" id="macroOtherRrBand" hidden>
-            <div class="msr-section-hdr">Other RR</div>
-            <div id="macroRailOtherRr" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
+          <section class="cockpit-band rail-band" id="macroCreditBand">
+            <div class="msr-section-hdr">Credit<button class="msr-sort-btn" data-area="credit" title="Sort: most bullish first (click to sort % change high to low)">&#8645;</button></div>
+            <div id="macroRailCredit" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
           </section>
 
-          <!-- 2026-11-11, user-directed: "Industrial & Ag" split in two. Industrial (CRB Index, Copper, CPER, URA, WOOD) sits under Other RR;
+          <!-- 2026-11-11, user-directed: "Industrial & Ag" split in two. Industrial (CRB Index, Copper, CPER, URA, WOOD) sits under Credit;
                Ag stays in the Energy / Precious Metals column. Members: db/seeds_commodity_industrial.sql. -->
           <section class="cockpit-band rail-band" id="macroIndustrialBand">
             <div class="msr-section-hdr">Industrial<button class="msr-sort-btn" data-area="commodities_industrial" title="Sort: most bullish first (click to sort % change high to low)">&#8645;</button></div>
@@ -430,16 +427,19 @@
           </section>
           </div>
 
-          <!-- 2026-10-16, user-directed: Tech & ETFs in its own column at the end. 2026-11-23, user-directed: Credit moved here, above Tech & ETFs. -->
+          <!-- 2026-10-16, user-directed: Tech & ETFs in its own column at the end. Credit and Other RR swapped: Credit is in column 2, Other RR is below Tech. -->
           <div class="macro-rail-col">
-          <section class="cockpit-band rail-band" id="macroCreditBand">
-            <div class="msr-section-hdr">Credit<button class="msr-sort-btn" data-area="credit" title="Sort: most bullish first (click to sort % change high to low)">&#8645;</button></div>
-            <div id="macroRailCredit" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
-          </section>
-
           <section class="cockpit-band rail-band" id="macroRemainingBand">
             <div class="msr-section-hdr">Tech<button class="msr-sort-btn" data-area="remaining" title="Sort: most bullish first (click to sort % change high to low)">&#8645;</button></div>
             <div id="macroRailRemaining" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
+          </section>
+
+          <!-- 2026-10-16 -- Other RR: symbols on the newest Hedgeye RR file that are not on any panel above
+               (replaces the RR strips card). Built on every load by api/routers/macro_areas.py (area_key
+               rr_other); hidden by web/macro_areas.js when empty. -->
+          <section class="cockpit-band rail-band" id="macroOtherRrBand" hidden>
+            <div class="msr-section-hdr">Other RR</div>
+            <div id="macroRailOtherRr" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
           </section>
           </div>
 
@@ -449,11 +449,6 @@
           <section class="cockpit-band rail-band" id="macroSoftwareBand">
             <div class="msr-section-hdr">Software<button class="msr-sort-btn" data-area="software" title="Sort: most bullish first (click to sort % change high to low)">&#8645;</button></div>
             <div id="macroRailSoftware" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
-          </section>
-
-          <section class="cockpit-band rail-band" id="macroRatesBand">
-            <div class="msr-section-hdr">Rates &amp; Duration<button class="msr-sort-btn" data-area="rates_duration" title="Sort: most bullish first (click to sort % change high to low)">&#8645;</button></div>
-            <div id="macroRailRates" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
           </section>
 
           <section class="cockpit-band rail-band" id="macroUsdBand">
@@ -468,6 +463,11 @@
           <section class="cockpit-band rail-band" id="macroCryptoBand">
             <div class="msr-section-hdr">Crypto<button class="msr-sort-btn" data-area="crypto" title="Sort: most bullish first (click to sort % change high to low)">&#8645;</button></div>
             <div id="macroRailCrypto" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
+          </section>
+
+          <section class="cockpit-band rail-band" id="macroCannabisBand">
+            <div class="msr-section-hdr">Cannabis &amp; Crypto<button class="msr-sort-btn" data-area="cannabis" title="Sort: most bullish first (click to sort % change high to low)">&#8645;</button></div>
+            <div id="macroRailCannabis" class="dash-macro-rail"><div class="msr-loading">Loading…</div></div>
           </section>
           </div>
 
