@@ -14,6 +14,7 @@ from sqlalchemy import text
 from etl.derive_model_portfolio import (
     PB_PARAMS, BUCKETS, swings, beta_vs_spy, momentum, above_trend, horizon_quad_mix, outlook_key,
 )
+from etl.position_value import latest_quotes, revalue
 
 log = logging.getLogger(__name__)
 
@@ -497,7 +498,8 @@ def _bucket_of(raw: Optional[str]) -> str:
 
 
 def account_positions(session, grp: dict, d: date) -> Optional[dict]:
-    """Latest positions file of the account group <= the position ceiling. Cash via is_cash(). None if no file."""
+    """Latest positions file of the account group <= the position ceiling, holdings at date d's latest price
+    (etl/position_value.py). Cash via is_cash(), kept at the file value. None if no file."""
     from etl._derive_common import position_ceiling
     ceil = position_ceiling(session, d)
     rows: list = []
@@ -524,6 +526,7 @@ def account_positions(session, grp: dict, d: date) -> Optional[dict]:
              {"s": max(snaps), "d": d}, None, "file age")
     stale = bool(gap and (gap[0][0] or 0) > PB_PARAMS["positions_stale_days"])
     cash, hold = 0.0, {}
+    quotes = latest_quotes(session, d, [r[0] for r in rows])      # 2026-12-03: holdings at the latest price
     for sym, qty, val, cost, price, is_cash in rows:
         if not sym:
             continue
@@ -531,8 +534,9 @@ def account_positions(session, grp: dict, d: date) -> Optional[dict]:
             cash += float(val or 0)
             continue
         h = hold.setdefault(sym, {"qty": 0.0, "value": 0.0, "cost": 0.0, "price": None, "has_cost": False})
+        val, price = revalue(val, price, quotes.get(sym))
         h["qty"] += float(qty or 0)
-        h["value"] += float(val or 0)
+        h["value"] += val
         if cost is not None:
             h["cost"] += float(cost)
             h["has_cost"] = True

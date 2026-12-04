@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from etl.account_sizing import account_trade, stock_suppression
 from etl._derive_common import position_ceiling, _ps_drop_verdicts, _setting_num
+from etl.position_value import latest_quotes, revalue
 from etl.size_class import size_class, STOCKS
 from etl import sell_hold
 
@@ -326,14 +327,14 @@ def _close_drv_run(session, run_id, *, rows_built=0, status="success", error_msg
 
 
 def _load_holdings_with_dollars(session, as_of_date):
-    """Return {symbol: total_dollar_value}.
+    """Return {symbol: total_dollar_value}, at the date's latest price (etl/position_value.py).
 
     Uses position_ceiling so weekend/holiday position exports (snapshot_date > D)
     are included on the live anchor but excluded on historical re-derives."""
     ceil = position_ceiling(session, as_of_date)
     rows = session.execute(text("""
         WITH fid AS (
-            SELECT tos_symbol, SUM(qty) AS qty, SUM(current_value) AS val
+            SELECT tos_symbol, SUM(current_value) AS val, MAX(last_price) AS px
             FROM hist_f
             WHERE snapshot_date = (
                 SELECT MAX(snapshot_date) FROM hist_f WHERE snapshot_date <= :ceil
@@ -344,7 +345,7 @@ def _load_holdings_with_dollars(session, as_of_date):
             GROUP BY tos_symbol
         ),
         cs AS (
-            SELECT tos_symbol, SUM(qty) AS qty, SUM(market_value) AS val
+            SELECT tos_symbol, SUM(market_value) AS val, MAX(price) AS px
             FROM hist_cs
             WHERE snapshot_date = (
                 SELECT MAX(snapshot_date) FROM hist_cs WHERE snapshot_date <= :ceil
@@ -355,10 +356,11 @@ def _load_holdings_with_dollars(session, as_of_date):
             GROUP BY tos_symbol
         )
         SELECT COALESCE(fid.tos_symbol, cs.tos_symbol) AS tos_symbol,
-               COALESCE(fid.val, 0) + COALESCE(cs.val, 0) AS dollar
+               fid.val, fid.px, cs.val, cs.px
         FROM fid FULL OUTER JOIN cs ON cs.tos_symbol = fid.tos_symbol
     """), {"ceil": ceil}).fetchall()
-    return {r[0]: float(r[1] or 0) for r in rows}
+    quotes = latest_quotes(session, as_of_date, [r[0] for r in rows])
+    return {r[0]: revalue(r[1], r[2], quotes.get(r[0]))[0] + revalue(r[3], r[4], quotes.get(r[0]))[0] for r in rows}
 
 
 def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> int:

@@ -15,7 +15,8 @@ Reads drv_actionable; never changes it.
 
 Account value = latest position-file total per account on or before the
 position ceiling (Schwab hist_cs.market_value, Fidelity hist_f.current_value,
-cash and money market included). An account whose latest file is more than
+cash and money market included), each holding repriced to date D's latest quote
+(etl/position_value.py). An account whose latest file is more than
 5 trading days old gets no rows. Neutral / Other categories carry 0 pct, so
 their sizes are $0.
 
@@ -32,6 +33,7 @@ from sqlalchemy.orm import Session
 
 from etl._derive_common import position_ceiling
 from etl.account_sizing import account_trade
+from etl.position_value import latest_quotes, revalue
 
 log = logging.getLogger(__name__)
 
@@ -71,9 +73,9 @@ def _load_accounts(session: Session) -> dict:
 def _account_snapshot(session: Session, acct: dict, ceil: date, anchor: date):
     """Return (value_date, total, {tos_symbol: dollars}) or None if no fresh file."""
     if acct["cs"]:
-        tbl, acol, vcol, accts = "hist_cs", "account", "market_value", acct["cs"]
+        tbl, acol, vcol, pcol, accts = "hist_cs", "account", "market_value", "price", acct["cs"]
     elif acct["f"]:
-        tbl, acol, vcol, accts = "hist_f", "account_number", "current_value", acct["f"]
+        tbl, acol, vcol, pcol, accts = "hist_f", "account_number", "current_value", "last_price", acct["f"]
     else:
         return None
     snap = session.execute(text(
@@ -90,11 +92,13 @@ def _account_snapshot(session: Session, acct: dict, ceil: date, anchor: date):
     if gap > _STALE_TRADING_DAYS:
         return None
     rows = session.execute(text(
-        f"SELECT tos_symbol, SUM({vcol}) FROM {tbl} "
+        f"SELECT tos_symbol, SUM({vcol}), MAX({pcol}) FROM {tbl} "
         f"WHERE {acol} = ANY(:a) AND snapshot_date = :s GROUP BY tos_symbol"),
         {"a": accts, "s": snap}).fetchall()
-    held = {r[0]: _dec(r[1]) for r in rows if r[0]}
-    total = sum((_dec(r[1]) for r in rows), Decimal(0))
+    quotes = latest_quotes(session, anchor, [r[0] for r in rows])      # 2026-12-03: at the latest price
+    vals = [(r[0], _dec(revalue(r[1], r[2], quotes.get(r[0]))[0]).quantize(Decimal("0.01"))) for r in rows]
+    held = {s: v for s, v in vals if s}
+    total = sum((v for _, v in vals), Decimal(0))
     return snap, total, held
 
 

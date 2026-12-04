@@ -1092,3 +1092,12 @@ uses the same order):
 
 - Clicking a row no longer opens the detail window (`openDrilldown`). The Rules cell still links to Rule Flow, a symbol click
   still opens its chart, and the top tape chips still open the detail window.
+
+## Holdings valued at the latest price (2026-12-03)
+
+- `etl/position_value.py::revalue`: value = positions-file value x (date D's `drv_quote` price / file price). File value kept for
+  cash, no quote / no file price, or prices more than 2x apart. Shares and cash still come from the positions file.
+- Used by `derive_account_size` (held, account value, so min / max, over max, buy / sell), `derive_actionable`
+  (`current_position_dollar`) and `builder_data.account_positions` (Builder, Room / Plan, plan sales, account header).
+- Updates with every derive, including the hourly price refresh, so amounts move during the day. Final Call unchanged;
+  sizing's "at maximum / at floor" notes follow the new values. Portfolio P/L screens and hist_* are unchanged.
