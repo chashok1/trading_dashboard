@@ -138,3 +138,8 @@ target of 0.
 - **Priority**: the names list sorts Preferred, then My stocks, then the rest. When money is short, starting amounts go to Preferred picks first, then Buy calls,
   then the rest (`plan_check.room_for(prefs=)`); in a buy-one-of group the Preferred member is the one funded (`plan_check.todo(prefs=)`). Typed amounts, the Final Call and picks are never changed.
 - Screen: "My lists" box above the names grid (notes, remove); endpoints `GET/PUT/DELETE /api/builder/pref-buys[/{sym}]`.
+
+## Gap column: under $500 is on target (2026-12-03)
+
+In the plan grids, Gap reads "On target" (green, and the Picks $ colour follows) when picks are within $500 of the target, the same
+cut-off as "To plan"; the hover still shows the exact dollars over or short. Replaces the old 0.05-point cut-off, which could print "Over $0K".

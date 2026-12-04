@@ -668,7 +668,9 @@
     const chosen = (S.preset === 'custom' && S.mix) ? S.mix : (res.mix_target || {});   // what you typed, not the rescaled copy
     // 2026-11-17: against a target of 0, any pick is Over (no 5-point leeway)
     // 2026-11-17, user: amber until the target is reached (no "close enough"), green on target, red over
-    const judge = (pv, tv) => { const tol = 0.05; return pv > tv + tol ? 'bld-over' : (pv < tv - tol ? 'bld-warn' : 'bld-up'); };
+    // 2026-12-03, user: under $500 either way is on target (the same cut-off as To plan), so Gap never reads "Over $0K"
+    const gapTol = res.amount ? 500 / amt * 100 : 0.05;   // in points of the account
+    const judge = (pv, tv) => { const tol = gapTol; return pv > tv + tol ? 'bld-over' : (pv < tv - tol ? 'bld-warn' : 'bld-up'); };
     // gap = picks minus its reference (the target if one is set, else the portfolio); coloured against a target
     // 2026-11-17, user: Gap in points and dollars, each right-aligned in a fixed-width box so they line up row to row
     const gapPd = (g, words) => `<span style="display:inline-block;width:${words ? '100%' : '62px'};text-align:right;${words ? 'font-size:10px;' : ''}">${(words ? (g >= 0 ? 'Over ' : 'Short ') : (g >= 0 ? '+' : '−')) + '$' + Math.round(Math.abs(g) / 100 * amt / 1000)}K</span>`;   // 2026-11-17, user: amount only, no points
@@ -677,8 +679,8 @@
       const g = pv - ref;
       const c = judged ? judge(pv, ref, dec) : '';   // 2026-11-17, user: no target = no verdict, so no green / red
       if (judged && !dec) {   // against a target: say it in words ("Short 20.0 pts" = 20 points of the account below the target)
-        const a = Math.abs(g);
-        return `<td class="n ${c}" style="white-space:nowrap" title="${a < 0.05 ? 'On target' : (g < 0 ? 'Short ' : 'Over ') + a.toFixed(1) + ' points of the account = ' + esc(usd(a / 100 * amt)) + '. Picks ' + pv.toFixed(1) + '% vs Target ' + ref.toFixed(1) + '%'}">${a < 0.05 ? 'On target' : gapPd(g, true)}</td>`;
+        const a = Math.abs(g), on = a <= gapTol, d = a / 100 * amt;
+        return `<td class="n ${c}" style="white-space:nowrap" title="${(on ? 'On target' + (d >= 1 ? ' (' + (g < 0 ? 'short ' : 'over ') + esc(usd(d)) + ')' : '') : (g < 0 ? 'Short ' : 'Over ') + a.toFixed(1) + ' points of the account = ' + esc(usd(d))) + '. Picks ' + pv.toFixed(1) + '% vs Target ' + ref.toFixed(1) + '%'}">${on ? 'On target' : gapPd(g, true)}</td>`;
       }
       if (!dec) return `<td class="n ${c}" style="white-space:nowrap" title="Picks minus Held: ${Math.abs(g).toFixed(1)} points = ${esc(usd(Math.abs(g) / 100 * amt))}">${gapPd(g)}</td>`;
       return `<td class="n ${c}">${(g >= 0 ? '+' : '−') + Math.abs(g).toFixed(dec)}</td>`;
