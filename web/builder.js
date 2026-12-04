@@ -1078,12 +1078,13 @@
     const tol = warnTol(acctVal || amt);
     const syms = [...new Set(S.picks.map(p => p.sym).concat(Object.keys(holdBy)))];
     if (!syms.length) return '<div class="bld-muted" style="margin-top:8px">Nothing picked yet. Tick names in the list on the left.</div>';
-    const rows = syms.map(sym => {
+    const allRows = syms.map(sym => {      // 2026-12-03: class totals count every row; the filters only cut what is shown
       const pk = picked(sym), pos = posBy[sym], h = holdBy[sym];
       const bucket = (pk && pk.bucket) || (pos && pos.bucket) || (h && h.bucket) || 'Unmapped';
       // 2026-12-03, user: a held stock that is not picked stays as held (it may just have been missed): it fills its class, and nothing is sold
       return { sym, pk, pos, h, bucket, hold: h ? h.value : 0, model: pos ? pos.value : (!pk && h ? h.value : 0), kept: !!(h && h.kept), trade: (vsBy[sym] || {}).trade || '' };
-    }).filter(r => rowPassesFilters(r.sym, r.bucket));
+    });
+    const rows = allRows.filter(r => rowPassesFilters(r.sym, r.bucket));
     // 2026-11-17, user: "Matched" must not hide a class that is over its target. A pick equal to its holding in a class whose picks
     // exceed the class target says "Sell $X to reach target", the class excess split in proportion to each pick's amount.
     const clsPick = {};
@@ -1121,11 +1122,12 @@
       });
       if (!mine.length) continue;      // 2026-11-18, user: a class shows in the picks grids only once something is held or picked in it (the Asset class grid lists them all)
       let t = '';
-      const mTot = mine.reduce((a, r) => a + r.model, 0), hTot = mine.reduce((a, r) => a + r.hold, 0);
-      const sumPct = mine.reduce((a, r) => a + (r.pk && r.pk.pct != null ? r.pk.pct : 0), 0);
+      const all = allRows.filter(r => r.bucket === b);      // 2026-12-03, user: totals are of all your picks in the class, shown or not
+      const mTot = all.reduce((a, r) => a + r.model, 0), hTot = all.reduce((a, r) => a + r.hold, 0);
+      const sumPct = all.reduce((a, r) => a + (r.pk && r.pk.pct != null ? r.pk.pct : 0), 0);
       const clsShare = (fin[b] || 0) > 0 && amt ? mTot / (amt * fin[b] / 100) * 100 : (sumPct > 0 ? sumPct : null);
       // the header adds up what each row shows: the % you typed, or the gray one where you typed nothing
-      const sumShown = mine.reduce((a, r) => a + (!r.pk ? 0 : (r.pk.pct != null ? r.pk.pct : ((fin[b] || 0) > 0 && amt && r.pos ? r.pos.value / (amt * fin[b] / 100) * 100 : 0))), 0);
+      const sumShown = all.reduce((a, r) => a + (!r.pk ? 0 : (r.pk.pct != null ? r.pk.pct : ((fin[b] || 0) > 0 && amt && r.pos ? r.pos.value / (amt * fin[b] / 100) * 100 : 0))), 0);
       S.clsTotal[b] = sumShown;   // the class total on screen: a stock picked next may take what is left of 100
       const hdrShare = sumShown > 0 ? sumShown : clsShare;
       const onTgt = (fin[b] || 0) > 0 && amt && Math.abs(mTot - amt * fin[b] / 100) <= 500;   // 2026-12-03, user: within $500 of the class target = on target
@@ -1192,19 +1194,26 @@
       // Under target = "Unallocated" (money the class has room for that no stock was given); over = "Over target" (picks add up to more than allowed).
       // Nothing is bought or sold for you: you type a % on a stock, or press the button (it only changes blank stocks, evenly).
       {
-        const tgtD = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : (zeroTgt ? 0 : null);
-        const un = tgtD != null && Math.abs(tgtD - mTot) > 500 ? tgtD - mTot : 0;   // 2026-12-03, user: no line within $500 (the Gap column's cut-off): prices alone move holdings that much
+        const clsD = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : (zeroTgt ? 0 : null);
+        // 2026-12-03, user: with a sector selected, the line is about that sector: its own target against all your picks in it
+        const secF = b === 'Equities' && $('srcfScope').value !== 'names' ? $('srcfSector').value : '';
+        const secT = secF ? tgtOf('sector:' + (secF === '__none' ? 'Equities' : secF)) : null;
+        const inSec = r => { const n = (S.srcNames || []).find(x => x.sym === r.sym) || S.nameCache[r.sym] || {}; return secF === '__none' ? noSector(n) : n.sector === secF; };
+        const lRows = secF ? all.filter(inSec) : all, lTot = lRows.reduce((a, r) => a + r.model, 0);
+        const tgtD = secF ? (secT != null && amt ? amt * secT / 100 : null) : clsD;
+        const lName = secF ? (secF === '__none' ? 'No sector' : secF) : (CLS_ABBR[b] || b);
+        const un = tgtD != null && Math.abs(tgtD - lTot) > 500 ? tgtD - lTot : 0;   // 2026-12-03, user: no line within $500 (the Gap column's cut-off): prices alone move holdings that much
         if (un) {
           const over = un < 0, col = over ? '#dc2626' : '#2563eb', bk = (res.buckets || {})[b];
           const base = bk ? Math.max(0, (bk.dollars || 0) - (bk.kept_dollars || 0)) : (tgtD || hTot);
-          const blank = mine.filter(r => r.pk && r.pk.pct == null && !r.pk.grp && (!over || r.hold > 0)).map(r => ({ sym: r.sym, v: r.model }));
+          const blank = lRows.filter(r => r.pk && r.pk.pct == null && !r.pk.grp && (!over || r.hold > 0)).map(r => ({ sym: r.sym, v: r.model }));
           S.unal[b] = { diff: un, base, blank };
           const can = blank.length > 0 && base > 0, nb = blank.length;
           // 2026-11-19, user: no buttons and no boxes here: it only says how much of the class is left to set (or over), so you set each stock yourself
-          const clsLeft = tgtD > 0 ? un / tgtD * 100 : null, sg = over ? '−' : '+';
-          t += `<tr class="bld-unal"><td style="color:${col};font-weight:600;white-space:nowrap" title="${over ? 'The picks add up to ' + usd(mTot) + ', more than the ' + esc(b) + ' target of ' + usd(tgtD) + '.' : 'The ' + esc(b) + ' target is ' + usd(tgtD) + ' and the picks add up to ' + usd(mTot) + '.'} Nothing is bought or sold for you.">${over ? 'Over target' : 'Left to set'}</td>` +
+          const clsLeft = clsD > 0 ? un / clsD * 100 : null, sg = over ? '−' : '+';
+          t += `<tr class="bld-unal"><td style="color:${col};font-weight:600;white-space:nowrap" title="${over ? 'The ' + esc(lName) + ' picks add up to ' + usd(lTot) + ', more than its target of ' + usd(tgtD) + '.' : 'The ' + esc(lName) + ' target is ' + usd(tgtD) + ' and its picks add up to ' + usd(lTot) + '.'} Nothing is bought or sold for you.">${over ? 'Over target' : 'Left to set'}</td>` +
             `<td colspan="3"></td><td class="n" style="white-space:nowrap;color:${col};font-weight:600"><span style="display:inline-block;width:36px;text-align:right;box-sizing:border-box;padding-right:3px" title="% of the ${esc(b)} class ${over ? 'over' : 'left'}">${clsLeft != null ? sg + Math.abs(clsLeft).toFixed(1) : ''}</span><span style="font-size:9px;display:inline-block;width:52px;padding-left:6px;box-sizing:border-box"><b>${sg}${usd(Math.abs(un))}</b></span></td>` +
-            `<td colspan="6" class="bld-muted" style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><button type="button" class="bld-btn sm alt" data-unal="${esc(b)}" data-mode="${over ? 'trim' : 'spread'}"${can ? '' : ' disabled'} style="margin-right:6px;padding:0 6px;font-size:9px" title="${can ? (over ? 'Take the excess off the stocks you hold in this class that have no % typed, in proportion to what you hold: ' + nb + ' stock' + (nb === 1 ? '' : 's') + ', about ' + usd(Math.abs(un) / nb) + ' each' : 'Share it equally between the stocks in this class that have no % typed: ' + nb + ' stock' + (nb === 1 ? '' : 's') + ', about ' + usd(un / nb) + ' each') : (over ? 'No held stock without a typed % to trim: lower a % yourself' : 'No stock without a typed % to give it to: type a % on one')}">${over ? 'Trim evenly' : 'Spread equally'}</button>${tgtD > 0 ? 'picks are ' + (mTot / tgtD * 100).toFixed(1) + '% of the ' + esc(CLS_ABBR[b] || b) + ' target (' + usd(mTot) + ' vs ' + usd(tgtD) + ')' : 'picks ' + usd(mTot) + ' with a target of $0'}</td></tr>`;
+            `<td colspan="6" class="bld-muted" style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><button type="button" class="bld-btn sm alt" data-unal="${esc(b)}" data-mode="${over ? 'trim' : 'spread'}"${can ? '' : ' disabled'} style="margin-right:6px;padding:0 6px;font-size:9px" title="${can ? (over ? 'Take the excess off the stocks you hold in this class that have no % typed, in proportion to what you hold: ' + nb + ' stock' + (nb === 1 ? '' : 's') + ', about ' + usd(Math.abs(un) / nb) + ' each' : 'Share it equally between the stocks in this class that have no % typed: ' + nb + ' stock' + (nb === 1 ? '' : 's') + ', about ' + usd(un / nb) + ' each') : (over ? 'No held stock without a typed % to trim: lower a % yourself' : 'No stock without a typed % to give it to: type a % on one')}">${over ? 'Trim evenly' : 'Spread equally'}</button>${tgtD > 0 ? 'picks are ' + (lTot / tgtD * 100).toFixed(1) + '% of the ' + esc(lName) + ' target (' + usd(lTot) + ' vs ' + usd(tgtD) + ')' : esc(lName) + ' picks ' + usd(lTot) + ' with a target of $0'}</td></tr>`;
         }
       }
       side[b === 'Equities' ? 'right' : 'left'] += t;

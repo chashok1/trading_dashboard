@@ -165,3 +165,9 @@ and the class header % is green within it. A target taken from holdings is a fix
 
 `applyBought` restores the saved Buy $ (less shares bought since) only on amounts the user set. On a pick whose amount the Builder
 works out itself (`autoAmt`), restoring it fought the recalculation after a Target change: the preview repeated until the next Save.
+
+## Picks grid totals under a filter (2026-12-03)
+
+Class header totals and the "Left to set" / "Over target" line count every pick in the class, whatever the filters show. With a sector
+selected, the line is about that sector: its target against all picks and holdings in it (no target = no line), and Spread equally /
+Trim evenly share only that gap among that sector's stocks.
