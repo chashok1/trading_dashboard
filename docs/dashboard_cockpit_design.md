@@ -620,3 +620,10 @@ table: `GET /api/cockpit/macro-week` (`api/routers/cockpit.py`) -> `web/macro_we
   The 9-day figure arrives with the nightly job, so it shows from the next data load. Unavailable if older than the previous trading day.
 - `hedge_removal_rally` / `rally_fuel_spent` read daily closes from `hist_td` (not `drv_quote`, whose dates are offset).
 - `event_hedging` compares the 9-day VIX with the VIX close of the same day.
+
+## Risk Dial: S&P trend rules (2026-12-04)
+
+- `spx_below_20d` (weight 0): while the latest S&P price is under its 20-day average, the dial reads no better than Caution (79). Code: `etl/derive_risk_dial.py` (`spx_vs_average`, `CAUTION_CAP_GAUGES`); switch off with `ref_risk_gauge.is_active`.
+- A line under the dial says when it is held, and a second line says when the S&P is under its 50-day average (information only).
+- Evidence (S&P 2016-06 to 2026-12, 19 falls of 7%+): all 19 flagged, typically after 3.4% down; about 2 in 3 warnings saw no further 3% fall within 20 days; daily swings about twice as big while on.
+- `futures_down` (weight 0): S&P / Nasdaq 100 / Russell 2000 futures before 9:30 ET, the indexes themselves from 9:30 (Yahoo, `cache_futures_quote`, `etl/yahoo_fetch.py::fetch_futures_quotes`, fetched with the 8:00 / 9:00 / 9:15 AM pre-market fetches, the 10:00 AM / 3:00 PM intraday fetches and the on-screen refresh) against the previous close; any down `rd_futures_down_pct` (1.0) or more holds the dial at Caution. Prices older than 6 hours are ignored. The 1% level is untested.

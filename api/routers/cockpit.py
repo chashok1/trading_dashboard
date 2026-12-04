@@ -271,6 +271,40 @@ def _gauge_exposure(session, d, gauge_key: str, total_value: Optional[float]) ->
     }
 
 
+def _spx_trend_note(session, d) -> Optional[str]:
+    """2026-12-04, user: one line under the Risk Dial when the S&P is below its 50-day average. Display only -- never
+    changes the dial's number."""
+    from etl.derive_risk_dial import spx_vs_average
+    v = spx_vs_average(session, d, 50)
+    if v is None or v[0] >= v[1]:
+        return None
+    return f"S&P is {(1 - v[0] / v[1]) * 100:.1f}% below its 50-day average ({v[1]:,.0f})."
+
+
+def _spx_cap_note(gauges: list, evaluable_weight: float, fired_weight: float) -> Optional[str]:
+    """Why the dial is held at Caution, when the 20-day or the futures rule is on."""
+    from etl.derive_risk_dial import CAUTION_CAP_GAUGES
+    on = [x for x in gauges if x.get("key") in CAUTION_CAP_GAUGES and x.get("fired") is True]
+    if not on:
+        return None
+    raw = round(100 * (1 - fired_weight / evaluable_weight)) if evaluable_weight else None
+    held = f"Held at Caution (would be {raw})" if raw is not None and raw > 79 else "Caution or lower"
+    return f"{held}: " + "; ".join(str(x.get("detail")) for x in on) + "."
+
+
+def _futures_line(session, d) -> Optional[dict]:
+    """The futures line on the Risk Dial: read live, so it is as new as the last fetch."""
+    from etl.derive_risk_dial import futures_state
+    f = futures_state(session, d)
+    if f is None:
+        return None
+    worst = min(p for _n, p in f["items"])
+    level = "old" if not f["fresh"] else "red" if worst <= -f["down_pct"] else "amber" if worst < 0 else "green"
+    t = f["time"].astimezone()
+    when = f"{t:%b} {t.day} {t.hour % 12 or 12}:{t:%M %p}"
+    return {"items": [{"name": n, "pct": round(p, 2)} for n, p in f["items"]], "time": when, "level": level, "kind": f["kind"]}
+
+
 @router.get("/api/cockpit/risk-dial")
 def get_risk_dial(date: Optional[str] = Query(None)):
     d = _resolve_date(date)
@@ -340,6 +374,10 @@ def get_risk_dial(date: Optional[str] = Query(None)):
                 stale_as_of = fresh["as_of"]
                 break
 
+        trend_note = _spx_trend_note(s, d)
+        futures = _futures_line(s, d)
+        cap_note = _spx_cap_note(gauges, evaluable_weight, fired_weight)
+
         size_phrase = _RISK_SIZE_PHRASE.get(risk_label, "")
         if fired:
             top2 = fired[:2]
@@ -368,6 +406,9 @@ def get_risk_dial(date: Optional[str] = Query(None)):
             "suggested_size_multiplier": round(risk_budget / 100.0, 2) if risk_budget is not None else None,
             "spx_avg_daily_pct_10d": spx_avg_daily_pct_10d,
             "stale_as_of": stale_as_of,
+            "trend_note": trend_note,
+            "cap_note": cap_note,
+            "futures": futures,
         }
 
 

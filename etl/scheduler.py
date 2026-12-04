@@ -1028,10 +1028,10 @@ def maybe_run_perf_base_fetch() -> None:
         state.write_text(this_month, encoding="utf-8")
 
 
-# 2026-11-10, user-directed: pre-market / after-hours prices (display only, cache_ext_quote). Four fetches on trading days:
-# 8:00 and 9:00 AM ET (pre-market) and 5:00 PM ET (after-hours). A missed slot is caught up inside its own window only.
+# 2026-11-10, user-directed: pre-market / after-hours prices (display only, cache_ext_quote). Five fetches on trading days:
+# 8:00, 9:00 and 9:15 AM ET (pre-market, which also bring the index futures for the Risk Dial) and 5:00 PM ET (after-hours). A missed slot is caught up inside its own window only.
 # 2026-11-21, user-directed: a fourth fetch at 8:05 PM ET, just after Yahoo's after-hours session closes, for the final after-hours price.
-_EXT_QUOTE_SLOTS = [((8, 0), (9, 30)), ((9, 0), (9, 30)), ((17, 0), (20, 0)), ((20, 5), (22, 0))]   # (start, last time it may still run)
+_EXT_QUOTE_SLOTS = [((8, 0), (9, 30)), ((9, 0), (9, 30)), ((9, 15), (9, 30)), ((17, 0), (20, 0)), ((20, 5), (22, 0))]   # (start, last time it may still run)
 _ext_quote_done_today: set = set()
 
 
@@ -1116,6 +1116,8 @@ def maybe_run_hourly_quote_refresh() -> None:
             log.info("scheduler: intraday Yahoo price refresh skipped -- quotes already fresh (%.0f min old)",
                      float(age_s) / 60)
             _hourly_quote_done_today.update((today, t) for t in overdue)
+            from etl.yahoo_fetch import refresh_futures_and_dial
+            refresh_futures_and_dial()   # the fresh prices came without futures
             return
     except Exception:
         log.exception("scheduler: freshness check failed; refreshing anyway")

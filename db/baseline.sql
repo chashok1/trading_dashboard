@@ -9763,3 +9763,43 @@ CREATE TABLE IF NOT EXISTS meta_quad_import_log (
     changes     JSONB NOT NULL,
     undone_at   TIMESTAMPTZ
 );
+
+-- 2026-12-04, user: S&P below its 20-day average holds the Risk Dial at Caution or lower (weight 0: takes no points).
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+('spx_below_20d', 'S&P below 20-day average', 0, TRUE, 'trend', 'holds the dial at Caution or lower; takes no points')
+ON CONFLICT (gauge_key) DO NOTHING;
+UPDATE ref_risk_gauge SET help = E'The S&P is trading below its average of the last 20 days.\n- Fires when: the latest S&P price is under that average.\n- Why it matters: over about 10 years, daily swings were about twice as big while it was on.\n- It often turns out to be a false alarm.',
+  how_helps = 'Keeps today''s trades smaller while the market is weak: the dial reads no better than Caution.'
+WHERE gauge_key = 'spx_below_20d' AND help IS NULL;
+
+-- 2026-12-04, user: ETF Pro net short and the Signal Strength list gauges switched on (once; a later switch-off by hand stays).
+UPDATE ref_risk_gauge SET is_active = TRUE, help = E'Hedgeye''s ETF Pro list has no more longs than shorts.
+- Fires when: ETF Pro longs minus shorts is zero or less.
+- Why it matters: the list is no longer leaning bullish.',
+  how_helps = 'A caution sign for new buys: Hedgeye''s ETF list has stopped leaning bullish.'
+WHERE gauge_key = 'etf_net_short' AND (help IS NULL OR help LIKE '%(Inactive.)%');
+UPDATE ref_risk_gauge SET is_active = TRUE, help = E'Hedgeye''s Signal Strength long list is shrinking fast.
+- Fires when: it is 40% or more below its high of the last 4 weeks.
+- Why it matters: fewer strong stocks means weaker market support.',
+  how_helps = 'A caution sign for new stock buys: far fewer stocks are on the strong list.'
+WHERE gauge_key = 'sss_book_collapse' AND (help IS NULL OR help LIKE '%(Inactive.)%');
+
+-- 2026-12-04, user: stock index futures (S&P, Nasdaq, Russell 2000) as they trade now, for the Risk Dial. Not part of drv_quote.
+CREATE TABLE IF NOT EXISTS cache_futures_quote (
+    tos_symbol TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    last_price NUMERIC NOT NULL,
+    prev_close NUMERIC NOT NULL,
+    pct_change NUMERIC NOT NULL,       -- (last_price / prev_close - 1) * 100
+    quote_time TIMESTAMPTZ NOT NULL,   -- time of the newest 5-minute bar
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO ref_settings (setting_name, setting_value, description) VALUES
+    ('rd_futures_down_pct', '1.0', 'Risk Dial futures_down: any index future down this %% or more holds the dial at Caution.')
+ON CONFLICT (setting_name) DO NOTHING;
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+('futures_down', 'Futures or market down', 0, TRUE, 'trend', 'holds the dial at Caution or lower; takes no points')
+ON CONFLICT (gauge_key) DO NOTHING;
+UPDATE ref_risk_gauge SET help = E'S&P, Nasdaq or Russell 2000 are well below their previous close right now: futures before 9:30, the indexes after.\n- Fires when: any of the three is down 1% or more (price no older than 6 hours).\n- Why it matters: it describes the market as it is now; it does not predict the day.',
+  how_helps = 'Keeps new trades smaller while the market is sharply lower.'
+WHERE gauge_key = 'futures_down' AND help IS NULL;

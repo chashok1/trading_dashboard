@@ -1101,6 +1101,10 @@ def fetch_hourly_quotes() -> dict:
         tickers = _get_all_symbols()
         logger.info("Hourly quote refresh: OHLCV for %d symbols...", len(tickers))
         cache_result = _fetch_ohlcv_to_cache(tickers)
+        try:
+            logger.info("Futures refresh: %s", fetch_futures_quotes())
+        except Exception as ex:
+            logger.error("Futures refresh error: %s", ex)
 
         from etl.derive import derive_all, get_anchor_date
         with session_scope() as s:
@@ -1127,7 +1131,8 @@ def fetch_ext_quotes() -> dict:
     5-minute bars with prepost=True for the last 5 days. The newest bar decides the session: before 9:30 ET = PRE (measured from the
     previous regular close), at/after that day's close (16:00 ET, 13:00 on early-close days) = POST (measured from the last regular
     bar of the same day), otherwise the market is open and the symbol is skipped. Writes cache_ext_quote only: no hist_y row, no derive, nothing the rules or the Final Call read.
-    Indices, futures, FX and FRED series have no extended hours and simply get no row."""
+    Indices, futures, FX and FRED series have no extended hours and simply get no row.
+    2026-12-04: a pre-market run also fetches the index futures and recalculates the Risk Dial (refresh_futures_and_dial)."""
     global _fetch_running
     if _is_any_fetch_running():
         return {"skipped": True, "reason": "fetch_running"}
@@ -1146,6 +1151,10 @@ def fetch_ext_quotes() -> dict:
             c_ = close_time(d, early)
             return (c_.hour, c_.minute)
 
+        from zoneinfo import ZoneInfo
+        now_et = datetime.now(ZoneInfo("America/New_York"))
+        if now_et.weekday() < 5 and (now_et.hour, now_et.minute) < (9, 30):
+            refresh_futures_and_dial()   # first: quick, and the long fetch below must not delay the dial
         tickers = _get_all_symbols()
         fetched_at = datetime.now(timezone.utc)
         for i in range(0, len(tickers), 100):
@@ -1288,3 +1297,78 @@ def ext_weekend_catchup_due(now_et, last_fetched_at) -> bool:
     last_day = previous_trading_day(now_et.date())
     cutoff = datetime.combine(last_day, close_time(last_day), tzinfo=now_et.tzinfo) + timedelta(hours=4)
     return last_fetched_at is None or last_fetched_at < cutoff
+
+
+# ---------------------------------------------------------------------------
+# Stock index futures (2026-12-04, user): current conditions for the Risk Dial.
+# ---------------------------------------------------------------------------
+FUTURES = [("/ES", "ES=F", "S&P"), ("/NQ", "NQ=F", "Nasdaq 100"), ("/RTY", "RTY=F", "Russell 2000")]
+# From the 9:30 open the line shows the indexes themselves (keys without a leading "/").
+INDEXES = [("SPX", "^GSPC", "S&P 500"), ("NDX", "^NDX", "Nasdaq 100"), ("RUT", "^RUT", "Russell 2000")]
+
+
+def _market_quote_set(now_et) -> list:
+    """Futures before 9:30 ET (and on days the market is closed), the indexes from 9:30 on a trading day."""
+    from etl.market_date import is_trading_day
+    opened = is_trading_day(now_et.date()) and (now_et.hour, now_et.minute) >= (9, 30)
+    return INDEXES if opened else FUTURES
+
+
+def fetch_futures_quotes() -> dict:
+    """Newest 5-minute price of the three index futures (from 9:30: the indexes) against the previous daily close ->
+    cache_futures_quote only (no hist rows, not part of drv_quote). No schedule or lock of its own: it runs as part of the pre-market and intraday
+    price fetches."""
+    try:
+        import yfinance as yf
+    except ImportError:
+        return {"error": "yfinance not installed"}
+    try:
+        from zoneinfo import ZoneInfo
+        wanted = _market_quote_set(datetime.now(ZoneInfo("America/New_York")))
+        tickers = [f[1] for f in wanted]
+        bars = yf.download(tickers, period="2d", interval="5m", progress=False, auto_adjust=False, group_by="ticker")
+        days = yf.download(tickers, period="7d", interval="1d", progress=False, auto_adjust=False, group_by="ticker")
+        rows = []
+        for sym, yt, name in wanted:
+            try:
+                c = bars[yt]["Close"].dropna()
+                idx = c.index.tz_convert("America/New_York") if c.index.tz is not None else c.index
+                last_ts, last = idx[-1], float(c.iloc[-1])
+                prior = [float(v) for t, v in days[yt]["Close"].dropna().items() if t.date() < last_ts.date()]
+                if not prior:
+                    continue
+                rows.append(dict(s=sym, n=name, px=last, prev=prior[-1], pct=(last / prior[-1] - 1) * 100,
+                                 qt=last_ts.to_pydatetime(), fa=datetime.now(timezone.utc)))
+            except Exception as ex:
+                logger.warning("Futures parse error %s: %s", yt, ex)
+        if rows:
+            with session_scope() as s:
+                s.execute(text("""
+                    INSERT INTO cache_futures_quote (tos_symbol, name, last_price, prev_close, pct_change, quote_time, fetched_at)
+                    VALUES (:s, :n, :px, :prev, :pct, :qt, :fa)
+                    ON CONFLICT (tos_symbol) DO UPDATE SET name=EXCLUDED.name, last_price=EXCLUDED.last_price,
+                        prev_close=EXCLUDED.prev_close, pct_change=EXCLUDED.pct_change, quote_time=EXCLUDED.quote_time,
+                        fetched_at=EXCLUDED.fetched_at
+                """), rows)
+        return {"ok": len(rows), "errors": len(wanted) - len(rows)}
+    except Exception as ex:
+        logger.error("Futures quote refresh error: %s", ex)
+        return {"error": str(ex)}
+
+
+def refresh_futures_and_dial() -> dict:
+    """Futures fetch, then only the Risk Dial recalculated (for the paths that don't re-derive everything). Never raises."""
+    try:
+        result = fetch_futures_quotes()
+        if result.get("ok"):
+            from etl.derive import get_anchor_date
+            from etl.derive_market_stat import derive_market_stat
+            with session_scope() as s:
+                anchor = get_anchor_date(s)
+                if anchor:
+                    derive_market_stat(s, anchor)
+        logger.info("Futures refresh: %s", result)
+        return result
+    except Exception as ex:
+        logger.error("Futures refresh error: %s", ex)
+        return {"error": str(ex)}

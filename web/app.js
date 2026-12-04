@@ -433,6 +433,15 @@ document.addEventListener('mouseout', e => {
   if (tip) tip.style.display = 'none';
 });
 
+// 2026-12-04, user: how stock index futures (from 9:30: the indexes) are doing right now (green up, amber down, red down past the hold level, grey old).
+function _rdFuturesHtml(f) {
+  if (!f || !f.items || !f.items.length) return '';
+  const nums = f.items.map(i => `${escapeHtml(i.name)} <b class="${i.pct < 0 ? 'rd-fut-dn' : 'rd-fut-up'}">${i.pct > 0 ? '+' : ''}${i.pct.toFixed(1)}%</b>`).join(' &middot; ');
+  const kind = escapeHtml(f.kind || 'Futures');   // Futures before 9:30, Market (the indexes) after
+  const when = f.level === 'old' ? `${kind} (old, ${escapeHtml(f.time)})` : `${kind} ${escapeHtml(f.time)}`;
+  return `<div class="rd-fut rd-fut-${f.level}" title="Against the previous close. Describes conditions now; it does not predict the day.">${when}: ${nums}</div>`;
+}
+
 async function loadRiskDial() {
   const body = $('riskDialBody');
   if (!body) return;
@@ -574,6 +583,9 @@ async function loadRiskDial() {
         </div>
         ${spxVbarHtml}
       </div>
+      ${_rdFuturesHtml(r.futures)}
+      ${r.cap_note ? `<div class="rd-trend-note" title="While the S&amp;P is below its 20-day average, or stock futures / indexes are sharply down, the dial reads no better than Caution.">${escapeHtml(r.cap_note)}</div>` : ''}
+      ${r.trend_note ? `<div class="rd-trend-note" title="For information only: it does not change the Risk Dial number.">${escapeHtml(r.trend_note)}</div>` : ''}
       <div class="rd-gauge-list">${firedHtml}${amberHtml}</div>
       <div class="rd-bottom-row">
         <span class="rd-quiet-toggle" onclick="document.getElementById('rdQuietList').classList.toggle('open')">Quiet gauges (${(r.quiet || []).length})</span>

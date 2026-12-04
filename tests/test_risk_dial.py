@@ -5,7 +5,7 @@ Pure-Python, no DB. Covers etl/derive_risk_dial.py::compute_budget /
 _risk_label: weight arithmetic, None gauges excluded from both numerator and
 denominator, and every budget->label boundary (29/30, 54/55, 79/80).
 """
-from etl.derive_risk_dial import compute_budget, _risk_label, _g_oil_shock, _g_credit_stress
+from etl.derive_risk_dial import _g_futures_down, compute_budget, _risk_label, _g_oil_shock, _g_credit_stress
 
 
 def _g(key, fired, weight):
@@ -349,3 +349,24 @@ def test_cross_tomorrow_flat_and_calm_history():
     t = cross_tomorrow(big)
     assert t is not None and set(t) >= {"gap", "cross", "already", "max_move"}
     assert cross_tomorrow([0.001] * 10) is None          # too little history
+
+
+def test_below_20_day_average_holds_dial_at_caution():
+    summary = compute_budget([{"key": "x", "fired": False, "weight": 10},
+                              {"key": "spx_below_20d", "fired": True, "weight": 0}])
+    assert summary["risk_budget"] == 79 and summary["risk_label"] == "CAUTION"
+
+
+def test_caution_hold_never_raises_a_weaker_dial():
+    summary = compute_budget([{"key": "x", "fired": True, "weight": 5}, {"key": "y", "fired": False, "weight": 5},
+                              {"key": "spx_below_20d", "fired": True, "weight": 0}])
+    assert summary["risk_budget"] == 50 and summary["risk_label"] == "DEFENSIVE"
+
+
+def test_futures_down_holds_only_on_a_current_price():
+    ctx = {"futures": {"items": [("S&P", -0.4), ("Nasdaq", -1.2)], "fresh": True, "down_pct": 1.0}}
+    assert _g_futures_down(ctx)[0] is True
+    assert _g_futures_down({"futures": dict(ctx["futures"], kind="Market")})[2].startswith("market ")
+    assert _g_futures_down({"futures": dict(ctx["futures"], fresh=False)})[0] is None
+    assert compute_budget([{"key": "futures_down", "fired": True, "weight": 0},
+                           {"key": "x", "fired": False, "weight": 4}])["risk_label"] == "CAUTION"

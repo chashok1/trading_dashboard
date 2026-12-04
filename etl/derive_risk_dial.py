@@ -522,10 +522,10 @@ def _build_market_read_context(session: Session, as_of_date: date) -> dict:
         "WHERE source_code = 'RR' AND as_of_date <= :d ORDER BY as_of_date DESC LIMIT 3"
     ), {"d": as_of_date}).fetchall()
 
-    sss_total_rows = session.execute(text(
-        "SELECT as_of_date, n_rows FROM drv_sss_breadth "
-        "WHERE sector = '_TOTAL' AND as_of_date <= :d ORDER BY as_of_date DESC LIMIT 4"
-    ), {"d": as_of_date}).fetchall()
+    sss_total_rows = session.execute(text(   # the last 4 calendar weeks (rows are daily)
+        "SELECT as_of_date, n_rows FROM drv_sss_breadth WHERE sector = '_TOTAL' "
+        "AND as_of_date <= :d AND as_of_date >= :since ORDER BY as_of_date DESC"
+    ), {"d": as_of_date, "since": as_of_date - timedelta(days=28)}).fetchall()
 
     conflict_rows = session.execute(text(
         "SELECT theme FROM drv_theme_stance WHERE as_of_date = :d AND quad_conflict"
@@ -1427,8 +1427,8 @@ def _g_etf_net_short(ctx):
 def _g_sss_book_collapse(ctx):
     mr = ctx.get("market_read") or {}
     rows = mr.get("sss_total_rows") or []
-    if not rows:
-        return None, None, "SSS breadth unavailable"
+    if not rows or (rows[0][0] - rows[-1][0]).days < 21:
+        return None, None, "SSS breadth unavailable (needs about 4 weeks of history)"
     cur = rows[0][1]
     high4 = max(n for _d, n in rows if n is not None)
     pct = mr.get("settings", {}).get("rd_sss_collapse_pct", 40)
@@ -1639,6 +1639,81 @@ GAUGES: list[tuple[str, Callable]] = [
 ]
 
 
+def spx_vs_average(session: Session, as_of_date: date, n: int) -> Optional[tuple]:
+    """(S&P price, average of the last n daily closes up to the date), or None when history is short. On the latest date the
+    price is today's live one (drv_quote); on an older date it is that day's close (drv_quote rows of past dates can hold a
+    later price)."""
+    rows = session.execute(text("""
+        SELECT DISTINCT ON (export_date) export_date, last_price FROM hist_td
+        WHERE tos_symbol = 'SPX' AND last_price IS NOT NULL AND export_date <= :d
+        ORDER BY export_date DESC, sequence DESC LIMIT :n
+    """), {"d": as_of_date, "n": n}).all()
+    if len(rows) < n:
+        return None
+    last = float(rows[0][1])
+    if as_of_date == session.execute(text("SELECT MAX(export_date) FROM hist_td")).scalar():
+        live = session.execute(text("SELECT last_price FROM drv_quote WHERE tos_symbol = 'SPX' AND as_of_date = :d"),
+                               {"d": as_of_date}).scalar()
+        if live is not None:
+            last = float(live)
+    return last, sum(float(r[1]) for r in rows) / n
+
+
+def _g_spx_below_20d(ctx):
+    """2026-12-04, user: S&P below its 20-day average. Weight 0 -- it takes no points; while on, compute_budget holds the
+    dial at Caution or lower (CAUTION_CAP_GAUGES)."""
+    v = ctx.get("spx_vs_20d")
+    if v is None:
+        return None, None, "not enough S&P history for a 20-day average"
+    last, avg = v
+    gap = (last / avg - 1) * 100
+    side = "below" if last < avg else "above"
+    return last < avg, round(gap, 2), f"S&P {last:,.0f} is {abs(gap):.1f}% {side} its 20-day average ({avg:,.0f})"
+
+
+GAUGES.append(("spx_below_20d", _g_spx_below_20d))
+
+FUTURES_MAX_AGE_MIN = 360   # futures come with the 8:00 / 9:00 / 9:15 / 10:00 / 3:00 price fetches; the longest gap is 5 hours
+
+
+def futures_state(session: Session, as_of_date: date) -> Optional[dict]:
+    """Index futures, or from 9:30 the indexes, as last fetched: {'kind': 'Futures'|'Market', 'items': [(name, pct)],
+    'time': datetime, 'fresh': bool, 'down_pct': float}. Whichever set holds the newest price is used. Current conditions
+    only, so None for any date but the latest one."""
+    if as_of_date != session.execute(text("SELECT MAX(export_date) FROM hist_td")).scalar():
+        return None
+    rows = session.execute(text(
+        "SELECT tos_symbol, name, pct_change, quote_time, EXTRACT(EPOCH FROM (now() - quote_time)) / 60 AS age "
+        "FROM cache_futures_quote ORDER BY CASE tos_symbol WHEN '/ES' THEN 1 WHEN 'SPX' THEN 1 "
+        "WHEN '/NQ' THEN 2 WHEN 'NDX' THEN 2 ELSE 3 END")).all()
+    if not rows:
+        return None
+    futures = max(rows, key=lambda r: r.quote_time).tos_symbol.startswith("/")
+    rows = [r for r in rows if r.tos_symbol.startswith("/") == futures]
+    down = session.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = 'rd_futures_down_pct'")).scalar()
+    return {"kind": "Futures" if futures else "Market", "items": [(r.name, float(r.pct_change)) for r in rows],
+            "time": min(r.quote_time for r in rows),
+            "fresh": max(float(r.age) for r in rows) <= FUTURES_MAX_AGE_MIN, "down_pct": float(down or 1.0)}
+
+
+def _g_futures_down(ctx):
+    """2026-12-04, user: stock index futures well down right now. Weight 0; holds the dial at Caution (CAUTION_CAP_GAUGES)."""
+    f = ctx.get("futures")
+    if f is None or not f["fresh"]:
+        return None, None, "no current futures or index price"
+    worst = min(p for _n, p in f["items"])
+    detail = ", ".join(f"{n} {p:+.1f}%" for n, p in f["items"])
+    kind = f.get("kind", "Futures").lower()
+    return worst <= -f["down_pct"], round(worst, 2), f"{kind} {detail} (holds at {f['down_pct']:.1f}% down)"
+
+
+GAUGES.append(("futures_down", _g_futures_down))
+
+# While one of these is on, the dial reads no better than Caution (79 is the top of that band).
+CAUTION_CAP_GAUGES = {"spx_below_20d", "futures_down"}
+CAUTION_CAP = 79
+
+
 def _risk_label(budget: Optional[int]) -> Optional[str]:
     if budget is None:
         return None
@@ -1669,6 +1744,8 @@ def compute_budget(gauges_fired: list[dict]) -> dict:
             fired_weight += weight
     risk_budget = (round(100 * (1 - fired_weight / evaluable_weight))
                    if evaluable_weight > 0 else None)
+    if risk_budget is not None and any(g.get("fired") and g.get("key") in CAUTION_CAP_GAUGES for g in gauges_fired):
+        risk_budget = min(risk_budget, CAUTION_CAP)
     return {
         "risk_budget": risk_budget,
         "risk_label": _risk_label(risk_budget),
@@ -1689,6 +1766,8 @@ def evaluate_gauges(session: Session, as_of_date: date, extra_ctx: dict) -> tupl
 
     ctx = build_context(session, as_of_date, extra_ctx)
     ctx["vol_breadth"] = extra_ctx.get("vol_breadth")
+    ctx["spx_vs_20d"] = spx_vs_average(session, as_of_date, 20)
+    ctx["futures"] = futures_state(session, as_of_date)
 
     gauges_fired: list[dict] = []
 
