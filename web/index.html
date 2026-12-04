@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trading Dashboard</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261202e">
+  <link rel="stylesheet" href="/static/styles.css?v=20261204b">
   <link rel="stylesheet" href="/static/actionable_pops.css?v=20261112b">
   <!-- dashboard styles live in /static/styles.css (shared with all pages) -->
 </head>
@@ -320,7 +320,7 @@
                Same collapsible header bar as every panel in this column (.msr-section-hdr + .msr-sort-btn arrow, so the
                All / Mid L buttons drive it); web/calendar_panel.js <- GET /api/cockpit/calendar. -->
           <div id="calendarBand">
-            <div class="msr-section-hdr">Calendar<span class="mr-sect-legend" id="calendarLegend"></span><span class="msr-mode-toggle" id="calendarCtl"></span><button class="msr-sort-btn" id="calendarToggle" type="button" title="Collapse/expand panel" aria-label="Collapse Calendar panel">&#9662;</button></div>
+            <div class="msr-section-hdr">Calendar<span class="cal-hdr-today" id="calendarHdrToday"></span><span class="mr-sect-legend" id="calendarLegend"></span><span class="msr-mode-toggle" id="calendarCtl"></span><button class="msr-sort-btn" id="calendarToggle" type="button" title="Collapse/expand panel" aria-label="Collapse Calendar panel">&#9662;</button></div>
             <div id="calendarBody"><div class="msr-loading">Loading&hellip;</div></div>
           </div>
 
@@ -1165,7 +1165,7 @@
   <script src="/static/macro_week.js?v=20261201a" defer></script>
   <script src="/static/positives.js?v=20261125a" defer></script>
   <script src="/static/spx_rv.js?v=20261201a" defer></script>
-  <script src="/static/calendar_panel.js?v=20261203a" defer></script>
+  <script src="/static/calendar_panel.js?v=20261204d" defer></script>
   <script src="/static/today_strip.js?v=20261201c" defer></script>
   <script src="/static/sym_notes_toggle.js?v=20261113a" defer></script>
   <script src="/static/yield_curve.js?v=20261113e" defer></script>

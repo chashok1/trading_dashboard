@@ -19,7 +19,7 @@
   function savedMode() { var v = lsGet(K_MODE) || '', i = v.indexOf(':'); return i > 0 && v.slice(0, i) === todayStr() && v.slice(i + 1) === '2w' ? '2w' : 'month'; }
   var mode = savedMode(), collapsed = savedCollapsed();
   var anchor = null, data = null, sel = null, seq = 0, focusNew = false;
-  // Legend items are filters: a kind clicked off is hidden from the grid and the day list (remembered). Extra keys: dot = grey dots, heavy = HEAVY DAY badge.
+  // Legend items are filters: a kind clicked off is hidden from the grid and the day list (remembered). Extra keys: dot = grey dots, heavy = MAJOR EVENT badge.
   var hidden = (function () { try { return JSON.parse(lsGet('calHidden') || '{}') || {}; } catch (e) { return {}; } })();
   function vis(k) { return !hidden[k]; }
 
@@ -104,7 +104,7 @@
     var dotsHtml = dots.length ? '<div class="cal-dots">' + dots.slice(0, 9).map(function (e) { return '<span title="' + esc(nameTip(e)) + '"></span>'; }).join('') + '</div>' : '';
     var label = mode === '2w' ? DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() : ((d.getDate() === 1 || (k === iso(r.start)) ? MON[d.getMonth()] + ' ' : '') + d.getDate());
     return '<div class="' + cls + '" data-d="' + k + '" title="' + esc(dayTip(k, v)) + '"><div class="cal-dn"><span class="cal-dl">' + label + dotsHtml + '</span>' +
-      (v.heavy && vis('heavy') ? '<span class="cal-heavy">HEAVY DAY</span>' : (k === today ? '<small>today</small>' : '')) + '<span class="cal-plus" data-plus="1" title="Add a note or event">+</span></div>' + chips + more + earnH + '</div>';
+      (v.heavy && vis('heavy') ? '<span class="cal-heavy">MAJOR EVENT</span>' : (k === today ? '<small>today</small>' : '')) + '<span class="cal-plus" data-plus="1" title="Add a note or event">+</span></div>' + chips + more + earnH + '</div>';
   }
 
   // 2026-12-02, user: a day's full list + your notes open in a pop-up beside the day (no panel under the grid). The "+" in a day box opens it
@@ -143,7 +143,7 @@
     var diff = Math.round((d - parse(today)) / 86400000);
     var rel = diff === 0 ? 'today' : diff > 0 ? 'in ' + diff + ' day' + (diff === 1 ? '' : 's') : Math.abs(diff) + ' day' + (diff === -1 ? '' : 's') + ' ago';
     var h = '<div class="cal-dtl"><div class="cal-dtl-h"><b>' + DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() + '</b><span>' + rel + '</span></div>';
-    if (v.heavy && vis('heavy')) h += '<div class="cal-warn"><b>Heavy day.</b> Big releases or a Fed meeting land together. Prices can move more than usual.</div>';
+    if (v.heavy && vis('heavy')) h += '<div class="cal-warn"><b>Major event day.</b> Big releases or a Fed meeting land together. Prices can move more than usual.</div>';
     if (v.holiday && vis('hol')) h += '<div class="cal-row"><i style="--c:' + KIND.hol[1] + '"></i>' + esc(v.holiday) + '</div>';
     if (v.early && vis('hol')) h += '<div class="cal-row"><i style="--c:' + KIND.hol[1] + '"></i>' + esc(v.early) + '</div>';
     ORDER.forEach(function (kind) {
@@ -163,7 +163,33 @@
     return h + '</div>';
   }
 
+  // 2026-12-04, user: while the panel is collapsed its header bar shows today's first two events (hover = the full day; click = open the panel).
+  var hdrDay = null;   // {d, v} of "today", kept so browsing to another month doesn't blank the header
+  function renderHdr() {
+    var el = document.getElementById('calendarHdrToday');
+    if (!el) return;
+    var today = pickDate();
+    if (data && data.start <= today && today <= data.end) hdrDay = { d: today, v: (data.days && data.days[today]) || { events: [] } };
+    if (!collapsed || !hdrDay || hdrDay.d !== today) { el.innerHTML = ''; el.removeAttribute('title'); return; }
+    var v = hdrDay.v, d = parse(today), items = [];
+    if (vis('hol') && (v.holiday || v.early)) items.push(['hol', v.holiday || v.early]);
+    if (vis('note')) (v.notes || []).forEach(function (n) { items.push(['note', n.text]); });
+    // order: releases you picked, then earnings of stocks you own, then the other releases; other companies' earnings are left to the hover
+    var rank = function (e) { return e.kind === 'own' ? 1 : e.picked ? 0 : 2; };
+    (v.events || []).filter(function (e) { return e.kind !== 'earn' && vis(e.kind) && (e.picked || e.kind === 'own' || vis('dot')); })
+      .sort(function (a, b) { return rank(a) - rank(b) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind); })
+      .forEach(function (e) { items.push([e.kind, e.label]); });
+    var h = '<b>' + (today === iso(new Date()) ? 'Today' : MON[d.getMonth()] + ' ' + d.getDate()) + ':</b>';
+    h += items.slice(0, 2).map(function (x) { return '<span class="cal-hev" style="--c:' + KIND[x[0]][1] + '">' + esc(x[1]) + '</span>'; }).join('');
+    if (!items.length) h += '<span class="cal-hnone">nothing scheduled</span>';
+    if (items.length > 2) h += '<span class="cal-hnone">+' + (items.length - 2) + '</span>';
+    if (v.heavy && vis('heavy')) h += '<span class="cal-heavy">MAJOR EVENT</span>';
+    el.innerHTML = h;
+    el.title = dayTip(today, v);
+  }
+
   function render() {
+    renderHdr();
     var host = document.getElementById('calendarBody');
     if (!host) return;
     var r = range(), today = pickDate(), base = parse(anchor);
@@ -182,7 +208,7 @@
     if (lg) lg.innerHTML = ['econ', 'fed', 'exp', 'own', 'earn', 'cal', 'hol', 'note'].map(function (k) {
       return '<span class="cal-lg' + (vis(k) ? '' : ' off') + '" data-kind="' + k + '"' + LT + '><i style="--c:' + KIND[k][1] + '"></i>' + KIND[k][0] + '</span>';
     }).join('') + '<span class="cal-lg' + (vis('dot') ? '' : ' off') + '" data-kind="dot"' + LT + '><i class="cal-dt"></i>Other releases (hover)</span>' +
-      '<span class="cal-lg' + (vis('heavy') ? '' : ' off') + '" data-kind="heavy"' + LT + '><b class="cal-heavy">HEAVY DAY</b></span>' +
+      '<span class="cal-lg' + (vis('heavy') ? '' : ' off') + '" data-kind="heavy"' + LT + '><b class="cal-heavy">MAJOR EVENT</b></span>' +
       (Object.keys(hidden).length ? '<span class="cal-clear" data-clear="1" title="Show everything again">Clear</span>' : '');
     host.innerHTML = '<div class="cal-grid' + (mode === '2w' ? ' cal-strip' : '') + '">' + grid + '</div>';
     renderPop(today);
@@ -273,9 +299,14 @@
     var tg = document.getElementById('calendarToggle');
     function applyCollapse() {
       host.style.display = collapsed ? 'none' : '';
-      if (tg) { tg.innerHTML = collapsed ? '&#9652;' : '&#9662;'; tg.setAttribute('aria-label', (collapsed ? 'Expand' : 'Collapse') + ' Calendar panel'); }
+      band.classList.toggle('cal-collapsed', collapsed);
+      renderHdr();
+      if (tg){ tg.innerHTML = collapsed ? '&#9652;' : '&#9662;'; tg.setAttribute('aria-label', (collapsed ? 'Expand' : 'Collapse') + ' Calendar panel'); }
     }
-    if (tg) tg.addEventListener('click', function () { collapsed = !collapsed; lsSet(K_COL, todayStr() + ':' + (collapsed ? '1' : '0')); applyCollapse(); });
+    function toggle() { collapsed = !collapsed; lsSet(K_COL, todayStr() + ':' + (collapsed ? '1' : '0')); applyCollapse(); }
+    if (tg) tg.addEventListener('click', toggle);
+    var ht = document.getElementById('calendarHdrToday');
+    if (ht) ht.addEventListener('click', function () { if (collapsed) toggle(); });
     applyCollapse();
     var dp = document.getElementById('datePicker');
     if (dp) dp.addEventListener('change', function () { anchor = pickDate(); sel = null; load(); });

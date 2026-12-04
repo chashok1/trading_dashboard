@@ -298,7 +298,7 @@ in `api/routers/cockpit.py`). Two weeks by default, a Month button for the full 
 Display only. Sources: `ref_calendar_event` (economic releases and expirations; types picked in the E.IND picker show as chips, the rest as
 grey dots; the four CPI lines are one "CPI" item), `ref_holiday` / `ref_early_close`, earnings from `/api/dashboard/symbol-earnings`
 (stocks you own one chip each, the rest one combined chip), and the last 4 trading days of each month (same rule as the Risk Dial's
-month_end_window). "Heavy day" = Fed meeting, CPI or the jobs report, or two of GDP/PCE/Fed minutes/expirations/PPI/retail sales together.
+month_end_window). "MAJOR EVENT" badge (named "Heavy day" until 2026-12-04) = Fed meeting, CPI or the jobs report, or two of GDP/PCE/Fed minutes/expirations/PPI/retail sales together.
 "Today" = the real calendar day when the dashboard is on its latest data (within 4 days), else the picked date.
 
 ## Calendar: your own notes / events (2026-12-02)

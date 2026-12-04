@@ -4944,3 +4944,11 @@ body.portfolio-page .act-today { margin: 0 8px; }
 .cal-dtl .cal-row .cal-btn { margin-left: auto; flex: none; }
 .cal-dtl .cal-dim { color: var(--text-2); }
 .cal-dtl .cal-r { margin-left: auto; color: var(--text-2); font-size: 10.5px; text-align: right; }
+/* 2026-12-04: collapsed Calendar = today's first two events in the header bar; the legend and date buttons only act on the grid, so they hide */
+#calendarBand.cal-collapsed #calendarLegend, #calendarBand.cal-collapsed #calendarCtl { display: none; }
+#calendarBand.cal-collapsed #calendarToggle { margin-left: auto; }   /* the date buttons that pushed the arrow right are hidden */
+.cal-hdr-today { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; cursor: pointer; font-size: 9.5px; text-transform: none; letter-spacing: 0; color: var(--text-1); }
+.cal-hdr-today:empty { display: none; }
+.cal-hev { max-width: 160px; overflow: hidden; text-overflow: ellipsis; line-height: 10px; padding: 0 5px; border-radius: 3px; border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); font-weight: 600; }
+.cal-hnone { font-weight: 400; color: var(--text-2); }
+.cal-hdr-today .cal-heavy { font-size: 7px; line-height: 10px; padding: 0 3px; }
