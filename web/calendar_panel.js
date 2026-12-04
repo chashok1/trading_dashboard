@@ -30,6 +30,15 @@
   function parse(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
   function monday(d) { var w = d.getDay(); return addDays(d, w === 0 ? 1 : w === 6 ? 2 : 1 - w); }   // a weekend date shows the coming week
+  function isWeekday(d) { return d.getDay() >= 1 && d.getDay() <= 5; }
+  // 2 weeks (2026-12-03, user): starts on the weekday before the day shown (yesterday; Friday on a Monday or a weekend), 10 weekdays.
+  function twoWeeks(base) {
+    var s = addDays(base, -1);
+    while (!isWeekday(s)) s = addDays(s, -1);
+    var e = s;
+    for (var n = 1; n < 10;) { e = addDays(e, 1); if (isWeekday(e)) n++; }
+    return { start: s, end: e };
+  }
   // "Today" = the real calendar day when the dashboard sits on its latest data (a weekend or a morning before the next load: up to 4 days
   // later), otherwise the date picked. Display only, same idea as the Earnings box.
   function pickDate() {
@@ -41,7 +50,7 @@
 
   function range() {
     var base = parse(anchor);
-    if (mode === '2w') { var s = monday(base); return { start: s, end: addDays(s, 11) }; }
+    if (mode === '2w') return twoWeeks(base);
     var first = new Date(base.getFullYear(), base.getMonth(), 1), last = new Date(base.getFullYear(), base.getMonth() + 1, 0);
     var w = last.getDay(), e2 = addDays(last, w === 6 ? -1 : w === 0 ? -2 : 5 - w);   // the Friday of the last week
     return { start: monday(first), end: e2 };
