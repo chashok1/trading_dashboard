@@ -171,3 +171,8 @@ works out itself (`autoAmt`), restoring it fought the recalculation after a Targ
 Class header totals and the "Left to set" / "Over target" line count every pick in the class, whatever the filters show. With a sector
 selected, the line is about that sector: its target against all picks and holdings in it (no target = no line), and Spread equally /
 Trim evenly share only that gap among that sector's stocks.
+
+## Middle column: all lists, and Quad Any / All (2026-12-04)
+
+"Select all" / "Clear all" tick or untick every list. Next to the Quad favored boxes, Any (default) = Bull in at least one ticked Quad,
+All = Bull in every ticked Quad; it applies to both grids and is remembered in this browser.

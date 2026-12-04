@@ -182,7 +182,15 @@
 
   // ---------------------------------------------------------------- Hedgeye source pool + checks
   function renderSources() {
-    $('srcBox').innerHTML = S.srcList.map(x => `<label><input type="checkbox" data-src="${esc(x.code)}" ${S.sources.includes(x.code) ? 'checked' : ''}> ${esc(x.code)} <span class="bld-muted">${esc(x.label)}</span>${S.srcImported && S.srcImported[x.code] ? ` <span class="bld-muted" title="Last imported ${esc(S.srcImported[x.code])}">${esc(S.srcImported[x.code].slice(5, 7) + '/' + S.srcImported[x.code].slice(8, 10))}</span>` : ''}</label>`).join('');
+    $('srcBox').innerHTML = S.srcList.map(x => `<label><input type="checkbox" data-src="${esc(x.code)}" ${S.sources.includes(x.code) ? 'checked' : ''}> ${esc(x.code)} <span class="bld-muted">${esc(x.label)}</span>${S.srcImported && S.srcImported[x.code] ? ` <span class="bld-muted" title="Last imported ${esc(S.srcImported[x.code])}">${esc(S.srcImported[x.code].slice(5, 7) + '/' + S.srcImported[x.code].slice(8, 10))}</span>` : ''}</label>`).join('') +
+      // 2026-12-04, user: tick or untick every list at once
+      ['all', 'none'].map(k => `<button type="button" data-srcall="${k}" style="border:0;background:none;padding:0;cursor:pointer;color:#1d4ed8;text-decoration:underline;font-size:9px">${k === 'all' ? 'Select all' : 'Clear all'}</button>`).join('');
+    $('srcBox').querySelectorAll('[data-srcall]').forEach(b => b.onclick = () => {
+      const on = b.dataset.srcall === 'all';
+      $('srcBox').querySelectorAll('[data-src]').forEach(i => { i.checked = on; });
+      S.sources = on ? S.srcList.map(x => x.code) : [];
+      loadSourceNames();
+    });
     $('srcBox').querySelectorAll('[data-src]').forEach(c => c.onchange = () => {
       S.sources = [...$('srcBox').querySelectorAll('[data-src]')].filter(i => i.checked).map(i => i.dataset.src);
       loadSourceNames();
@@ -197,6 +205,8 @@
       setFilters({});
     };
     $('srcfQuad').querySelectorAll('input').forEach(c => c.onchange = renderSourceNames);
+    try { if (localStorage.getItem('bld_quadmode') === 'all') $('srcfQuadMode').value = 'all'; } catch (e) { /* ignore */ }
+    $('srcfQuadMode').onchange = () => { try { localStorage.setItem('bld_quadmode', $('srcfQuadMode').value); } catch (e) { /* ignore */ } renderSourceNames(); };
     $('srcfFactor').innerHTML = FACTORS.map(f => `<option value="${f[0]}">${esc(f[1])}</option>`).join('');
     $('srcfFactor').title = FACTOR_TIP;
     $('srcfText').oninput = () => { renderSourceNames(); lookupTyped(); };
@@ -481,6 +491,8 @@
     renderSourceNames();
   }
 
+  // 2026-12-04, user: Quad favored = Bull in Any ticked Quad, or in All of them (the intersection)
+  const quadOk = (n, qsel) => qsel[$('srcfQuadMode').value === 'all' ? 'every' : 'some'](i => (n.quad || [])[i] === 'bull');
   const noSector = n => !n.sector || ['Unmapped', 'Other'].includes(n.sector);   // an equity with no real sector: the 'No sector' row
   // 2026-11-17, user: the same filters also apply to the picked list on the right (a row there = a pick or a holding).
   // The name's sector / quad / style / source come from the names list when it has it, else from the cache of looked-up names.
@@ -496,7 +508,7 @@
     if (!sc && !ind && !fs && !fc && !ff && !tx && !qsel.length && !fa) return true;
     const n = (S.srcNames || []).find(x => x.sym === sym) || S.nameCache[sym] || {};
     return (!fs || (n.sources || []).includes(fs)) &&
-      (!qsel.length || qsel.some(i => (n.quad || [])[i] === 'bull')) &&
+      (!qsel.length || quadOk(n, qsel)) &&
       (!sc || (bucket === 'Equities' && (sc === '__none' ? noSector(n) : n.sector === sc))) && (!ind || n.industry === ind) &&
       (!fc || (fc === '__missing' ? bucket === 'Unmapped' : bucket === fc)) && factorOk(n, ff) &&
       (!tx || sym.toUpperCase().includes(tx)) && actOk(((S.preview || {}).final_calls || {})[sym], fa);
@@ -515,7 +527,7 @@
     const withExact = list => exact ? [exact].concat(list.filter(n => n !== exact)) : list;
     if ($('srcfScope').value === 'picks') return withExact(byRank(all.filter(n => !hidePicked || !picked(n.sym))));
     return withExact(byRank(all).filter(n => (!fs || n.sources.includes(fs)) &&
-      (!qsel.length || qsel.some(i => (n.quad || [])[i] === 'bull')) &&
+      (!qsel.length || quadOk(n, qsel)) &&
       (!sc || (bucketOf(n) === 'Equities' && (sc === '__none' ? noSector(n) : n.sector === sc))) && (!ind || n.industry === ind) &&
       (!fc || (fc === '__missing' ? !bucketOf(n) : bucketOf(n) === fc)) && factorOk(n, ff) &&
       (!tx || n.sym.toUpperCase().includes(tx)) &&
