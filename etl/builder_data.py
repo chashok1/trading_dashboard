@@ -274,10 +274,19 @@ def source_names(session, d: date, sources: list, problems: Optional[list] = Non
     act = {r[0]: {"label": r[1], "code": r[2], "side": r[3]} for r in _q(
         session, "SELECT tos_symbol, final_action, final_code, final_side FROM drv_actionable WHERE as_of_date = :d AND tos_symbol = ANY(:s)",
         {"d": d, "s": sorted(on)}, problems, "drv_actionable")}     # 2026-11-17, user: the Actionable Final Call as a column / filter
+    # 2026-12-03, user: the symbol's hover text -- company name and every Hedgeye list it is on today (ticked here or not)
+    company = dict(_q(session, "SELECT DISTINCT ON (tos_symbol) tos_symbol, company_name FROM hist_y WHERE tos_symbol = ANY(:s) "
+                               "AND company_name IS NOT NULL ORDER BY tos_symbol, snapshot_date DESC",
+                      {"s": sorted(on)}, problems, "hist_y"))
+    today: dict = {}
+    for sym, code, outlook in _q(session, "SELECT tos_symbol, source_code, outlook FROM drv_source_standing "
+                                          "WHERE as_of_date = :d AND on_list AND tos_symbol = ANY(:s) ORDER BY 1, 2",
+                                 {"d": d, "s": sorted(on)}, problems, "drv_source_standing"):
+        today.setdefault(sym, []).append([code, outlook])
     out = []
     for sym in sorted(on):
         out.append(dict(info[sym], sources=sorted(on[sym]), bullish=sym in bull, act=act.get(sym),
-                        pref=sym in pref_syms, mine=sym in mine_syms))
+                        pref=sym in pref_syms, mine=sym in mine_syms, company=company.get(sym), today=today.get(sym) or []))
     return out
 
 

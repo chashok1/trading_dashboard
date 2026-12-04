@@ -329,6 +329,27 @@
     return '<span class="bld-tip" data-tip="Not in chosen list(s)" style="position:absolute;left:0;top:50%;transform:translateY(-50%);color:#64748b;font-size:9px;font-weight:700;line-height:1">&ne;</span>';
   };
   const symCell = (sym, grpHtml) => `<span class="bld-sc"><span class="bld-sct">${symHtml(sym)}</span>${grpHtml == null ? '' : `<span class="bld-scg">${grpHtml}</span>`}${noteIcon(sym, 'lt')}${noteIcon(sym, 'w')}</span>`;
+  // 2026-12-03, user: the hover text of a symbol in the names list
+  function symTip(n) {
+    const b = bucketOf(n), rm = (S.room || {})[n.sym], f = S.flags[n.sym] || {};
+    const room = !S.acct || S.acct === 'ALL' ? 'pick one account to see it' : !b ? 'choose an asset class first' : n.price == null ? 'no price today' : !rm ? '-' :
+      (rm.max > 0 ? usd(rm.max) : 'full') + ' (tightest limit: ' + rm.binding + ')';
+    const notes = [f.lt ? (f.lt.dir === 'AVOID' ? 'long-term AVOID: ' : 'long-term hold: ') + (f.lt.note || '') : '',
+      f.w ? 'watching: ' + (f.w.note || 'no note') : '', f.mine ? 'My stocks: ' + f.mine : ''].filter(Boolean);
+    return n.sym + (n.company ? ' - ' + n.company : '') + String.fromCharCode(10) + bullets(['Price: ' + (n.price == null ? 'none today' : '$' + Number(n.price).toFixed(2)),
+      'Asset class: ' + (b || 'none chosen'), 'Sector: ' + (noSector(n) ? '-' : n.sector), 'Industry: ' + (n.industry || '-'),
+      'Beta: ' + (n.beta == null ? '-' : Number(n.beta).toFixed(2)), 'Style: ' + ((n.styles || []).join(', ') || '-'),
+      'Outlook: ' + (n.outlook || '-'),
+      'Quad view: ' + ((n.quad || []).map((w, i) => w ? 'Q' + (i + 1) + ' ' + w : '').filter(Boolean).join(', ') || '-'),
+      'Hedgeye lists today: ' + ((n.today || []).map(t => t[0] + (t[1] ? ' ' + String(t[1]).toLowerCase() : '')).join(', ') || 'none'),
+      'Room in ' + (S.acct && S.acct !== 'ALL' ? S.acct : 'account') + ': ' + room,
+      'Your notes: ' + (notes.join('; ') || 'none')]);
+  }
+  const symCellTip = n => {      // one tooltip for the whole symbol: the link's and the outlook's own titles are dropped
+    const h = symHtml(n.sym);
+    return symCell(n.sym).replace(h, h.replace(/ title="[^"]*"/g, '')).replace('class="bld-sct"', `class="bld-sct" title="${esc(symTip(n))}"`);
+  };
+
   // 2026-11-18, user: amounts in the grids are bold and dark. Any cell / span whose whole text is a dollar amount gets .bld-amt (CSS in builder.html).
   const AMT_RE = /^[+−-]?\$[\d.,]+[KM]?$/;
   function markAmounts(root) {
@@ -627,7 +648,7 @@
       const st = (n.styles || []).map(t => { const f = STYLE_TO_FACTOR[String(t).toLowerCase()]; const sh = STY_ABBR[String(t).toLowerCase()] || t; return f ? ftag('factor', f, esc(sh), t + '. Filter: ' + ((FACTORS.find(x => x[0] === f) || [])[1] || f) + ' (a group of related tags)') : `<span title="${esc(t)}">${esc(sh)}</span>`; }).join(', ') || '<span class="bld-muted">-</span>';
       const heldNow = on;      // on = already in the picks on the right (held or not)      // 2026-11-19: a stock already on the right is ticked; 2026-12-01, user: the tick can be removed again (same as the x on the right)
       return `<tr><td><input type="checkbox" data-pick="${esc(n.sym)}" ${on ? 'checked' : ''} title="${(!b && !heldNow) ? 'Click: you will be asked to choose an asset class' : (heldNow ? (heldSyms.has(n.sym) ? 'You hold this stock and it is in the picks on the right. Untick to remove it (same as the x there)' : 'In the picks on the right. Untick to remove it (same as the x there)') : 'Add to picks')}"></td>` +
-        `<td>${symCell(n.sym)}${listBtns(n)}</td>${canPickTd(n, b)}<td>${n.sources.map(c => ftag('src', c, esc(c), 'Show only the ' + c + ' list')).join(', ') || '<span class="bld-muted" title="On none of the ticked lists">-</span>'}</td><td>${b ? ftag('cls', b, esc(CLS_ABBR[b] || b), 'Show only ' + b) : cls}</td><td>${(bucketOf(n) === 'Equities' && n.sector && !['Unmapped', 'Other'].includes(n.sector)) ? ftag('sector', n.sector, esc(SEC_ABBR[n.sector] || n.sector), 'Show only ' + n.sector) : '<span class="bld-muted">-</span>'}</td>` +
+        `<td>${symCellTip(n)}${listBtns(n)}</td>${canPickTd(n, b)}<td>${n.sources.map(c => ftag('src', c, esc(c), 'Show only the ' + c + ' list')).join(', ') || '<span class="bld-muted" title="On none of the ticked lists">-</span>'}</td><td>${b ? ftag('cls', b, esc(CLS_ABBR[b] || b), 'Show only ' + b) : cls}</td><td>${(bucketOf(n) === 'Equities' && n.sector && !['Unmapped', 'Other'].includes(n.sector)) ? ftag('sector', n.sector, esc(SEC_ABBR[n.sector] || n.sector), 'Show only ' + n.sector) : '<span class="bld-muted">-</span>'}</td>` +
         `<td>${(n.quad || []).map((w, i) => `<span class="bld-qp ${w || 'none'}${w ? ' bld-ftag' : ''}${w && $('srcfQuad').querySelector('input[value="' + i + '"]:checked') ? ' on' : ''}"${w ? ` data-ftype="quad" data-fval="${i}"` : ''} title="Q${i + 1}: ${w || 'no view'}${w ? ' (click: filter to Quad ' + (i + 1) + ' favored)' : ''}">${w ? 'Q' + (i + 1) : '-'}</span>`).join('')}</td><td class="n">${n.beta == null ? '<span class="bld-muted">-</span>' : n.beta.toFixed(2)}</td><td>${st}</td><td>${actHtml(n.act, n.sym)}</td></tr>`;
     }).join('') || '<tr><td colspan="10" class="bld-muted">No names match.</td></tr>';
     $('srcNamesRows').querySelectorAll('[data-pref]').forEach(b => b.onclick = () => toggleList('pref', b.dataset.pref));
@@ -1106,7 +1127,8 @@
       const sumShown = mine.reduce((a, r) => a + (!r.pk ? 0 : (r.pk.pct != null ? r.pk.pct : ((fin[b] || 0) > 0 && amt && r.pos ? r.pos.value / (amt * fin[b] / 100) * 100 : 0))), 0);
       S.clsTotal[b] = sumShown;   // the class total on screen: a stock picked next may take what is left of 100
       const hdrShare = sumShown > 0 ? sumShown : clsShare;
-      const hdrCls = sumShown > 0 ? (Math.abs(sumShown - 100) < 0.05 ? 'bld-up' : (sumShown > 100 ? 'bld-over' : 'bld-warn')) : '';   // green = exactly 100, amber = short, red = over
+      const onTgt = (fin[b] || 0) > 0 && amt && Math.abs(mTot - amt * fin[b] / 100) <= 500;   // 2026-12-03, user: within $500 of the class target = on target
+      const hdrCls = sumShown > 0 ? (onTgt || Math.abs(sumShown - 100) < 0.05 ? 'bld-up' : (sumShown > 100 ? 'bld-over' : 'bld-warn')) : '';   // green = on target, amber = short, red = over
       // 2026-11-17, user: a blank / 0 class target (once a mix is set) is a target of 0, so any picks there are over the limit
       const zeroTgt = mixSet && BUCKETS.includes(b) && !((fin[b] || 0) > 0);
       const overCls = sumPct > 100.5 || ((fin[b] || 0) > 0 && mTot / amt * 100 > fin[b] + 0.5) || (zeroTgt && mTot > Math.min(500, 0.005 * amt));
@@ -1170,7 +1192,7 @@
       // Nothing is bought or sold for you: you type a % on a stock, or press the button (it only changes blank stocks, evenly).
       {
         const tgtD = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : (zeroTgt ? 0 : null);
-        const un = tgtD != null && Math.abs(tgtD - mTot) > (tgtD > 0 ? tgtD * 0.0005 : Math.min(500, 0.005 * amt)) ? tgtD - mTot : 0;   // 2026-11-19, user: the line goes away only when the class adds to 100.0%; any shown difference (0.1% or more) keeps it
+        const un = tgtD != null && Math.abs(tgtD - mTot) > 500 ? tgtD - mTot : 0;   // 2026-12-03, user: no line within $500 (the Gap column's cut-off): prices alone move holdings that much
         if (un) {
           const over = un < 0, col = over ? '#dc2626' : '#2563eb', bk = (res.buckets || {})[b];
           const base = bk ? Math.max(0, (bk.dollars || 0) - (bk.kept_dollars || 0)) : (tgtD || hTot);

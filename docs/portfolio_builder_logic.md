@@ -149,3 +149,14 @@ cut-off as "To plan"; the hover still shows the exact dollars over or short. Rep
 A symbol typed in full in the Symbol box shows as a row even when it is on none of the ticked lists (`GET /api/builder/lookup`),
 and an exact typed symbol ignores the other filters. The tick box is never greyed out: without an asset class, ticking asks for one
 and choosing it picks the name. Limits stay warnings. No price = can be picked, but cannot be turned into shares.
+
+## Symbol hover text in the names list (2026-12-03)
+
+Hovering a symbol in the middle grid lists company, price, asset class, sector, industry, beta, style, outlook, Quad view, today's
+Hedgeye lists (`company` / `today` on `GET /api/builder/source-names`), room left in the account and your notes. Plain hover text,
+no popup (`symTip` in `web/builder.js`).
+
+## Picks grid: within $500 of the class target is on target (2026-12-03)
+
+The "Over target" / "Left to set" line shows only when the picks differ from the class target by more than $500 (the Gap column's cut-off),
+and the class header % is green within it. A target taken from holdings is a fixed %, so price moves alone create small differences.
