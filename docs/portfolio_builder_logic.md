@@ -160,3 +160,8 @@ no popup (`symTip` in `web/builder.js`).
 
 The "Over target" / "Left to set" line shows only when the picks differ from the class target by more than $500 (the Gap column's cut-off),
 and the class header % is green within it. A target taken from holdings is a fixed %, so price moves alone create small differences.
+
+## Endless recalculation after Save (fixed 2026-12-03)
+
+`applyBought` restores the saved Buy $ (less shares bought since) only on amounts the user set. On a pick whose amount the Builder
+works out itself (`autoAmt`), restoring it fought the recalculation after a Target change: the preview repeated until the next Save.

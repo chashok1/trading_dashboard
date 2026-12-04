@@ -556,7 +556,8 @@
       const h = hold[p.sym] || {}, price = h.price || 0, bought = Math.max(0, (h.qty || 0) - S.pickBase[p.sym]) * price;
       const rem = p.amtSaved - bought;
       if (bought > 0 && price && rem < price) done.push(p.sym);
-      else p.amt = bought > 0 ? Math.round(rem) : p.amtSaved;
+      // 2026-12-03: never on an amount the Builder works out itself -- putting the saved one back made it recalculate forever
+      else if (!autoAmt(p)) p.amt = bought > 0 ? Math.round(rem) : p.amtSaved;
     });
     if (done.length) {
       S.picks = S.picks.filter(p => !done.includes(p.sym));
