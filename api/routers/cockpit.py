@@ -3393,6 +3393,7 @@ def get_today_strip(date: Optional[str] = Query(None)):
 # being above it for 3+ days. Display only; never changes the Risk Dial score.
 # ---------------------------------------------------------------------------
 _FLIP_MIN_INVERTED_DAYS = 3
+_OVERSOLD_NOTE_DAYS = 5      # 2026-12-05, user: "Last oversold <date>" shows for one week
 _FLIP_RECENT_DAYS = 10
 
 
@@ -3427,6 +3428,8 @@ def _positives_panic(d, cap, live):
             "LEFT JOIN hist_quote_daily p ON p.source='yfinance' AND p.symbol='^SPX' AND p.obs_date=v.obs_date "
             "WHERE v.source='yfinance' AND v.symbol='^VIX' AND v.obs_date <= :d ORDER BY v.obs_date"
         ), {"d": cap}).all()
+    # 2026-12-05: drop closed-day rows (no S&P close) so "N trading days ago" counts trading days; keep a newer last row.
+    rows = [r for i, r in enumerate(rows) if r[3] is not None or i == len(rows) - 1]
     if len(rows) < 30:
         return None
 
@@ -3505,6 +3508,13 @@ def _hist_line(st, since, what):
             "A better-than-usual sign, not a guarantee.")
 
 
+def _last_oversold(sig) -> str:
+    """" Last oversold Nov 20." when all three marks were true within the last week (not today), else nothing."""
+    recent = sig.iloc[-(_OVERSOLD_NOTE_DAYS + 1):-1]
+    hits = recent[recent]
+    return f" Last oversold {hits.index[-1]:%b} {hits.index[-1].day}." if len(hits) else ""
+
+
 @router.get("/api/cockpit/positives")
 def get_positives(date: Optional[str] = Query(None)):
     """Positives panel (display only). Rows: panic ending (VIX 1M/3M), vol funds buying (realized 1M/3M after a 50%+ gap),
@@ -3576,7 +3586,8 @@ def get_positives(date: Optional[str] = Query(None)):
     # Row 3: fear draining out -- VIX closed back under 30 after being at or above it, and is not bouncing back up.
     # 2026-11-24, user review: it was staying on while VIX ticked up the next day. Backtest (1990+): crosses where VIX rose the next day
     # had no 5-day edge (-0.1%, up 48%), crosses where it kept falling did (+1.3%, up 68%). Uses VIX's own latest close, which can be newer than SPX's.
-    vs = _plus_live(pd.Series([float(x[1]) for x in vix_rows], index=pd.to_datetime([x[0] for x in vix_rows])), "VIX")
+    vs = pd.Series([float(x[1]) for x in vix_rows], index=pd.to_datetime([x[0] for x in vix_rows]))
+    vs = _plus_live(vs[vs.index.isin(spx.index) | (vs.index > spx.index[-1])], "VIX")   # no closed-day rows
     crossv = (vs < 30) & (vs.shift(1) >= 30)
     ci = np.flatnonzero(crossv.to_numpy())
     ci = ci[ci >= len(vs) - 1 - RECENT]
@@ -3591,9 +3602,14 @@ def get_positives(date: Optional[str] = Query(None)):
         elif latest > cross_close:
             txt = (f"Paused. VIX closed under 30 {days_ago} trading day(s) ago ({cross_close:.1f}) but is back up to {latest:.1f}. "
                    "Turns on when it falls back to that level or lower.")
+        elif latest > float(vs.iloc[-4]):
+            # 2026-12-05, user: off while VIX is higher than 3 trading days earlier.
+            txt = (f"Paused. VIX closed under 30 {days_ago} trading day(s) ago but has risen from {float(vs.iloc[-4]):.1f} "
+                   f"to {latest:.1f} over 3 days.")
         else:
             on_v = True
-            txt = f"VIX closed back under 30 {days_ago} trading day(s) ago and is still falling or flat ({latest:.1f}). Fear is draining out."
+            txt = (f"VIX closed back under 30 {days_ago} trading day(s) ago and is not higher than 3 days earlier ({latest:.1f}). "
+                   "Fear is draining out.")
     elif latest >= 30:
         txt = f"Not yet. VIX is {latest:.1f}. Turns on when it closes under 30."
     else:
@@ -3613,19 +3629,17 @@ def get_positives(date: Optional[str] = Query(None)):
     vxs = _plus_live(pd.Series([float(x[1]) for x in vix_rows], index=pd.to_datetime([x[0] for x in vix_rows])), "VIX").reindex(spx_o.index).ffill()
     three = (rsi14 < 30) & (dist200 <= -0.05) & (vxs >= 30)
     entry3 = three & ~three.shift(1, fill_value=False)
-    _i3 = np.flatnonzero(entry3.to_numpy())
-    _n3 = len(spx_o) - 1
-    ago3 = (_n3 - int(_i3[-1])) if (len(_i3) and int(_i3[-1]) >= _n3 - RECENT) else None
     rs, ds, vv = float(rsi14.iloc[-1]), 100 * float(dist200.iloc[-1]), float(vxs.iloc[-1])
-    if ago3 is not None:
-        txt = (f"The S&P 500 hit all three oversold marks {ago3} trading day(s) ago (RSI under 30, 5%+ under its 200-day average, VIX 30+). "
+    now3 = bool(three.iloc[-1])
+    if now3:
+        txt = (f"The S&P 500 is at all three oversold marks (RSI under 30, 5%+ under its 200-day average, VIX 30+). "
                "A bounce usually comes within weeks, not days. Stocks often fall further first. "
-               f"Now: RSI {rs:.0f}, {abs(ds):.1f}% {'under' if ds < 0 else 'over'} its 200-day average, VIX {vv:.1f}.")
+               f"Now: RSI {rs:.0f}, {abs(ds):.1f}% under its 200-day average, VIX {vv:.1f}.")
     else:
         met = [("RSI under 30", rs < 30), ("5%+ under 200-day average", ds <= -5), ("VIX 30+", vv >= 30)]
         txt = (f"Not oversold. RSI {rs:.0f}, {abs(ds):.1f}% {'under' if ds < 0 else 'over'} its 200-day average, VIX {vv:.1f}. "
-               f"Needs all three: {', '.join(n + (' (met)' if ok else '') for n, ok in met)}.")
-    items.append({"key": "market_oversold", "on": ago3 is not None, "title": "Market is oversold", "text": txt,
+               f"Needs all three: {', '.join(n + (' (met)' if ok else '') for n, ok in met)}." + _last_oversold(three))
+    items.append({"key": "market_oversold", "on": now3, "title": "Market is oversold", "text": txt,
                   "history": _hist_line(_fwd_stats(list(entry3[entry3].index), fwd20, START), 1990, "the S&P hitting all three oversold marks")})
 
     # Rows 5-7: the same all-3 oversold rule for Nasdaq-100 (VXN 32+), Russell 2000 (RVX 40+, from the TOS export) and Dow (VXD 30+).
@@ -3653,19 +3667,16 @@ def get_positives(date: Optional[str] = Query(None)):
         dist_ = px / px.rolling(200).mean() - 1
         v_ = vol.reindex(px.index.union(vol.index)).ffill().reindex(px.index)
         three_ = (rsi_ < 30) & (dist_ <= -0.05) & (v_ >= line)
-        ent_ = three_ & ~three_.shift(1, fill_value=False)
-        n_ = len(px) - 1
-        hit_ = np.flatnonzero(ent_.to_numpy())
-        hit_ = hit_[hit_ >= n_ - RECENT]
         r_, d_, v_now = float(rsi_.iloc[-1]), 100 * float(dist_.iloc[-1]), float(v_.iloc[-1])
-        if len(hit_):
-            t_ = (f"{name} hit all three oversold marks {n_ - int(hit_[-1])} trading day(s) ago "
-                  f"(RSI under 30, 5%+ under its 200-day average, {vol_name} {line:g}+). A bounce usually comes within weeks, not days. "
-                  f"Now: RSI {r_:.0f}, {abs(d_):.1f}% {'under' if d_ < 0 else 'over'} its 200-day average, {vol_name} {v_now:.1f}.")
+        now_ = bool(three_.iloc[-1])
+        if now_:
+            t_ = (f"{name} is at all three oversold marks (RSI under 30, 5%+ under its 200-day average, {vol_name} {line:g}+). "
+                  "A bounce usually comes within weeks, not days. "
+                  f"Now: RSI {r_:.0f}, {abs(d_):.1f}% under its 200-day average, {vol_name} {v_now:.1f}.")
         else:
             t_ = (f"Not oversold. RSI {r_:.0f}, {abs(d_):.1f}% {'under' if d_ < 0 else 'over'} its 200-day average, {vol_name} {v_now:.1f}. "
-                  f"Needs all three: RSI under 30, 5%+ under 200-day average, {vol_name} {line:g}+.")
-        items.append({"key": key, "on": bool(len(hit_)), "title": f"{name} is oversold", "text": t_})
+                  f"Needs all three: RSI under 30, 5%+ under 200-day average, {vol_name} {line:g}+." + _last_oversold(three_))
+        items.append({"key": key, "on": now_, "title": f"{name} is oversold", "text": t_})
 
     _oversold_row("nasdaq_oversold", "Nasdaq", "VXN", idx_px["^IXIC"], idx_vol["^VXN"], 32, "$COMP", "$VXN")
     _oversold_row("russell_oversold", "Russell 2000", "RVX", idx_px["^RUT"], idx_vol["RVX"], 40, "RUT", "RVX")
