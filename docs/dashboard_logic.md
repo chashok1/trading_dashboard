@@ -295,6 +295,7 @@ python -m etl.derive      # re-derive for all affected dates
 Panel `#calendarBand`, directly below the Themes grid in the center column (`web/calendar_panel.js`, `GET /api/cockpit/calendar?start&end&date`
 in `api/routers/cockpit.py`). Two weeks by default, a Month button for the full month; Mon-Fri only; click a day for its list under the grid.
 2 weeks (2026-12-03) = 10 weekdays starting on the weekday before today (Friday on a Monday or a weekend); ‹ › move a week.
+Month (2026-12-05) = 25 weekdays starting on the same day, columns rotated to start with its weekday; ‹ › move 5 weeks.
 Display only. Sources: `ref_calendar_event` (economic releases and expirations; types picked in the E.IND picker show as chips, the rest as
 grey dots; the four CPI lines are one "CPI" item), `ref_holiday` / `ref_early_close`, earnings from `/api/dashboard/symbol-earnings`
 (stocks you own one chip each, the rest one combined chip), and the last 4 trading days of each month (same rule as the Risk Dial's

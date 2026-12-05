@@ -33,14 +33,14 @@
   function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function parse(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
-  function monday(d) { var w = d.getDay(); return addDays(d, w === 0 ? 1 : w === 6 ? 2 : 1 - w); }   // a weekend date shows the coming week
   function isWeekday(d) { return d.getDay() >= 1 && d.getDay() <= 5; }
-  // 2 weeks (2026-12-03, user): starts on the weekday before the day shown (yesterday; Friday on a Monday or a weekend), 10 weekdays.
-  function twoWeeks(base) {
+  // Both views start on the weekday before the day shown (yesterday; Friday on a Monday or a weekend): 2 weeks = 10 weekdays
+  // (2026-12-03, user), Month = 25 weekdays = 5 rows whose columns start with that weekday, e.g. Fri Mon Tue Wed Thu (2026-12-05, user).
+  function fromYesterday(base, count) {
     var s = addDays(base, -1);
     while (!isWeekday(s)) s = addDays(s, -1);
     var e = s;
-    for (var n = 1; n < 10;) { e = addDays(e, 1); if (isWeekday(e)) n++; }
+    for (var n = 1; n < count;) { e = addDays(e, 1); if (isWeekday(e)) n++; }
     return { start: s, end: e };
   }
   // "Today" = the real calendar day when the dashboard sits on its latest data (a weekend or a morning before the next load: up to 4 days
@@ -52,22 +52,13 @@
     return gap >= 0 && gap <= 4 ? now : dp.value;
   }
 
-  function range() {
-    var base = parse(anchor);
-    if (mode === '2w') return twoWeeks(base);
-    var first = new Date(base.getFullYear(), base.getMonth(), 1), last = new Date(base.getFullYear(), base.getMonth() + 1, 0);
-    var w = last.getDay(), e2 = addDays(last, w === 6 ? -1 : w === 0 ? -2 : 5 - w);   // the Friday of the last week
-    return { start: monday(first), end: e2 };
-  }
+  function range() { return fromYesterday(parse(anchor), mode === '2w' ? 10 : 25); }
   function weekdays(r) {
     var out = [];
     for (var d = r.start; d <= r.end; d = addDays(d, 1)) if (d.getDay() >= 1 && d.getDay() <= 5) out.push(d);
     return out;
   }
-  function title(r) {
-    if (mode === 'month') { var b = parse(anchor); return MON[b.getMonth()] + ' ' + b.getFullYear(); }
-    return MON[r.start.getMonth()] + ' ' + r.start.getDate() + ' – ' + MON[r.end.getMonth()] + ' ' + r.end.getDate();
-  }
+  function title(r) { return MON[r.start.getMonth()] + ' ' + r.start.getDate() + ' – ' + MON[r.end.getMonth()] + ' ' + r.end.getDate(); }
 
   function nameTip(e) { return e.label + (e.alias && e.alias.toLowerCase() !== e.label.toLowerCase() ? ' (' + e.alias + ')' : '') + (e.detail ? ': ' + e.detail.join(', ') : ''); }
   function chip(kind, text, title2) {
@@ -93,9 +84,9 @@
     if (all > cap) parts.push('<span class="cal-more">+' + (all - cap) + '</span>');
     return '<div class="cal-earn" title="' + esc('Earnings: ' + own.concat(oth).join(', ')) + '">' + parts.join(' ') + '</div>';
   }
-  function cellHtml(d, r, today, inMonth) {
+  function cellHtml(d, r, today, newMonth) {
     var k = iso(d), v = (data && data.days && data.days[k]) || { events: [] };
-    var cls = 'cal-day' + (k === today ? ' cal-today' : '') + (k < today ? ' cal-past' : '') + (!inMonth ? ' cal-out' : '') +
+    var cls = 'cal-day' + (k === today ? ' cal-today' : '') + (k < today ? ' cal-past' : '') +
       (v.holiday ? ' cal-hol' : '') + (k === sel ? ' cal-sel' : '');
     var cap = mode === 'month' ? 3 : 5;
     var evs = (v.events || []).filter(function (e) { return vis(e.kind); });
@@ -108,7 +99,7 @@
     var win = vis('win') && v.window ? '<div class="cal-win">' + v.window.map(function (w) { return '<span style="color:' + winColor(w) + '">' + esc(w.label) + '</span>'; }).join(' · ') + '</div>' : '';
     var more = picked.length > cap ? '<div class="cal-more">+' + (picked.length - cap) + ' more</div>' : '';
     var dotsHtml = dots.length ? '<div class="cal-dots">' + dots.slice(0, 9).map(function (e) { return '<span title="' + esc(nameTip(e)) + '"></span>'; }).join('') + '</div>' : '';
-    var label = mode === '2w' ? DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() : ((d.getDate() === 1 || (k === iso(r.start)) ? MON[d.getMonth()] + ' ' : '') + d.getDate());
+    var label = mode === '2w' ? DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() : ((newMonth ? MON[d.getMonth()] + ' ' : '') + d.getDate());
     return '<div class="' + cls + '" data-d="' + k + '" title="' + esc(dayTip(k, v)) + '"><div class="cal-dn"><span class="cal-dl">' + label + dotsHtml + '</span>' +
       (v.heavy && vis('heavy') ? '<span class="cal-heavy">MAJOR EVENT</span>' : (k === today ? '<small>today</small>' : '')) + '<span class="cal-plus" data-plus="1" title="Add a note or event">+</span></div>' + win + chips + more + earnH + '</div>';
   }
@@ -201,7 +192,7 @@
     renderHdr();
     var host = document.getElementById('calendarBody');
     if (!host) return;
-    var r = range(), today = pickDate(), base = parse(anchor);
+    var r = range(), today = pickDate();
     var ctl = document.getElementById('calendarCtl');
     if (ctl) ctl.innerHTML = '<button type="button" class="cal-btn" data-nav="-1" title="Earlier">&lsaquo;</button>' +
       '<span class="cal-title">' + esc(title(r)) + '</span>' +
@@ -209,9 +200,10 @@
       '<button type="button" class="cal-btn" data-nav="0">Today</button>' +
       '<button type="button" class="cal-btn' + (mode === '2w' ? ' on' : '') + '" data-mode="2w">2 weeks</button>' +
       '<button type="button" class="cal-btn' + (mode === 'month' ? ' on' : '') + '" data-mode="month">Month</button>';
-    // 2 weeks = one strip of 10 weekdays, each headed 'Mon, Nov 30' (no Mon-Fri header row); Month keeps the 5-column grid + header row.
-    var grid = mode === '2w' ? '' : DOW5.map(function (x) { return '<div class="cal-dow">' + x + '</div>'; }).join('');
-    weekdays(r).forEach(function (d) { grid += cellHtml(d, r, today, mode === '2w' || d.getMonth() === base.getMonth()); });
+    // 2 weeks = one strip of 10 weekdays, each headed 'Mon, Nov 30' (no header row); Month keeps the 5-column grid + header row.
+    var first = r.start.getDay() - 1;   // header row starts with the first day's weekday
+    var grid = mode === '2w' ? '' : DOW5.slice(first).concat(DOW5.slice(0, first)).map(function (x) { return '<div class="cal-dow">' + x + '</div>'; }).join('');
+    weekdays(r).forEach(function (d, i, all) { grid += cellHtml(d, r, today, !i || d.getMonth() !== all[i - 1].getMonth()); });
     var lg = document.getElementById('calendarLegend');
     var LT = ' title="Click to hide or show"';
     if (lg) lg.innerHTML = ['econ', 'fed', 'exp', 'win', 'own', 'earn', 'cal', 'hol', 'note'].map(function (k) {
@@ -281,8 +273,7 @@
     if (nav) {
       var n = +nav.getAttribute('data-nav'), b = parse(anchor);
       if (n === 0) anchor = pickDate();
-      else if (mode === '2w') anchor = iso(addDays(b, 7 * n));
-      else anchor = iso(new Date(b.getFullYear(), b.getMonth() + n, 1));
+      else anchor = iso(addDays(b, (mode === '2w' ? 7 : 35) * n));
       sel = null; data = null; render(); load(); return;
     }
     var m = t.closest('[data-mode]');
