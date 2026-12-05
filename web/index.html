@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trading Dashboard</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261204g">
+  <link rel="stylesheet" href="/static/styles.css?v=20261205a">
   <link rel="stylesheet" href="/static/actionable_pops.css?v=20261112b">
   <!-- dashboard styles live in /static/styles.css (shared with all pages) -->
 </head>
@@ -108,6 +108,11 @@
                own body, no sibling needed here anymore. -->
           <section class="cockpit-band" id="riskDialBand">
             <div id="riskDialBody">Loading…</div>
+          </section>
+
+          <!-- 2026-12-05, user-directed: "How careful today" box. Filled by web/market_window.js. -->
+          <section class="cockpit-band" id="marketWindowBand">
+            <div id="marketWindowBody">Loading…</div>
           </section>
 
           <!-- 2026-11-24, user-directed: Positives panel (good signs). Filled by web/positives.js. -->
@@ -1165,7 +1170,8 @@
   <script src="/static/macro_week.js?v=20261201a" defer></script>
   <script src="/static/positives.js?v=20261125a" defer></script>
   <script src="/static/spx_rv.js?v=20261201a" defer></script>
-  <script src="/static/calendar_panel.js?v=20261204d" defer></script>
+  <script src="/static/calendar_panel.js?v=20261205a" defer></script>
+  <script src="/static/market_window.js?v=20261205b" defer></script>
   <script src="/static/today_strip.js?v=20261204a" defer></script>
   <script src="/static/sym_notes_toggle.js?v=20261113a" defer></script>
   <script src="/static/yield_curve.js?v=20261113e" defer></script>
@@ -1175,7 +1181,7 @@
   <script src="/static/retail_panel.js?v=20261113a" defer></script>
   <script src="/static/jobless_panel.js?v=20261019a" defer></script>
   <script src="/static/mktsit_images.js?v=20261019a" defer></script>
-  <script src="/static/collapse_all.js?v=20261121a" defer></script>
+  <script src="/static/collapse_all.js?v=20261205a" defer></script>
   <script src="/static/actionable_pops_dash.js?v=20261203c" defer></script>
   <script src="/static/outlook_changes.js?v=20261113c" defer></script>
   <script src="/static/area_verdicts.js?v=20261111a" defer></script>

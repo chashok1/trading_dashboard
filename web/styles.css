@@ -4954,3 +4954,32 @@ body.portfolio-page .act-today { margin: 0 8px; }
 .cal-hev { max-width: 160px; overflow: hidden; text-overflow: ellipsis; line-height: 10px; padding: 0 5px; border-radius: 3px; border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); font-weight: 600; }
 .cal-hnone { font-weight: 400; color: var(--text-2); }
 .cal-hdr-today .cal-heavy { font-size: 7px; line-height: 10px; padding: 0 3px; }
+
+/* 2026-12-05: "How careful today" box (web/market_window.js) + calendar window labels */
+.cal-win { font-size: 9.5px; font-weight: 700; line-height: 1.25; color: #4f46e5; }
+.mw-hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--text-2); }
+.mw-level { display: flex; justify-content: space-between; align-items: baseline; margin: 5px 0; padding: 4px 8px; border-radius: 5px; font-size: 15px; font-weight: 700; }
+.mw-level small { font-size: 10px; font-weight: 500; }
+.mw-normal { background: #dcfce7; color: #166534; }
+.mw-careful { background: #fef3c7; color: #92400e; }
+.mw-very { background: #fee2e2; color: #991b1b; }
+.mw-major { font-size: 11.5px; font-weight: 700; margin-bottom: 3px; }
+.mw-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.mw-tags span { font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 999px; border: 1px solid #4f46e5; color: #4f46e5; }
+.mw-line { display: flex; gap: 6px; font-size: 11.5px; padding: 1px 0; }
+.mw-line span { flex: 0 0 86px; color: var(--text-2); }
+.mw-line b { font-weight: 600; }
+.mw-note { font-size: 11px; margin-top: 4px; }
+.mw-note ul { margin: 1px 0 0; padding-left: 16px; }
+.mw-warn { margin-top: 4px; font-size: 11px; padding: 3px 7px; border-left: 3px solid #d97706; background: color-mix(in srgb, #d97706 12%, transparent); border-radius: 3px; }
+.mw-gap { border-left-color: #dc2626; background: color-mix(in srgb, #dc2626 10%, transparent); }
+.mw-foot { margin-top: 5px; font-size: 10px; color: var(--text-2); }
+.mw-dlg { width: min(900px, 96vw); max-height: 90vh; border: 1px solid var(--border); border-radius: 8px; padding: 0; background: var(--card-bg); color: var(--text-1); }
+.mw-body { padding: 14px 16px; }
+.mw-body h3 { margin: 0 0 8px; }
+.mw-body h4 { margin: 12px 0 4px; }
+.mw-x { float: right; }
+.mw-tbl { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mw-tbl th, .mw-tbl td { padding: 3px 6px; border-bottom: 1px solid var(--border); text-align: right; }
+.mw-tbl th:first-child, .mw-tbl td:first-child { text-align: left; }
+.mw-tbl tr.mw-few td { color: var(--text-3); }

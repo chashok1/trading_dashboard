@@ -9803,3 +9803,30 @@ ON CONFLICT (gauge_key) DO NOTHING;
 UPDATE ref_risk_gauge SET help = E'S&P, Nasdaq or Russell 2000 are well below their previous close right now (the market chips; before 9:30 their futures).\n- Fires when: any of the three is down 1% or more (price no older than 6 hours).\n- Why it matters: it describes the market as it is now; it does not predict the day.',
   how_helps = 'Keeps new trades smaller while the market is sharply lower.'
 WHERE gauge_key = 'futures_down' AND help IS NULL;
+
+-- 2026-12-05: market windows (etl/market_window.py, docs/market_window_logic.md).
+CREATE TABLE IF NOT EXISTS ref_window_playbook (
+    tag           TEXT PRIMARY KEY,
+    title         TEXT NOT NULL,
+    usual_lean    TEXT,
+    note          TEXT NOT NULL,
+    neg_gamma_note TEXT,
+    calm_note     TEXT,
+    flow_note     TEXT,
+    reliability   TEXT
+);
+CREATE TABLE IF NOT EXISTS drv_market_window (
+    as_of_date     DATE PRIMARY KEY,
+    tags           JSONB NOT NULL,
+    gamma          TEXT,
+    gamma_throttle NUMERIC,
+    flip_line      NUMERIC,
+    flow           TEXT,
+    jumpy          BOOLEAN,
+    score          INTEGER,
+    level          TEXT,
+    lean           TEXT,
+    flags          JSONB,
+    spx_chg_pct    NUMERIC,
+    spx_range_pct  NUMERIC
+);

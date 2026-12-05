@@ -3824,6 +3824,13 @@ def _derive_all_impl(session: Session, as_of_date: date,
         counts["drv_market_stat"] = 0
         try: session.rollback()
         except Exception: pass
+    # 2026-12-05 -- daily record of the market-window box (what it said, what the S&P did). Non-critical.
+    try:
+        from etl.market_window import derive_market_window
+        counts["drv_market_window"] = _safe("drv_market_window", derive_market_window)
+    except Exception:
+        log.exception("derive_market_window import failed (non-fatal)")
+        counts["drv_market_window"] = 0
     # Surface any daily-EOD source (TOSL/TOSD/TOSW/Y) missing at export_date = D
     # on the dashboard / actionable toolbars. Non-fatal; derivation still ran.
     try:

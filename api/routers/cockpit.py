@@ -292,6 +292,23 @@ def _spx_cap_note(gauges: list, evaluable_weight: float, fired_weight: float) ->
     return f"{held}: " + "; ".join(str(x.get("detail")) for x in on) + "."
 
 
+def _live_window_gauge(s, d, gauges: list) -> Optional[dict]:
+    """On the latest data date the "Be very careful" rule follows TODAY, even before the next load re-derives the dial.
+    Updates that gauge in `gauges` and returns the recomputed budget; None on older dates."""
+    from etl.derive import get_anchor_date
+    from etl.derive_risk_dial import compute_budget, load_window_view, window_gauge
+    if d < (get_anchor_date(s) or d):
+        return None
+    reg = s.execute(text("SELECT label, weight, is_active FROM ref_risk_gauge WHERE gauge_key = 'very_careful_day'")).first()
+    if not reg or not reg[2]:
+        return None
+    fired, value, detail = window_gauge(load_window_view(s, d))
+    gauges[:] = [g for g in gauges if g.get("key") != "very_careful_day"]
+    gauges.append({"key": "very_careful_day", "label": reg[0], "fired": fired, "weight": float(reg[1]),
+                   "value": value, "detail": detail})
+    return compute_budget(gauges)
+
+
 @router.get("/api/cockpit/risk-dial")
 def get_risk_dial(date: Optional[str] = Query(None)):
     d = _resolve_date(date)
@@ -307,6 +324,7 @@ def get_risk_dial(date: Optional[str] = Query(None)):
                     "suggested_size_multiplier": None, "spx_avg_daily_pct_10d": None}
 
         gauges = _jsonb(row["gauges_fired"]) or []
+        live_budget = _live_window_gauge(s, d, gauges)
         fired = [g for g in gauges if g.get("fired") is True]
         amber = [g for g in gauges if g.get("fired") is not True and g.get("amber")]
         quiet = [g for g in gauges if g.get("fired") is not True and not g.get("amber")]
@@ -326,8 +344,8 @@ def get_risk_dial(date: Optional[str] = Query(None)):
         for g in fired:
             g["exposure"] = _gauge_exposure(s, d, g["key"], total_value)
 
-        risk_budget = row["risk_budget"]
-        risk_label = row["risk_label"]
+        risk_budget = live_budget["risk_budget"] if live_budget else row["risk_budget"]
+        risk_label = live_budget["risk_label"] if live_budget else row["risk_label"]
         evaluable_weight = sum(g.get("weight") or 0 for g in gauges if g.get("fired") is not None)
         fired_weight = sum(g.get("weight") or 0 for g in fired)
 
@@ -696,8 +714,6 @@ def get_spx_realized_vol(days: int = Query(126, ge=20, le=500), date: Optional[s
 # economic releases / expirations (ref_calendar_event), holidays + 1 PM closes, earnings (held first), and the month-end window.
 # Display only. "picked" = the types chosen in the E.IND picker (dashboard_calendar_types); the rest are returned unpicked (grey dots).
 _CAL_FED = {"Fed Meeting", "FMOC Minutes", "Jackson hole fed speech", "Beige Book"}
-_CAL_HEAVY_ONE = {"Fed Meeting", "NFP"}                                   # a heavy day on their own (CPI joins below)
-_CAL_HEAVY_PAIR = {"GDP", "PCE", "FMOC Minutes", "Monthly Exp", "Qtly Exp", "PPI", "Retail Sales"}   # two on one day = heavy
 _CAL_LABEL = {"NFP": "Jobs report", "Unemp Rate": "Unemployment", "UM Cons": "UMich sentiment", "Fed Meeting": "Fed meeting",
               "FMOC Minutes": "Fed minutes", "Monthly Exp": "Monthly options exp", "Qtly Exp": "Quarterly exp",
               "Vix Expiration": "VIX expiration", "ISM Mfg": "ISM manufacturing", "ISM Svcs": "ISM services",
@@ -732,6 +748,7 @@ def get_calendar(start: str = Query(...), end: str = Query(...), date: Optional[
         raise HTTPException(422, "start/end must be YYYY-MM-DD")
     if b < a or (b - a).days > 62:
         raise HTTPException(422, "range must be 0-62 days")
+    from etl.market_window import TAGS, date_tags, is_major, playbook
     d = _resolve_date(date)
     hol, early = market_calendar()
     with session_scope() as s:
@@ -756,7 +773,7 @@ def get_calendar(start: str = Query(...), end: str = Query(...), date: Optional[
                                   "alias": "Consumer prices (inflation)", "detail": sorted(cats)})
     for k, v in list(days.items()):
         cats = {e["cat"] for e in v["events"]}
-        v["heavy"] = bool(cats & (_CAL_HEAVY_ONE | {"CPI"})) or len(cats & _CAL_HEAVY_PAIR) >= 2
+        v["heavy"] = is_major(cats)
     # 2026-12-01, user-directed: the holiday's own name ("Christmas Day: closed", "Christmas Eve: closes 1 PM")
     with session_scope() as s3:
         hnames = {r[0]: r[1] for r in s3.execute(text("SELECT holiday_date, description FROM ref_holiday WHERE holiday_date BETWEEN :a AND :b"), {"a": a, "b": b}).all()}
@@ -772,6 +789,20 @@ def get_calendar(start: str = Query(...), end: str = Query(...), date: Optional[
             except Exception:
                 t = "early close"
             day(ed)["early"] = (nm(enames.get(ed)) + ": " + t) if nm(enames.get(ed)) else t.capitalize()
+    # 2026-12-05 -- window labels (etl/market_window.py). Monthly / VIX / quarter-end expiry already show as expiration chips.
+    try:
+        with session_scope() as s5:
+            book = playbook(s5)
+        is_open = lambda x: x.weekday() < 5 and x not in hol
+        shown = ("TRIPLE_WITCHING", "PRE_EXPIRY_SUPPORT", "WINDOW_OF_WEAKNESS", "SANTA_RALLY", "NEW_YEAR_MONEY")
+        x = a
+        while x <= b:
+            tags = [t for t in date_tags(x, is_open) if t in shown]
+            if tags:
+                day(x)["window"] = [{"tag": t, "label": TAGS[t], "note": (book.get(t) or {}).get("note")} for t in tags]
+            x += timedelta(days=1)
+    except Exception as e:      # tables missing before init_db
+        log.warning("calendar windows: %s", e)
     for md, lab in _month_end_days(a, b, hol).items():
         if a <= md <= b:
             day(md)["events"].append({"kind": "cal", "label": lab, "cat": lab, "picked": True})
@@ -3625,3 +3656,19 @@ def get_positives(date: Optional[str] = Query(None)):
         if not it.get("history"):
             it.pop("history", None)
     return {"as_of": spx.index[-1].date().isoformat(), "items": items}
+
+
+@router.get("/api/cockpit/market-window")
+def get_market_window(date: Optional[str] = Query(None)):
+    """The "how careful today" box under the Risk Dial. Logic: docs/market_window_logic.md."""
+    from etl.market_window import card
+    d = _resolve_date(date)
+    with session_scope() as s:
+        return card(s, d)
+
+
+@router.get("/api/cockpit/market-window/review")
+def get_market_window_review(since: int = Query(1990, ge=1950, le=2025)):
+    from etl.market_window import history_check, log_check
+    with session_scope() as s:
+        return {"history": history_check(s, since), "record": log_check(s)}

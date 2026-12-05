@@ -319,6 +319,28 @@ def quad_months_rederive_status():
     return dict(_QM_REDERIVE)
 
 
+@router.post("/api/ref/event-dates/import", response_model=dict)
+def import_event_dates(body: dict):
+    """Paste-import calendar event dates. body: {category, text, apply}. apply=false previews. Never deletes."""
+    from etl.market_window import EVENT_CATEGORIES, parse_dates
+    cat = body.get("category")
+    if cat not in EVENT_CATEGORIES:
+        return {"ok": False, "errors": ["Pick an event type"], "rows": []}
+    dates, bad = parse_dates(body.get("text", ""))
+    if bad or not dates:
+        return {"ok": False, "errors": [f"Not understood: {b}" for b in bad] or ["No dates found"], "rows": []}
+    with session_scope() as s:
+        have = {r[0] for r in s.execute(text("SELECT event_date FROM ref_calendar_event WHERE category = :c"), {"c": cat})}
+        if body.get("apply"):
+            for d in dates:
+                if d not in have:
+                    s.execute(text("INSERT INTO ref_calendar_event (category, event_date) VALUES (:c, :d) "
+                                   "ON CONFLICT (category, event_date) DO NOTHING"), {"c": cat, "d": d})
+            s.commit()
+    return {"ok": True, "errors": [], "applied": bool(body.get("apply")),
+            "rows": [{"date": d.isoformat(), "day": d.strftime("%a"), "new": d not in have} for d in dates]}
+
+
 @router.get("/api/ref/buysell", response_model=dict)
 def get_buysell_seq():
     """Return buysell code→seq map from ref_param_lookup.

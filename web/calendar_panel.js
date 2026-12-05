@@ -7,7 +7,7 @@
   var K_MODE = 'calMode', K_COL = 'calCollapsed';
   var KIND = {
     econ: ['Economic', '#2f6fd0'], fed: ['Fed', '#7b3fc4'], exp: ['Expiration', '#c77a00'],
-    own: ['Earnings you own', '#1f8a4c'], earn: ['Other earnings', '#c2418a'], cal: ['Month end', '#0d8a8a'], hol: ['Holiday', '#b23b3b'], note: ['My notes', '#8a6d00']
+    own: ['Earnings you own', '#1f8a4c'], earn: ['Other earnings', '#c2418a'], cal: ['Month end', '#0d8a8a'], win: ['Special dates', '#4f46e5'], hol: ['Holiday', '#b23b3b'], note: ['My notes', '#8a6d00']
   };
   var ORDER = ['fed', 'econ', 'exp', 'own', 'earn', 'cal'];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -73,6 +73,7 @@
     var l = [k];
     if (v.holiday) l.push(v.holiday);
     if (v.early) l.push(v.early);
+    (v.window || []).forEach(function (w) { l.push('• ' + w.label + (w.note ? ': ' + w.note : '')); });
     (v.events || []).forEach(function (e) { l.push('• ' + nameTip(e)); });
     (v.notes || []).forEach(function (n) { l.push('- Note: ' + n.text); });
     return l.join('\n');
@@ -100,11 +101,12 @@
     var chips = picked.slice(0, cap).map(function (e) { return chip(e.kind, e.label, nameTip(e)); }).join('');
     if (vis('hol')) { if (v.holiday) chips = chip('hol', v.holiday) + chips; else if (v.early) chips = chip('hol', v.early) + chips; }
     if (vis('note')) chips = (v.notes || []).map(function (n) { return chip('note', n.text, 'Note: ' + n.text); }).join('') + chips;   // 2026-12-02: your own notes first
+    var win = vis('win') && v.window ? '<div class="cal-win">' + v.window.map(function (w) { return esc(w.label); }).join(' · ') + '</div>' : '';
     var more = picked.length > cap ? '<div class="cal-more">+' + (picked.length - cap) + ' more</div>' : '';
     var dotsHtml = dots.length ? '<div class="cal-dots">' + dots.slice(0, 9).map(function (e) { return '<span title="' + esc(nameTip(e)) + '"></span>'; }).join('') + '</div>' : '';
     var label = mode === '2w' ? DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() : ((d.getDate() === 1 || (k === iso(r.start)) ? MON[d.getMonth()] + ' ' : '') + d.getDate());
     return '<div class="' + cls + '" data-d="' + k + '" title="' + esc(dayTip(k, v)) + '"><div class="cal-dn"><span class="cal-dl">' + label + dotsHtml + '</span>' +
-      (v.heavy && vis('heavy') ? '<span class="cal-heavy">MAJOR EVENT</span>' : (k === today ? '<small>today</small>' : '')) + '<span class="cal-plus" data-plus="1" title="Add a note or event">+</span></div>' + chips + more + earnH + '</div>';
+      (v.heavy && vis('heavy') ? '<span class="cal-heavy">MAJOR EVENT</span>' : (k === today ? '<small>today</small>' : '')) + '<span class="cal-plus" data-plus="1" title="Add a note or event">+</span></div>' + win + chips + more + earnH + '</div>';
   }
 
   // 2026-12-02, user: a day's full list + your notes open in a pop-up beside the day (no panel under the grid). The "+" in a day box opens it
@@ -146,6 +148,9 @@
     if (v.heavy && vis('heavy')) h += '<div class="cal-warn"><b>Major event day.</b> Big releases or a Fed meeting land together. Prices can move more than usual.</div>';
     if (v.holiday && vis('hol')) h += '<div class="cal-row"><i style="--c:' + KIND.hol[1] + '"></i>' + esc(v.holiday) + '</div>';
     if (v.early && vis('hol')) h += '<div class="cal-row"><i style="--c:' + KIND.hol[1] + '"></i>' + esc(v.early) + '</div>';
+    if (vis('win')) (v.window || []).forEach(function (w) {
+      h += '<div class="cal-row"><i style="--c:' + KIND.win[1] + '"></i><b>' + esc(w.label) + '</b>' + (w.note ? ' <span class="cal-r">' + esc(w.note) + '</span>' : '') + '</div>';
+    });
     ORDER.forEach(function (kind) {
       (v.events || []).filter(function (e) { return e.kind === kind && vis(kind); }).forEach(function (e) {
         var det = (e.detail || (e.alias && e.alias.toLowerCase() !== e.label.toLowerCase())) ? ' <span class="cal-r">' + esc(e.detail ? e.detail.join(', ') : e.alias) + '</span>' : '';
@@ -159,7 +164,7 @@
     });
     h += '<div class="cal-row"><i style="--c:' + KIND.note[1] + '"></i><input class="cal-ninp" id="calNewNote" type="text" maxlength="300" placeholder="+ Add a note or event for this day">' +
       '<button type="button" class="cal-btn" data-nadd="1">Add</button></div>';
-    if (!(v.events || []).filter(function (e) { return vis(e.kind); }).length && !(v.notes || []).length && !v.holiday && !v.early) h += '<div class="cal-row cal-dim">Nothing scheduled.</div>';
+    if (!(v.events || []).filter(function (e) { return vis(e.kind); }).length && !(v.notes || []).length && !v.holiday && !v.early && !v.window) h += '<div class="cal-row cal-dim">Nothing scheduled.</div>';
     return h + '</div>';
   }
 
@@ -205,7 +210,7 @@
     weekdays(r).forEach(function (d) { grid += cellHtml(d, r, today, mode === '2w' || d.getMonth() === base.getMonth()); });
     var lg = document.getElementById('calendarLegend');
     var LT = ' title="Click to hide or show"';
-    if (lg) lg.innerHTML = ['econ', 'fed', 'exp', 'own', 'earn', 'cal', 'hol', 'note'].map(function (k) {
+    if (lg) lg.innerHTML = ['econ', 'fed', 'exp', 'win', 'own', 'earn', 'cal', 'hol', 'note'].map(function (k) {
       return '<span class="cal-lg' + (vis(k) ? '' : ' off') + '" data-kind="' + k + '"' + LT + '><i style="--c:' + KIND[k][1] + '"></i>' + KIND[k][0] + '</span>';
     }).join('') + '<span class="cal-lg' + (vis('dot') ? '' : ' off') + '" data-kind="dot"' + LT + '><i class="cal-dt"></i>Other releases (hover)</span>' +
       '<span class="cal-lg' + (vis('heavy') ? '' : ' off') + '" data-kind="heavy"' + LT + '><b class="cal-heavy">MAJOR EVENT</b></span>' +

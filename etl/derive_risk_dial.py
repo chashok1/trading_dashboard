@@ -1724,8 +1724,35 @@ def _g_futures_down(ctx):
 
 GAUGES.append(("futures_down", _g_futures_down))
 
+def window_gauge(view: Optional[dict]) -> tuple:
+    """2026-12-05, user: the market-window box says "Be very careful". view = etl.market_window.day_view() result."""
+    if not view:
+        return None, None, "market window unavailable"
+    why = ", ".join(view["forced"]) or f"{view['score']} points"
+    if view.get("major"):
+        why += f": {view['major']}"
+    day = f"{view['date']:%a %b %d}"
+    return view["level"] == "VERY", float(view["score"]), f"{day} is '{view['level_label']}' ({why})"
+
+
+def load_window_view(session: Session, as_of_date: date) -> Optional[dict]:
+    try:
+        from etl.market_window import day_view, target_day
+        with session.begin_nested():
+            return day_view(session, target_day(session, as_of_date))
+    except Exception:
+        log.exception("market window view failed (non-fatal)")
+        return None
+
+
+def _g_very_careful_day(ctx):
+    return window_gauge(ctx.get("window_view"))
+
+
+GAUGES.append(("very_careful_day", _g_very_careful_day))
+
 # While one of these is on, the dial reads no better than Caution (79 is the top of that band).
-CAUTION_CAP_GAUGES = {"spx_below_20d", "futures_down"}
+CAUTION_CAP_GAUGES = {"spx_below_20d", "futures_down", "very_careful_day"}
 CAUTION_CAP = 79
 
 
@@ -1783,6 +1810,7 @@ def evaluate_gauges(session: Session, as_of_date: date, extra_ctx: dict) -> tupl
     ctx["vol_breadth"] = extra_ctx.get("vol_breadth")
     ctx["spx_vs_20d"] = spx_vs_average(session, as_of_date, 20)
     ctx["futures"] = futures_state(session, as_of_date)
+    ctx["window_view"] = load_window_view(session, as_of_date)
 
     gauges_fired: list[dict] = []
 
