@@ -281,15 +281,32 @@ def _spx_trend_note(session, d) -> Optional[str]:
     return f"S&P is {(1 - v[0] / v[1]) * 100:.1f}% below its 50-day average ({v[1]:,.0f})."
 
 
-def _spx_cap_note(gauges: list, evaluable_weight: float, fired_weight: float) -> Optional[str]:
-    """Why the dial is held at Caution, when the 20-day or the market-down rule is on."""
+def _spx_cap_note(gauges: list, risk_label: Optional[str]) -> tuple:
+    """(title, text, gauge keys) of the holds that are on (20-day, market down, Be very careful day). The card shows
+    them as one row at the top of the gauge list: the title names the fact, the text says what it does to the dial."""
+    import re
     from etl.derive_risk_dial import CAUTION_CAP_GAUGES
-    on = [x for x in gauges if x.get("key") in CAUTION_CAP_GAUGES and x.get("fired") is True]
+    on = {x.get("key"): str(x.get("detail")) for x in gauges
+          if x.get("key") in CAUTION_CAP_GAUGES and x.get("fired") is True}
     if not on:
-        return None
-    raw = round(100 * (1 - fired_weight / evaluable_weight)) if evaluable_weight else None
-    held = f"Held at Caution (would be {raw})" if raw is not None and raw > 79 else "Caution or lower"
-    return f"{held}: " + "; ".join(str(x.get("detail")) for x in on) + "."
+        return None, None, []
+    holds = "Dial stays at Caution" if str(risk_label).upper() == "CAUTION" else "Dial can't rise above Caution"
+    # 2026-12-05, user: the chips on top already show the market numbers, so don't repeat them here. The market rule
+    # is only named (in words) when it is the sole reason.
+    parts = []
+    if "spx_below_20d" in on:
+        m = re.search(r"S&P ([\d,]+) is .*\(([\d,]+)\)", on["spx_below_20d"])
+        nums = f"{m[1]} vs {m[2]}. " if m else ""
+        parts.append(("S&P below its 20-day average", f"{nums}{holds} until it's back above."))
+    if "very_careful_day" in on:
+        parts.append(("Be very careful day", f"{holds} today."))
+    if not parts:
+        name = f"{on['futures_down'].split()[0].capitalize()} sharply down"
+        parts.append((name, f"{holds} while they are." if name.startswith("Futures") else f"{holds} while it is."))
+    title, note = parts[0]
+    if len(parts) > 1:
+        note += f" Also: {parts[1][0]}."
+    return title, note, sorted(on, key=["spx_below_20d", "very_careful_day", "futures_down"].index)
 
 
 def _live_window_gauge(s, d, gauges: list) -> Optional[dict]:
@@ -380,7 +397,7 @@ def get_risk_dial(date: Optional[str] = Query(None)):
                 break
 
         trend_note = _spx_trend_note(s, d)
-        cap_note = _spx_cap_note(gauges, evaluable_weight, fired_weight)
+        cap_title, cap_note, cap_keys = _spx_cap_note(gauges, risk_label)
 
         size_phrase = _RISK_SIZE_PHRASE.get(risk_label, "")
         if fired:
@@ -411,7 +428,9 @@ def get_risk_dial(date: Optional[str] = Query(None)):
             "spx_avg_daily_pct_10d": spx_avg_daily_pct_10d,
             "stale_as_of": stale_as_of,
             "trend_note": trend_note,
+            "cap_title": cap_title,
             "cap_note": cap_note,
+            "cap_keys": cap_keys,
         }
 
 

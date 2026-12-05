@@ -453,7 +453,18 @@ async function loadRiskDial() {
     // (ref_risk_gauge.help via the API) -- see _rdHelpShow below.
     _rdHelp = { evaluable: r.evaluable_weight || 0, gauges: {} };
     (r.fired || []).concat(r.amber || [], r.quiet || []).forEach(g => { _rdHelp.gauges[g.key] = g; });
-    const firedHtml = (r.fired || []).map(g => {
+    // 2026-12-05, user-directed: the holds (no points) show once, as the top row of the list, marked "!".
+    const capKeys = r.cap_keys || [];
+    const capKey = escapeHtml(capKeys[0] || '');
+    const capHtml = r.cap_note ? `<div class="rd-gauge-row sev-3" tabindex="0" role="button"
+        onclick="openGaugeExposureModal('${capKey}')" onkeydown="if(event.key==='Enter')openGaugeExposureModal('${capKey}')">
+        <span class="rd-rail"></span>
+        <span class="rd-wt" data-rdkey="${capKey}">!</span>
+        <span class="rd-gauge-text" title="${escapeHtml([r.cap_title, '• ' + r.cap_note].join(String.fromCharCode(10)))}"><strong>${escapeHtml(r.cap_title)}</strong> — ${escapeHtml(r.cap_note)}</span>
+        <span class="rd-chev">&#8250;</span>
+      </div>` : '';
+    const scored = (r.fired || []).filter(g => !capKeys.includes(g.key));
+    const firedHtml = scored.map(g => {
       const wt = Math.round(g.weight || 0);
       const sev = wt >= 3 ? 3 : wt <= 1 ? 1 : 2;
       // TASK_138 -- fired rows open the exposure-detail modal (the card only
@@ -574,9 +585,8 @@ async function loadRiskDial() {
         </div>
         ${spxVbarHtml}
       </div>
-      ${r.cap_note ? `<div class="rd-trend-note" title="While the S&amp;P is below its 20-day average, or the market (before 9:30: its futures) is sharply down, the dial reads no better than Caution.">${escapeHtml(r.cap_note)}</div>` : ''}
       ${r.trend_note ? `<div class="rd-trend-note" title="For information only: it does not change the Risk Dial number.">${escapeHtml(r.trend_note)}</div>` : ''}
-      <div class="rd-gauge-list">${firedHtml}${amberHtml}</div>
+      <div class="rd-gauge-list">${capHtml}${firedHtml}${amberHtml}</div>
       <div class="rd-bottom-row">
         <span class="rd-quiet-toggle" onclick="document.getElementById('rdQuietList').classList.toggle('open')">Quiet gauges (${(r.quiet || []).length})</span>
         <a class="rd-detail-link" href="/risk-detail">&#8594; Risk detail</a>
