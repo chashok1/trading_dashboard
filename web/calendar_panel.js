@@ -96,7 +96,10 @@
     var chips = picked.slice(0, cap).map(function (e) { return chip(e.kind, e.label, nameTip(e)); }).join('');
     if (vis('hol')) { if (v.holiday) chips = chip('hol', v.holiday) + chips; else if (v.early) chips = chip('hol', v.early) + chips; }
     if (vis('note')) chips = (v.notes || []).map(function (n) { return chip('note', n.text, 'Note: ' + n.text); }).join('') + chips;   // 2026-12-02: your own notes first
-    var win = vis('win') && v.window ? '<div class="cal-win">' + v.window.map(function (w) { return '<span style="color:' + winColor(w) + '">' + esc(w.label) + '</span>'; }).join(' · ') + '</div>' : '';
+    // 2026-12-05, user: special dates look like every other entry (same chip), in their risk colour.
+    var win = vis('win') ? (v.window || []).map(function (w) {
+      return '<div class="cal-ev" style="--c:' + winColor(w) + '" title="' + esc(w.label + (w.note ? String.fromCharCode(10) + '• ' + w.note : '')) + '">' + esc(w.label) + '</div>';
+    }).join('') : '';
     var more = picked.length > cap ? '<div class="cal-more">+' + (picked.length - cap) + ' more</div>' : '';
     var dotsHtml = dots.length ? '<div class="cal-dots">' + dots.slice(0, 9).map(function (e) { return '<span title="' + esc(nameTip(e)) + '"></span>'; }).join('') + '</div>' : '';
     var label = mode === '2w' ? DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate() : ((newMonth ? MON[d.getMonth()] + ' ' : '') + d.getDate());

@@ -4956,7 +4956,6 @@ body.portfolio-page .act-today { margin: 0 8px; }
 .cal-hdr-today .cal-heavy { font-size: 7px; line-height: 10px; padding: 0 3px; }
 
 /* 2026-12-05: "How careful today" box (web/market_window.js) + calendar window labels */
-.cal-win { font-size: 9.5px; font-weight: 700; line-height: 1.25; color: #4f46e5; }
 .mw-hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--text-2); }
 .mw-level { display: flex; justify-content: space-between; align-items: baseline; margin: 5px 0; padding: 4px 8px; border-radius: 5px; font-size: 15px; font-weight: 700; }
 .mw-level small { font-size: 10px; font-weight: 500; }
