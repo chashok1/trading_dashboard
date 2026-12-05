@@ -46,7 +46,7 @@
     if (r.flags.length) h += line('This year', r.flags.map(function (f) { return f.text; }).join(' · '));
     if (r.next_major) h += line('Next major', day(r.next_major.date) + ': ' + r.next_major.name);
     r.gaps.forEach(function (g) { h += '<div class="mw-warn mw-gap">' + esc(g) + '</div>'; });
-    return h + '<div class="mw-foot">A tendency, not a prediction.</div>';
+    return h;
   }
 
   function table(rows, title) {
