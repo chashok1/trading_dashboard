@@ -176,3 +176,7 @@ Trim evenly share only that gap among that sector's stocks.
 
 "Select all" / "Clear all" tick or untick every list. Next to the Quad favored boxes, Any (default) = Bull in at least one ticked Quad,
 All = Bull in every ticked Quad; it applies to both grids and is remembered in this browser.
+
+## Blank Target = start at Min, keep between Min and Max, cap at Max (2026-12-05)
+A pick with a blank Target (no buy-one-of letter) is sized from the stock's amount rule: not held or held under Min -> buy up to **Min**; held between Min and Max -> kept; held over Max -> sell down to **Max**.
+`plan_check.size_bounds` (rule Max lowered by your Stk Max; Equities names with no rule use the account's usual rule; no rule = old behaviour) -> `size_bounds` in the preview request (`api/routers/builder.py`) -> `builder_engine.build_positions` (manual blank branch). The sell side is `plan_check.plan_sales(bounds=)`, used by the To do list, Actionable's Planned $ / sell lines. A typed Target still overrides it.

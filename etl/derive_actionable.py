@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from etl.account_sizing import account_trade, stock_suppression
 from etl._derive_common import position_ceiling, _ps_drop_verdicts, _setting_num
 from etl.position_value import latest_quotes, revalue
-from etl.size_class import size_class, STOCKS
+from etl.size_class import size_class, STOCKS, STOCKS_LOW_BETA
 from etl import sell_hold
 
 log = logging.getLogger("etl.derive_actionable")
@@ -794,6 +794,15 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
     except Exception:
         log.warning("quote_type load failed (stock/ETF split falls back to asset class)", exc_info=True)
 
+    _sz_beta: dict[str, float] = {}          # 2026-12-06, user: low-beta stocks (beta <= 0.8) are sized 1.5-4%
+    try:
+        for r in session.execute(text(
+                "SELECT tos_symbol, beta FROM drv_fundamentals WHERE as_of_date = :d AND beta IS NOT NULL"), {"d": as_of_date}).fetchall():
+            _sz_beta[r[0]] = float(r[1])
+    except Exception:
+        session.rollback()
+        log.warning("beta load failed (low-beta sizing skipped)", exc_info=True)
+
     def _category_for(sym, win_src, fallback):
         """Resolve ref_asset_allocation lookup key.
         PS     → hist_ps.asset_class (must map to a row, else fallback)
@@ -1340,7 +1349,9 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
         # 2026-11-19, user: the allocation row is chosen by asset class / stock vs ETF / Signal Strength
         # (etl/size_class.py). The old source-list category is only the fallback when the new rows are absent.
         _on_srcs = {str(a["source_code"]).upper() for a in src_all if a.get("action") != "REMOVE"}
-        _sc = size_class(_sz_ac.get(sym), _sz_qt.get(sym), _on_srcs, category)
+        _sc = size_class(_sz_ac.get(sym), _sz_qt.get(sym), _on_srcs, category, _sz_beta.get(sym))
+        if _sc == STOCKS_LOW_BETA and not alloc_has(_sc):
+            _sc = STOCKS            # the low-beta row is not in the table yet: size as a regular stock
         if _sc is not None and alloc_has(_sc):
             category = _sc
         elif alloc_has(STOCKS):

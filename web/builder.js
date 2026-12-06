@@ -10,6 +10,13 @@
   // 2026-10-28, user: amounts shown in K ($442.8K); under $1,000 stays in dollars, $1M and over in M
   const kfmt = a => a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(1) + 'K' : Math.round(a).toLocaleString();
   const usd = n => (n == null || isNaN(n)) ? '-' : (n < 0 ? '-$' : '$') + kfmt(Math.abs(n));
+  // 2026-12-06, user: a blank Target starts at the stock's Min; this hint (hover only, nothing saved) says so
+  const minHint = r => {
+    const m = (S.room || {})[r.sym] || {};
+    if (!r.pk || r.pk.pct != null || r.pk.grp || m.rule_min == null && m.rule_max == null) return '';
+    const mx = S.myMax[r.sym], hi = mx != null ? (m.rule_max != null ? Math.min(mx, m.rule_max) : mx) : m.rule_max;
+    return ` title="No Target typed: starts at Min ${usd(m.rule_min || 0)}${hi != null ? ', up to Max ' + usd(hi) : ''}. Held money in between is kept." style="border-bottom:1px dotted #888"`;
+  };
   const exactPct = v => Math.round(v * 1e6) / 1e6;     // a % taken from holdings: keep it exact to under a cent (the boxes still show 1 decimal)
   const sgnUsd = n =>(n == null || isNaN(n)) ? '-' : (n > 0 ? '+' : n < 0 ? '−' : '') + '$' + kfmt(Math.abs(n));
   const pct = (x, d = 1) => (x == null || isNaN(x)) ? '-' : (x * 100).toFixed(d) + '%';
@@ -1158,7 +1165,7 @@
         const clsPh = cb0 > 0 ? ((r.pos ? r.pos.value : r.model) / cb0 * 100).toFixed(1) : '';
         const pCell = r.pk
           ? `<input type="number" min="0" max="100" step="0.1" data-pct="${esc(r.sym)}" data-fin="${fb}" value="${clsVal}" placeholder="${clsPh}"${fb > 0 ? '' : ' disabled'} style="width:36px;padding-left:3px;padding-right:3px" title="${fb > 0 ? '% of the ' + esc(b) + ' class (the dollars are shown to the right)' : 'Set the ' + esc(b) + ' class target first'}"><span style="font-size:9px;display:inline-block;width:52px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;padding-left:6px;box-sizing:border-box">` +
-            `${r.pos ? '<b>' + usd(r.pos.value) + '</b>' : (r.pk.amt > 0 ? '<span class="bld-warn" title="' + esc(noBuyWhy(r.sym, b, fin, amt)) + '">' + esc(noBuyWhy(r.sym, b, fin, amt)) + '</span>' : (r.pk.pct == null ? '<span class="bld-muted" title="No Target typed: nothing is planned for this stock. Actionable decides when and how much to buy.">no amount</span>' : '<span class="bld-muted" title="Nothing to add: no room left under its Stk Room $">nothing to add</span>'))}</span> <button class="bld-btn sm alt" data-drop="${esc(r.sym)}" title="Remove from picks">×</button>`
+            `${r.pos ? '<b' + minHint(r) + '>' + usd(r.pos.value) + '</b>' : (r.pk.amt > 0 ? '<span class="bld-warn" title="' + esc(noBuyWhy(r.sym, b, fin, amt)) + '">' + esc(noBuyWhy(r.sym, b, fin, amt)) + '</span>' : (r.pk.pct == null ? '<span class="bld-muted" title="No Target typed: nothing is planned for this stock. Actionable decides when and how much to buy.">no amount</span>' : '<span class="bld-muted" title="Nothing to add: no room left under its Stk Room $">nothing to add</span>'))}</span> <button class="bld-btn sm alt" data-drop="${esc(r.sym)}" title="Remove from picks">×</button>`
           : dash;
         const clsBase = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : hTot;   // same base as the Target % box: a share of the class
         const hPct = r.h ? (clsBase > 0 ? pct(r.hold / clsBase, 1) : '') : dash;
@@ -1200,7 +1207,7 @@
         S.gridSell[r.sym] = r.kept || !r.h || !r.pk ? 0 : (outAll ? r.hold : (sellToTarget(r) > 0 ? sellToTarget(r) : (/^Sell /.test(r.trade) ? Math.max(0, r.hold - r.model) : 0)));
         t += `<tr${(!r.pk && !r.kept) ? ' class="zero"' : ''}${gcol ? ` style="box-shadow:inset 3px 0 0 ${gcol}"` : ''}><td>${notInListMark(r)}${symCell(r.sym, gl ? `<span class="bld-badge" style="background:${gcol};color:#fff;padding:1px 5px" title="Buy one of group ${gl}: you buy only one of these">${gl}</span>` : '')}</td><td class="n">${hCell}</td><td class="n bld-muted" style="font-size:9px">${hPct}</td>${rangeTd(r.sym, r.hold, tol)}<td class="n">${pCell}</td>` +
           (sellToTarget(r) > 0 ? `<td class="bld-dn" title="Same as held, but the ${esc(b)} picks are over the class target. This name's share of the excess, split in proportion to its amount.${esc(gap ? ' Gap (Target minus Held): ' + gap + '.' : '')}">Sell ${usd(sellToTarget(r))}</td>${mmTd}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}</tr>`
-            : `<td${!r.kept && r.pk && /^Buy /.test(r.trade) ? ' class="bld-up"' : (!r.kept && r.pk && (outAll || /^Sell /.test(r.trade)) ? ' class="bld-dn"' : (!r.kept && !r.pk && r.h ? ' style="color:#b45309"' : ''))}${(() => { const tt = [!r.pk && !r.kept && r.h ? 'You hold this but it is not in your picks. Nothing is sold: tick it to pick it, then type a Target of 0 if you want it sold.' : '', r.pk && gap ? 'Gap (Target minus Held): ' + gap : ''].filter(Boolean).join(' '); return tt ? ' title="' + esc(tt) + '"' : ''; })()}>${esc(r.kept ? 'Kept' : (r.pk ? (outAll ? 'Sell ' + usd(r.hold) : (r.pk.pct == null && !r.pk.grp && !r.h ? 'No amount' : r.trade)) : (r.h ? 'Not in picks' : '')))}</td>${mmTd}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}</tr>`);
+            : `<td${!r.kept && r.pk && /^Buy /.test(r.trade) ? ' class="bld-up"' : (!r.kept && r.pk && (outAll || /^Sell /.test(r.trade)) ? ' class="bld-dn"' : (!r.kept && !r.pk && r.h ? ' style="color:#b45309"' : ''))}${(() => { const tt = [!r.pk && !r.kept && r.h ? 'You hold this but it is not in your picks. Nothing is sold: tick it to pick it, then type a Target of 0 if you want it sold.' : '', r.pk && gap ? 'Gap (Target minus Held): ' + gap : ''].filter(Boolean).join(' '); return tt ? ' title="' + esc(tt) + '"' : ''; })()}>${esc(r.kept ? 'Kept' : (r.pk ? (outAll ? 'Sell ' + usd(r.hold) : (r.pk.pct == null && !r.pk.grp && !r.h && !(r.pos && r.pos.value > 0) ? 'No amount' : r.trade)) : (r.h ? 'Not in picks' : '')))}</td>${mmTd}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}</tr>`);
       });
       // 2026-11-18, user: one line per class showing the difference between the class target and what the picks add up to.
       // Under target = "Unallocated" (money the class has room for that no stock was given); over = "Over target" (picks add up to more than allowed).

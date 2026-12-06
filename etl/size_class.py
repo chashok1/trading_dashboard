@@ -14,6 +14,8 @@ from typing import Iterable, Optional
 
 STOCKS = "Stocks"
 STOCKS_HALF = "Stocks (Call/RR only)"
+STOCKS_LOW_BETA = "Stocks (Low beta)"          # 2026-12-06, user: a full-strength stock with beta 0.8 or less (1.5-4%)
+LOW_BETA_MAX = 0.8                                # same cut-off as the Builder's "Low beta" group
 ETFS = "Exchange Traded Funds"
 FIXED_INCOME = "Fixed Income"
 COMMODITIES = "Commodities"
@@ -40,7 +42,7 @@ _NOT_STOCK_QT = {"INDEX", "FUTURE", "ALTSYMBOL", "MUTUALFUND", "ECNQUOTE", "CRYP
 
 
 def size_class(asset_class: Optional[str], quote_type: Optional[str],
-               on_sources: Iterable[str], legacy_category: Optional[str] = None) -> Optional[str]:
+               on_sources: Iterable[str], legacy_category: Optional[str] = None, beta: Optional[float] = None) -> Optional[str]:
     """on_sources = codes of the lists the symbol is currently ON (a REMOVE does not count)."""
     ac = _AC_MAP.get(str(asset_class or "").strip().lower())
     if ac:
@@ -57,8 +59,9 @@ def size_class(asset_class: Optional[str], quote_type: Optional[str],
     srcs = {str(s).upper() for s in on_sources}
     if qt == "" and not srcs and not asset_class:
         return None                                              # unknown, on no list: no sizing (as before)
+    low = beta is not None and beta <= LOW_BETA_MAX
     if srcs & SS_SOURCES:
-        return STOCKS
+        return STOCKS_LOW_BETA if low else STOCKS
     if srcs & CALL_RR_SOURCES:
-        return STOCKS_HALF
-    return STOCKS
+        return STOCKS_HALF            # half strength stays half (low beta does not raise it)
+    return STOCKS_LOW_BETA if low else STOCKS

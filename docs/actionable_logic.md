@@ -1101,3 +1101,6 @@ uses the same order):
   (`current_position_dollar`) and `builder_data.account_positions` (Builder, Room / Plan, plan sales, account header).
 - Updates with every derive, including the hourly price refresh, so amounts move during the day. Final Call unchanged;
   sizing's "at maximum / at floor" notes follow the new values. Portfolio P/L screens and hist_* are unchanged.
+
+## Low-beta stocks sized 1.5-4% (2026-12-06)
+A full-strength stock (on Signal Strength, or on no Call/RR-only list) whose beta (`drv_fundamentals.beta`) is 0.8 or less uses the new `ref_asset_allocation` row **Stocks (Low beta)**: min 1.5%, max 4%, unit 1% of the account (regular stocks stay 1/3/1, ETFs 2/6/1). Call/RR-only stocks stay at half strength; ETFs, unknown beta and the missing-row case fall back to the regular Stocks row. Code: `etl/size_class.py` (`STOCKS_LOW_BETA`, `LOW_BETA_MAX`), `etl/derive_actionable.py`; add the row with `python -m scripts.migrate_low_beta_alloc`. New sizes appear at the next derive.

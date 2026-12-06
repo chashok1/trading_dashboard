@@ -425,7 +425,8 @@ def acct_room_page(session, d: date, account: str) -> dict:
             o["done_buy"] = pend[s]["BUY"]
     # planned SELLS (2026-12-03, user): only what the plan itself sets -- a pick whose Target is below what is held (plan_check.plan_sales)
     buying = {m for m, x in planned.items() if x["amount"] > 0}
-    sales = pc.plan_sales(plan, value, holdings, buying)
+    sales = pc.plan_sales(plan, value, holdings, buying, pc.size_bounds(plan, {s: (holdings.get(s) or {}).get("bucket") for s in holdings},
+                                                                      sizes_for(session, d, account, list(holdings)), account_default_size(session, d, account)))
     for sym in set(sales) | set(done_sold):
         dn = done_sold.get(sym, 0.0)
         if sales.get(sym, 0.0) - dn > 0.5:
@@ -494,7 +495,9 @@ def plan_check_page(session, d: date) -> dict:
         used = {"cls": {}, "sector": {}, "style": {}, "beta": {}, "quad": {}}
         left = {(r["kind"], r["key"]): r for r in pc._line_rows(plan, value, now, used)}
         # sells (2026-12-03, user): only the plan's own sales -- a pick whose Target is below what is held
-        for sym, amt in pc.plan_sales(plan, value, snap["holdings"]).items():
+        _hb = {s: (h or {}).get("bucket") for s, h in snap["holdings"].items()}
+        for sym, amt in pc.plan_sales(plan, value, snap["holdings"], (), pc.size_bounds(plan, _hb, sizes_for(session, d, acct, list(_hb)),
+                                                                                   account_default_size(session, d, acct))).items():
             h = snap["holdings"][sym]
             rows.setdefault(sym, []).append({"account": acct, "kind": "sell", "cls": h.get("bucket"), "all": amt >= float(h["value"]) - 1.0,
                                              "need": amt, "value": float(h["value"])})
@@ -666,7 +669,8 @@ def todo_page(session, d: date, account: str, plan: Optional[dict] = None) -> di
             if len(pk["members"]) > 1 and any(v > 0 for v in got.values()):
                 pk["members"] = [max(pk["members"], key=lambda m: got[m])]     # the stock actually bought carries it to its own sector / class
     out = pc.todo(row["active"], {"value": snap["value"], "cash": snap["cash"], "holdings": snap["holdings"]},
-                  picks, calls, info, style_groups(), final_call_side, sizes_for(session, d, account, syms), assume_sells=True, warn_only=True, prefs=pref_syms(session))
+                  picks, calls, info, style_groups(), final_call_side, sizes_for(session, d, account, syms), assume_sells=True, warn_only=True, prefs=pref_syms(session),
+                  default_cap=account_default_size(session, d, account))
     out.update({"account": account, "state": "active", "active_at": row.get("active_at"), "plan": row["active"], "preview": plan is not None,
                 "snap_date": snap["snap_date"].isoformat() if snap["snap_date"] else None, "stale": snap["stale"],
                 "problems": problems})

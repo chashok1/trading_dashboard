@@ -76,6 +76,18 @@ def post_preview(body: dict = Body(...), date: Optional[str] = Query(None)):
     horizon = body.get("horizon") or "3M"
     with session_scope() as s:
         ctx = bd.load_context(s, d, account, horizon, sources=(None if body.get("manual") else body.get("sources")), **bd.manual_kwargs(body))
+        if body.get("manual") and account != "ALL":
+            # 2026-12-05, user: a pick with a blank Target starts at its Min and never goes above its Max (held between the two is kept)
+            try:
+                from etl import plan_check as _pc
+                _pk = [x for x in (body.get("picks") or []) if x.get("sym")]
+                _syms = [str(x["sym"]).upper() for x in _pk]
+                _hold = ctx["account"].get("holdings") or {}
+                _bk = {str(x["sym"]).upper(): (_hold.get(str(x["sym"]).upper()) or {}).get("bucket") or x.get("bucket") for x in _pk}
+                _b = _pc.size_bounds(body.get("plan") or {}, _bk, ps.sizes_for(s, d, account, _syms), ps.account_default_size(s, d, account))
+                body = dict(body, size_bounds={k: list(v) for k, v in _b.items()})
+            except Exception:       # never break the preview over the size rules
+                pass
         res = build_positions(ctx, body)
         acct = ctx["account"]
         stale = _stale(d)

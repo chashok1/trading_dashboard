@@ -94,6 +94,24 @@ def eff_max(cap: Optional[dict], mine: Optional[float]):
     return rule, False
 
 
+def size_bounds(plan: dict, bucket_of: dict, caps: Optional[dict], default_cap: Optional[dict]) -> dict:
+    """{sym: (lo, hi)} dollars a blank-Target pick should sit between (2026-12-05, user): every pick starts at its Min, the rest is
+    variable up to its Max. hi = the rule Max lowered by the user's own Stk Max; lo = the rule Min (never above hi). An Equities name
+    with no rule of its own uses default_cap. No rule at all = no entry (that stock keeps today's behaviour)."""
+    p = clean_plan(plan)
+    caps = caps or {}
+    out = {}
+    for sym, b in bucket_of.items():
+        cap = caps.get(sym) or ((default_cap or {}) if b == "Equities" else {})
+        hi, _mine = eff_max(cap, p["my_max"].get(sym))
+        lo = cap.get("min")
+        if hi is None and lo is None:
+            continue
+        lo = float(lo) if lo is not None else 0.0
+        out[sym] = (min(lo, hi) if hi is not None else lo, hi)
+    return out
+
+
 MIN_ENTRY = 1000.0      # 2026-11-23, user: a planned buy or sell under this many dollars is not shown / counted as a to-do entry
 
 
@@ -271,7 +289,7 @@ def sell_needs(plan: dict, now: dict, value: float) -> list:
     return out
 
 
-def plan_sales(plan: dict, value: float, holdings: dict, buying=()) -> dict:
+def plan_sales(plan: dict, value: float, holdings: dict, buying=(), bounds: Optional[dict] = None) -> dict:
     """{sym: dollars} the plan sells (2026-12-03, user): a sale comes ONLY from something the user set. A picked stock with a typed
     Target % below what is held sells the difference (0% = all of it; under MIN_ENTRY no entry). A per-holding sale typed on the To do
     list wins. A pick with no Target, a stock not picked, and a stock with a planned buy are never sold. A class over its target is
@@ -282,6 +300,11 @@ def plan_sales(plan: dict, value: float, holdings: dict, buying=()) -> dict:
         sym, pct = pk["sym"], pk["pct"]
         h = holdings.get(sym) or {}
         held = float(h.get("value") or 0.0)
+        if pct is None and held > 0 and not pk.get("grp") and bounds and (bounds.get(sym) or (0, None))[1] is not None:
+            sell = held - bounds[sym][1]      # 2026-12-05, user: blank Target and held above Max -> sell down to Max
+            if sell >= MIN_ENTRY:
+                out[sym] = float(round(min(sell, held)))
+            continue
         if pct is None or held <= 0:
             continue
         cls_pct = p["cls"].get(pk.get("bucket") or h.get("bucket"), 0.0)
@@ -332,7 +355,7 @@ def _line_rows(p: dict, value: float, now: dict, used: dict) -> list:
 
 def todo(plan: dict, account: dict, picks: list, calls: dict, info: dict, style_groups: Optional[dict] = None,
          buy_side=lambda code: "neutral", caps: Optional[dict] = None, assume_sells: bool = False, warn_only: bool = False,
-         prefs: Optional[set] = None) -> dict:
+         prefs: Optional[set] = None, default_cap: Optional[dict] = None) -> dict:
     """The To do tab for one account.
 
     account = {value, cash, holdings {sym: {value, bucket, qty, price}}}
@@ -368,7 +391,7 @@ def todo(plan: dict, account: dict, picks: list, calls: dict, info: dict, style_
     assumed_sold: dict = {}          # {sym: dollars} the read-only list assumes sold (so sector / style / beta / Quad lines free up too)
     planned_sales: dict = {}
     if assume_sells:                 # 2026-12-03, user: only the plan's own sales (plan_sales); a class over its target is reported, not spread
-        planned_sales = plan_sales(p, value, holdings, buying)
+        planned_sales = plan_sales(p, value, holdings, buying, size_bounds(p, {s: (h or {}).get("bucket") for s, h in holdings.items()}, caps, default_cap))
         have = {n["cls"] for n in needs}
         for sym in planned_sales:
             c = holdings[sym].get("bucket")

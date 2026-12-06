@@ -19,6 +19,7 @@ BASE = 400000
 # category, min_pct, max_pct, units_pct
 ROWS = [
     ("Stocks",                 0.01,  0.03,  0.01),
+    ("Stocks (Low beta)",      0.015, 0.04,  0.01),    # 2026-12-06: beta 0.8 or less
     ("Stocks (Call/RR only)",  0.005, 0.015, 0.005),   # a stock on Call or RR and NOT on Signal Strength: half strength
     ("Exchange Traded Funds",  0.02,  0.06,  0.01),
     ("Fixed Income",           0.03,  0.10,  0.015),

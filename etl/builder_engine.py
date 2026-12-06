@@ -264,6 +264,13 @@ def build_positions(ctx: dict, req: dict) -> dict:
                     dollars = held_v if held_v > 0 else share
                     detail = ["Picked by you", ("holds %s, no %% typed: kept as held" % _usd(held_v)) if held_v > 0
                               else "new pick, no %% typed: nothing allocated (type a %% or use Spread equally)"]
+                    bnd = (req.get("size_bounds") or {}).get(sym)
+                    if bnd:       # 2026-12-05, user: no % typed -> start at Min, keep what is held between Min and Max, never above Max
+                        lo, hi = float(bnd[0] or 0.0), (float(bnd[1]) if bnd[1] is not None else None)
+                        dollars = max(held_v, lo)
+                        if hi is not None:
+                            dollars = min(dollars, hi)
+                        detail = ["Picked by you", "holds %s; no %% typed: Min %s%s" % (_usd(held_v), _usd(lo), ", Max %s" % _usd(hi) if hi is not None else "")]
                 add_pick(sym, dollars, bucket, f.get("area") or bucket, "Picked by you", detail + _src_line(f), "manual")
             continue
         cands = [dict(sym=s, **{k: v for k, v in f.items() if k != "sym"}) for s, f in funds.items()

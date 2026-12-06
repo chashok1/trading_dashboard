@@ -41,3 +41,25 @@ def test_target_equal_to_holdings_leaves_every_pick_matched():
 def test_buy_one_of_group_still_uses_held_plus_group_money():
     v = _values([{"sym": "XLK", "bucket": "Equities", "pct": None, "amt": 5000.0, "grp": "A"}], {"XLK": 20000.0})
     assert v["XLK"] == pytest.approx(25000.0)
+
+
+def _values_b(picks, held, bounds):
+    ctx = _ctx(risk_mult=None)
+    ctx["account"]["holdings"] = {s: {"value": v, "bucket": "Equities", "area": "x"} for s, v in held.items()}
+    res = eng.build_positions(ctx, dict(_req(picks), size_bounds=bounds))
+    return {p["sym"]: p["value"] for p in res["positions"]}
+
+
+def test_blank_pick_starts_at_min_keeps_between_and_caps_at_max():
+    pk = [{"sym": s, "bucket": "Equities", "pct": None, "amt": 0} for s in ("XLK", "XLF", "XLE", "XLV")]
+    b = {s: [4000.0, 12000.0] for s in ("XLK", "XLF", "XLE", "XLV")}
+    v = _values_b(pk, {"XLK": 2000.0, "XLF": 8000.0, "XLE": 20000.0}, b)
+    assert v["XLK"] == pytest.approx(4000.0) and v["XLF"] == pytest.approx(8000.0)
+    assert v["XLE"] == pytest.approx(12000.0) and v["XLV"] == pytest.approx(4000.0)
+
+
+def test_plan_sales_sells_blank_held_pick_down_to_max():
+    from etl import plan_check as pc
+    plan = {"picks": [{"sym": "XLE", "bucket": "Equities", "pct": None}]}
+    out = pc.plan_sales(plan, 400000.0, {"XLE": {"value": 20000.0, "bucket": "Equities"}}, (), {"XLE": (4000.0, 12000.0)})
+    assert out == {"XLE": 8000.0}
