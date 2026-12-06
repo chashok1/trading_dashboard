@@ -1127,7 +1127,7 @@ def get_actionable(
                mt.earnings_days, mt.d_vlt_caution, mt.iv_ratio,
                mt.a_trade_value, mt.a_trend_value,
                mo.pct_brr AS ma_pct_brr,
-               dr.lrr, dr.mrr, dr.trr, dr.outlook AS rr_outlook,
+               dr.lrr, dr.mrr, dr.trr, dr.outlook AS rr_outlook, dr.source AS rr_source,
                q.last_price, q.net_chng, q.pct_change, q.export_date, q.export_time, q.loaded_at,
                q.open_price, q.high_price, q.low_price, q.imp_volatility, q.iv_to_hv_discount,
                q.pct_brr AS quote_pct_brr, q.zone_signal AS quote_zone,

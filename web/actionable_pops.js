@@ -1661,6 +1661,14 @@ function _rrPillHtml(sp, topPx, botPx, oneLine) {
     + (oneLine ? '' : `<span style="display:block;line-height:1.15;">${sp.bottom}</span>`) + `</span>`;
 }
 
+// 2026-12-04, user: where the risk range comes from (drv_rr.source): RR = Hedgeye, BB = TOS Bollinger band fallback.
+function _rrSrcTag(row) {
+  const src = row.rr_source;
+  if (src !== 'RR' && src !== 'BB') return '';
+  const he = src === 'RR';
+  return `<span class="rr-src" style="display:inline-block;font-size:6.5px;font-weight:600;line-height:1.2;padding:0 1px;border:1px solid #e2e8f0;border-radius:2px;color:#64748b;vertical-align:middle;" title="${he ? 'Hedgeye risk range' : 'TOS Bollinger band (no Hedgeye range for this symbol)'}">${he ? 'HE' : 'BB'}</span>`;
+}
+
 // RR position bar — same _rawRrPos formula as the grid's RR column tick
 // (unclamped, so an above-TRR/below-LRR row still shows its real % — the
 // grid's own .rr-rb only shows the clamped tick; this popup wants the number).
@@ -1689,7 +1697,7 @@ function _actpopRrBarHtml(row) {
   // Left column = TRR / LRR numbers; right of the bar = the % tag and the price at the tick. Pills stay below.
   return `<div class="actpop-rr actpop-rr-v"><div class="actpop-rrv-row">
     <div class="actpop-rrv">
-      <div class="actpop-rrv-lbls"><span>TRR ${trr != null ? trr.toFixed(2) : '&mdash;'}</span><span>LRR ${lrr != null ? lrr.toFixed(2) : '&mdash;'}</span></div>
+      <div class="actpop-rrv-lbls"><span>TRR ${trr != null ? trr.toFixed(2) : '&mdash;'}</span>${_rrSrcTag(row)}<span>LRR ${lrr != null ? lrr.toFixed(2) : '&mdash;'}</span></div>
       <div class="actpop-rr-track actpop-rrv-track">
         <div class="actpop-rr-fill" style="height:${clamped}%;"></div>
         <div class="actpop-rr-tick" style="bottom:${clamped}%;"></div>

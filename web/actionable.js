@@ -5612,7 +5612,7 @@ function _rowEl(r, ctx) {
     const _rrPosColor = (_rawP != null && _rawP < 0) ? ((r.pct_change != null && Number(r.pct_change) >= 0) ? '#b45309' : '#b91c1c')
                       : (window._ivpBarColor ? window._ivpBarColor(_rrBarW) : '#7c3aed');
     const _rrPosPctHtml = _rrBarW != null
-      ? `<div style="font-size:10px;line-height:1;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;color:${_rrPosColor};" title="Risk Range position: ${_rrBarW}% (LRR ${_lrrNum.toFixed(2)} – TRR ${_trrNum.toFixed(2)})">${_rrBarW}%</div>`
+      ? `<div style="font-size:10px;line-height:1;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;color:${_rrPosColor};" title="Risk Range position: ${_rrBarW}% (LRR ${_lrrNum.toFixed(2)} – TRR ${_trrNum.toFixed(2)})">${_rrBarW}% ${_rrSrcTag(r)}</div>`
       : '';
     // 2026-10-21, user: a visible "TRR" (red, right) / "LRR" (green, left) pill under the bar when price is at that end. At TRR uses the same
     // range_trr_zone_pct width as the Caution warning; at LRR uses the same <= 15% convention as the Tradability read.
