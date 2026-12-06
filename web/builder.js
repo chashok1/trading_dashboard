@@ -125,6 +125,10 @@
       if (PL.dirty && !window.confirm('You have unsaved changes for ' + S.acct + '. Switch account and lose them?')) { $('acctSel').value = S.acct; return; }
       S.acct = $('acctSel').value; S.amount = null; S.sell = {}; S.sellHold = {}; S.myMax = {}; S.pickBase = {}; S.targets = {}; S.seeded = null; S.guideFor = null; S.preset = 'current'; S.mix = null;
       S.picks = []; S.fillGapNext = false; S.matchNext = false; PL.dirty = false;
+      // 2026-12-06, user: the other account's plan must not stay on screen while this account's plans load
+      PL.name = null; PL.checked = null; PL.versions = []; PL.activeAt = null; PL.loading = true;
+      if ($('planVer')) $('planVer').innerHTML = '<option value="">loading...</option>';
+      planPill();
       loadSourceNames(); planLoad(); schedule(0);
     };
     try {
@@ -1471,7 +1475,7 @@
   // The Target % typed in the grids are this account's plan. Save plan keeps them as the plan the To do
   // list and warnings use (class % must add to 100, Cash is the rest). Nothing here trades or changes the Final Call.
   const PLAN_CLASSES = ['Equities', 'Fixed Income', 'Gold', 'Commodities', 'Crypto', 'Currency', 'Cash'];
-  const PL = { name: null, checked: null, versions: [], dirty: false, activeAt: null };
+  const PL = { name: null, checked: null, versions: [], dirty: false, activeAt: null, loading: false, seq: 0 };
   const planSend = (u, b, m) => api(u, { method: m || 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });
   function planNote(html, warn) {
     const el = $('planMsg'); if (!el) return;
@@ -1479,6 +1483,7 @@
   }
   function planPill() {
     const el = $('planPill'); if (!el) return;
+    if (PL.loading) { el.textContent = 'Loading plans...'; return; }
     const act = PL.checked ? 'Active plan: ' + PL.checked + (PL.activeAt ? ' (since ' + PL.activeAt.slice(5, 10) + ')' : '') : 'No active plan';
     const view = PL.name && PL.name !== PL.checked ? ' · viewing "' + PL.name + '"' : '';
     // 2026-11-17, user: say Unsaved loudly, in red
@@ -1528,22 +1533,29 @@
   function planVersionsFill(r) {
     PL.versions = r.versions || []; PL.checked = r.checked || null;
     if ($('planVer')) $('planVer').innerHTML = PL.versions.length ? PL.versions.map(v => `<option value="${esc(v.name)}">${v.name === PL.checked ? '&#10003; ' : ''}${esc(v.name)}</option>`).join('') : '<option value="">(none saved)</option>';
+    if ($('planVer') && PL.name && PL.versions.some(v => v.name === PL.name)) $('planVer').value = PL.name;      // 2026-12-06: show the plan being viewed
   }
   async function planLoad(keepName) {
-    if (!S.acct || S.acct === 'ALL' || !$('planPill')) { PL.name = null; PL.checked = null; PL.dirty = false; planPill(); return; }
+    if (!S.acct || S.acct === 'ALL' || !$('planPill')) { PL.name = null; PL.checked = null; PL.versions = []; PL.dirty = false; PL.loading = false; PL.seq++; planPill(); return; }
     planNote('');
+    const seq = ++PL.seq, acct = S.acct;          // 2026-12-06: a slower reply for a previous account must not overwrite this one
+    const stale = () => seq !== PL.seq || acct !== S.acct;
     try {
-      const r = await api('/api/builder/plan/versions?account=' + encodeURIComponent(S.acct));
+      const r = await api('/api/builder/plan/versions?account=' + encodeURIComponent(acct));
+      if (stale()) return;
       PL.name = keepName || r.checked || (r.versions[0] && r.versions[0].name) || null;
       planVersionsFill(r);
       PL.dirty = false;
       if (PL.name) {
-        const v = await api('/api/builder/plan/version?account=' + encodeURIComponent(S.acct) + '&name=' + encodeURIComponent(PL.name));
+        const v = await api('/api/builder/plan/version?account=' + encodeURIComponent(acct) + '&name=' + encodeURIComponent(PL.name));
+        if (stale()) return;
         planApply(v.plan);
-        const st = await api('/api/builder/plan/saved?account=' + encodeURIComponent(S.acct));
+        const st = await api('/api/builder/plan/saved?account=' + encodeURIComponent(acct));
+        if (stale()) return;
         PL.activeAt = st.active_at;
       }
-    } catch (e) { PL.name = null; PL.checked = null; }
+    } catch (e) { if (stale()) return; PL.name = null; PL.checked = null; }
+    PL.loading = false;
     planPill();
     todoLoad();
   }
