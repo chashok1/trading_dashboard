@@ -437,19 +437,6 @@
     });
     return { n, none, total: total + Object.values(grp).reduce((a, v) => a + v, 0) };
   }
-  // 2026-12-06, user: what every pick would add up to if each grew to its Max, per asset class (a buy-one-of group counts once). Display only.
-  function maxNeed() {
-    const by = {};
-    S.picks.forEach(p => {
-      const g = rangeOf(p.sym);
-      if (!g || !(g.hi > 0)) return;
-      const c = by[p.bucket] || (by[p.bucket] = { total: 0, n: 0, grp: {} });
-      c.n++;
-      if (p.grp) c.grp[p.grp] = Math.max(c.grp[p.grp] || 0, g.hi); else c.total += g.hi;
-    });
-    Object.values(by).forEach(c => { c.total += Object.values(c.grp).reduce((a, v) => a + v, 0); });
-    return by;
-  }
   function noBuyWhy(sym, b, fin, amt) {
     const n = S.nameCache[sym] || {}, pk = picked(sym) || {};
     if (n.price == null) return 'no price today';
@@ -1257,21 +1244,13 @@
     const money = rmeta ? `<div class="bld-muted bld-money" title="Room Left $ spends from this. Spendable keeps your cash reserve (${usd(rmeta.keep)}) and the plan's Cash %. Sale money assumes you make the sales the grids below show, and sell anything still above its asset class target. Information only.">Cash <b>${usd(rmeta.cash)}</b> · From sales <b>${usd(rmeta.sells)}</b> · Spendable <b>${usd(rmeta.spendable)}</b></div>` : '';
     const mn = rmeta && S.picks.length ? minNeed(holdBy) : null;     // 2026-12-03, user: can the money cover every pick's min?
     const minMsg = mn && mn.n ? `<div class="bld-muted bld-money" title="Adds up what each pick still needs to reach its Min (a buy-one-of group counts once), against Spendable. Typed Targets above the min are not included. Actionable decides when each buy happens.${mn.none ? ' ' + mn.none + ' pick(s) have no Min rule and are not counted.' : ''}">Getting your picks to their min needs <b>${usd(mn.total)}</b> · you have <b>${usd(rmeta.spendable)}</b> · ${mn.total > rmeta.spendable + 50 ? `<span class="bld-over">short ${usd(mn.total - rmeta.spendable)}</span>` : '<span class="bld-up">fits</span>'}</div>` : '';
-    const mxBy = S.picks.length ? maxNeed() : {};
-    const mxMsg = Object.keys(mxBy).map(b => {       // one line per class: all picks at Max against the class target
-      const c = mxBy[b], tg = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : 0, diff = c.total - tg;
-      const pctAcct = acctVal ? c.total / acctVal * 100 : null;
-      const state = tg <= 0 ? '<span class="bld-muted">no class target set</span>'
-        : (diff > 50 ? `<span class="bld-over">over by ${usd(diff)}</span>` : `<span class="bld-up">fits, ${usd(-diff)} to spare</span>`);
-      return `<div class="bld-muted bld-money" title="Adds up every ${esc(b)} pick at its Max (a buy-one-of group counts once), against the ${esc(b)} class target. Being over is normal: Actionable only fills what has room, so the class fills up before every stock reaches Max. Information only.">${esc(b)}: all ${c.n} pick${c.n === 1 ? '' : 's'} at Max = <b>${usd(c.total)}</b>${pctAcct != null ? ' (' + pctAcct.toFixed(0) + '% of the account)' : ''} · class target <b>${usd(tg)}</b> · ${state}</div>`;
-    }).join('');
     const lim = (S.limitOvers || []);
     const limMsg = lim.length ? `<div class="bld-over" style="font-size:10px;margin:4px 0" title="Picks above the limit you set on those rows. Warning only: nothing is cut.">Your picks go over ${lim.length} limit${lim.length === 1 ? '' : 's'}: ${lim.map(l => esc(l.label) + ' +' + usd(l.by)).join(', ')}</div>`
       : (S.picks.length && !overs.length ? '<div class="bld-up" style="font-size:10px;margin:4px 0">All limits OK</div>' : '');
     const overMsg = limMsg + (overs.length ? `<div class="bld-over" style="font-size:10px;margin:4px 0">Over the limit - ${overs.map(esc).join(' | ')}. Lower a pick or raise the class target.</div>` : '');
     const missed = Object.values(holdBy).filter(h => h.value > 0 && !h.kept && BUCKETS.includes(h.bucket) && !picked(h.sym)).sort((a, b) => b.value - a.value);
     const missMsg = missed.length ? `<div class="bld-money" style="color:#b45309" title="Held but not picked. Nothing is sold. Add them to your picks (no amount); to sell one, give it a Target of 0.">${missed.length} holding${missed.length === 1 ? '' : 's'} not in your picks (${usd(missed.reduce((a, h) => a + h.value, 0))}): ${missed.slice(0, 12).map(h => esc(h.sym)).join(', ')}${missed.length > 12 ? ' ...' : ''} <button type="button" class="bld-btn sm alt" data-addheld style="padding:0 8px;font-size:9px;margin-left:4px">Add all</button></div>` : '';
-    return money + minMsg + mxMsg + missMsg + overMsg +`<div class="bld-sym2"><div>${tbl(side.left)}</div><div>${tbl(side.right, !!side.left)}</div></div>`;
+    return money + minMsg + missMsg + overMsg +`<div class="bld-sym2"><div>${tbl(side.left)}</div><div>${tbl(side.right, !!side.left)}</div></div>`;
   }
 
   // ---------------------------------------------------------------- step 2: your picks, actual mix, factor mix
