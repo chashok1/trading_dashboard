@@ -697,8 +697,8 @@ def run_nightly_outcomes() -> None:
     # Incremental + ON CONFLICT DO NOTHING, so repeat runs are harmless.
     log.info("nightly: VIX9D fetch starting")
     try:
-        from etl.fetch_vix9d import fetch_vix9d
-        result = fetch_vix9d()
+        from etl.fetch_vix9d import refresh_vol_closes
+        result = refresh_vol_closes()
         log.info("nightly: VIX9D fetch done: %s", result)
     except Exception:
         log.exception("nightly: VIX9D fetch crashed")
@@ -848,10 +848,45 @@ def _due_or_overdue(state_path: Path, sched_hour: int) -> bool:
 
 def maybe_run_nightly(state_path: Path) -> None:
     """If due (see _due_or_overdue) and we haven't run today, fire the nightly job."""
-    if not _due_or_overdue(state_path, _get_nightly_hour()):
+    sched_hour = _get_nightly_hour()
+    if not _due_or_overdue(state_path, sched_hour):
         return
+    started = datetime.now()
     run_nightly_outcomes()
-    _write_nightly_state(state_path, datetime.now().date())
+    # 2026-12-05: a catch-up run that STARTS before tonight's hour belongs to yesterday. Stamping it as today (as before)
+    # made that evening's run skip itself, so the next day's closes stayed missing.
+    day = started.date() if started.hour >= sched_hour else started.date() - timedelta(days=1)
+    _write_nightly_state(state_path, day)
+
+
+_risk_feed_last_try = None
+
+
+def maybe_refresh_risk_feeds() -> None:
+    """2026-12-05: hourly self-check, independent of the nightly job. (1) VIX / VIX9D / VIX3M closes: fetch when behind,
+    which also recalculates the Risk Dial. (2) Release calendar from FRED (its own 24h throttle)."""
+    global _risk_feed_last_try
+    now = datetime.now()
+    if _risk_feed_last_try and now - _risk_feed_last_try < timedelta(hours=1):
+        return
+    _risk_feed_last_try = now          # set first: no retry storm on failure
+    try:
+        from etl.db import session_scope
+        from etl.fetch_vix9d import refresh_vol_closes, stale_symbols
+        with session_scope() as s:
+            stale = stale_symbols(s)
+        if stale:
+            log.info("scheduler: volatility closes behind for %s -- fetching", stale)
+            log.info("scheduler: volatility close fetch: %s", refresh_vol_closes())
+    except Exception:
+        log.exception("scheduler: volatility close refresh failed")
+    try:
+        from etl.fetch_econ_calendar import fetch_econ_calendar
+        result = fetch_econ_calendar(trigger="scheduler")
+        if not result.get("skipped"):
+            log.info("scheduler: release calendar refresh: %s", result)
+    except Exception:
+        log.exception("scheduler: release calendar refresh failed")
 
 
 _MORNING_BRIEF_LAST = (9, 30)   # ET: after the open a "morning" copy is stale, so it is not sent
@@ -1430,6 +1465,14 @@ def main() -> int:
                 except Exception:
                     try:
                         log.exception("maybe_run_quote_history_fetch failed (continuing)")
+                    except Exception:
+                        pass
+            if tick % 60 == 0:
+                try:
+                    maybe_refresh_risk_feeds()
+                except Exception:
+                    try:
+                        log.exception("maybe_refresh_risk_feeds failed (continuing)")
                     except Exception:
                         pass
             if tick % 60 == 0:

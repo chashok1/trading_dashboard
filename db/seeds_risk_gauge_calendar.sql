@@ -48,6 +48,27 @@ INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes
 ON CONFLICT (gauge_key) DO NOTHING;
 
 UPDATE ref_risk_gauge SET
-    help = E'SPX 1-month realized volatility has just dropped below the 3-month.\n- Fires when: 1M is below 3M now and was at or above it in the last 5 sessions.\n- Why it matters: Rule-based volatility funds size their stock holdings to volatility, so as the big days age out they can start buying back.',
+    label = 'Vol funds buying (the volatility they size on is falling)',
+    help = E'Volatility-control funds are adding stocks.\n- Fires when: the higher of S&P 1-month and 3-month realized volatility fell 0.5 points or more over 5 sessions.\n- Why it matters: These funds size their stock holdings on the higher figure, so as it falls they buy.',
     how_helps = 'Good news only. It does not change the risk score or any recommendation.'
 WHERE gauge_key = 'vol_funds_buying';
+
+-- 2026-12-05: negative gamma + Bearish fund flows holds the dial at Caution; "VIX falling fast" is a good-news notice.
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+    ('gamma_flow_danger', 'Negative gamma + Bearish fund flows', 0, TRUE, 'vol', 'Weight 0; holds the dial at Defensive while on.'),
+    ('vix_falling_fast',  'VIX falling fast today (good news)',  0, TRUE, 'vol', 'Good-news notice, informational only (weight 0).')
+ON CONFLICT (gauge_key) DO NOTHING;
+
+INSERT INTO ref_settings (setting_name, setting_value, description) VALUES
+    ('mw_vix_fast_fall_pct', '7', 'How careful box / vix_falling_fast gauge: VIX down this % or more from the prior close counts as falling fast.')
+ON CONFLICT (setting_name) DO NOTHING;
+
+UPDATE ref_risk_gauge SET
+    help = E'Dealers are in negative gamma and the market report rates fund flows Bearish.\n- Fires when: both are true on the latest report.\n- Why it matters: Dealer hedging makes moves bigger while funds are selling, so falls can be fast.',
+    how_helps = 'Holds the dial at Defensive or lower. It takes no points.'
+WHERE gauge_key = 'gamma_flow_danger';
+
+UPDATE ref_risk_gauge SET
+    help = E'VIX is dropping hard during the day.\n- Fires when: VIX is down 7% or more from the prior close (setting mw_vix_fast_fall_pct), or has dropped below 30 today.\n- Why it matters: Funds that size stock holdings on volatility can start buying.\n- Evidence: Since 1991 most of the S&P gain came the same day. Dropping out of the F bucket also did better than normal over 1-2 weeks.',
+    how_helps = 'Good news only. It does not change the risk score or any recommendation.'
+WHERE gauge_key = 'vix_falling_fast';

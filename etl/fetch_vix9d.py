@@ -129,6 +129,50 @@ def fetch_vix9d(full: bool = False, dry_run: bool = False) -> dict:
     return {sym: _fetch_one(sym, full, dry_run) for sym in YF_SYMBOLS}
 
 
+# 2026-12-05 -- self-healing. The only fetch used to sit near the end of the 11 PM nightly chain, so a sleeping PC or a
+# run that slipped past midnight left the closes days behind, and the Risk Dial kept its derive-time value.
+KEY_SYMBOLS = ("^VIX9D", "^VIX", "^VIX3M")
+
+
+def expected_close_date(now_et=None) -> date:
+    """Newest trading day whose daily close should be saved by now (today only from 4:30 PM ET)."""
+    from etl.market_date import is_trading_day, previous_trading_day
+    now_et = now_et or _et_now()
+    d = now_et.date()
+    if is_trading_day(d) and (now_et.hour, now_et.minute) >= (16, 30):
+        return d
+    return previous_trading_day(d)          # strictly before d
+
+
+def stale_symbols(session, now_et=None) -> list[str]:
+    need = expected_close_date(now_et)
+    out = []
+    for sym in KEY_SYMBOLS:
+        have = session.execute(text(
+            "SELECT MAX(obs_date) FROM hist_quote_daily WHERE source = 'yfinance' AND symbol = :s"), {"s": sym}).scalar()
+        if have is None or have < need:
+            out.append(sym)
+    return out
+
+
+def refresh_vol_closes() -> dict:
+    """Fetch, then recalculate the Risk Dial for the newest data date when new closes arrived."""
+    result = fetch_vix9d()
+    if sum(r["rows_inserted"] for r in result.values()):
+        from etl.derive import get_anchor_date
+        from etl.derive_market_stat import derive_market_stat
+        from etl.market_window import derive_market_window
+        with session_scope() as s:
+            anchor = get_anchor_date(s)
+        if anchor:
+            with session_scope() as s:
+                derive_market_stat(s, anchor)
+            with session_scope() as s:
+                derive_market_window(s, anchor)
+            log.info("fetch_vix9d: new closes -> Risk Dial recalculated for %s", anchor)
+    return result
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="VIX9D daily-close feed")
     ap.add_argument("--full", action="store_true", help="Backfill full history (default: incremental)")

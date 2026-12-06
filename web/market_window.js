@@ -20,9 +20,9 @@
     return l.join('\n');
   }
   function jumpyTip(r) {
-    return ['Jumpy = either one ranks at or above ' + num(r.jumpy_cut, 0) + '% of the past year:',
+    return ['Jumpy = S&P movement ranks at or above ' + num(r.jumpy_cut, 0) + '% of the past year:',
       '• S&P 10-day movement ' + num(r.rv10) + '% a year, rank ' + num(r.rv_rank, 0) + '%',
-      '• VIX ' + num(r.vix) + ', rank ' + num(r.vix_rank, 0) + '%',
+      '• VIX is scored separately, by its bucket',
       '• Uses closes before this day'].join('\n');
   }
   function line(label, text, tip) {
@@ -34,9 +34,16 @@
     h += '<div class="mw-level mw-' + r.level.toLowerCase() + '" title="' + esc(why(r)) + '">' + esc(r.level_label) + '<small>' + r.score + ' pts</small></div>';
     if (r.major) h += '<div class="mw-major">' + esc(r.major) + '</div>';
     if (r.tags.length) h += '<div class="mw-tags">' + r.tags.map(function (t) { return '<span>' + esc(t.label) + '</span>'; }).join('') + '</div>';
+    if (r.waiting) h += '<div class="mw-warn">' + esc(r.waiting) + '</div>';
+    h += line('Gamma + funds', r.reading, 'Dealer gamma and the report rating for fund flows, read together. No points. Negative + Bearish holds the Risk Dial at Defensive.');
+    if (r.vix_today) h += line('VIX today', r.vix_today, 'Live price against the prior close. No points. Refresh the page for the latest loaded price.');
     h += line('Swings', r.swing, r.report_date ? 'From the market report dated ' + r.report_date : '');
     h += line('Jumpy lately', r.jumpy == null ? 'Unknown' : r.jumpy ? 'Yes' : 'No', jumpyTip(r));
     h += line('Follow-through', r.follow, r.flow ? 'Report rating for fund flows: ' + r.flow : '');
+    var f = r.vol_funds || {};
+    h += line('Vol funds', f.funds || 'Unknown', f.funds_tip);
+    if (f.cross) h += line('Next shift', f.cross, 'An estimate. A big day pushes it out or pulls it in.');
+    if (f.vix_line) h += line('VIX bucket', f.vix_line, 'Closes before this day. Buckets: Investable, Chop, F bucket (levels in ref_vol_threshold).');
     h += line('Lean', r.lean);
     r.notes.forEach(function (n) {
       h += '<div class="mw-note" title="' + esc('How reliable: ' + (n.reliability || 'not rated')) + '"><b>' + esc(n.title) + '</b><ul>' +

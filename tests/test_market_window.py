@@ -65,3 +65,70 @@ def test_lean_and_warnings():
 def test_parse_dates():
     got, bad = parse_dates("2028-01-26\n3/15/2028\nApr 26, 2028\nnot a date")
     assert got == [date(2028, 1, 26), date(2028, 3, 15), date(2028, 4, 26)] and bad == ["not a date"]
+
+
+def test_vol_fund_state_uses_the_higher_figure():
+    from etl.market_window import vol_fund_state
+    assert vol_fund_state(28.0, 20.0, 33.0, 20.0)[0] == "buying"
+    assert vol_fund_state(15.0, 20.0, 25.0, 20.0)[0] == "buying"     # 25 -> 20
+    assert vol_fund_state(10.0, 20.0, 15.0, 20.0)[0] == "flat"
+    assert vol_fund_state(24.0, 20.0, 22.0, 20.0)[0] == "selling"
+
+
+def test_cross_date_when_old_big_days_drop_out():
+    from datetime import date
+    from etl.market_window import cross_date
+    rets = [0.005, -0.005] * 21 + [0.04, -0.04] * 3 + [0.005, -0.005] * 8
+    weekday = lambda d: d.weekday() < 5
+    assert cross_date(rets, date(2026, 12, 7), weekday, 0.005) is not None
+    assert cross_date(rets, date(2026, 12, 7), weekday, 0.05) is None
+
+
+def test_vix_line_text_buckets_and_jumps():
+    from datetime import date, timedelta
+    from etl.market_window import vix_line_text
+    series = lambda v: [(date(2026, 11, 20) + timedelta(days=i), x) for i, x in enumerate(v)]
+    t = vix_line_text(series([30.5, 28, 25, 22, 20, 18.4]), 19, 30)
+    assert "Fell from Chop into Investable on the last close: calmer, no extra push" in t
+    t = vix_line_text(series([40, 38, 36, 33, 31, 27]), 19, 30)
+    assert "Fell from F bucket into Chop on the last close: historically a push up" in t
+    t = vix_line_text(series([22, 20, 18.4, 18.5, 18.4, 21.7]), 19, 30)
+    assert "Chop (19 to 30)" in t and "Jumped from Investable" in t
+    t = vix_line_text(series([40, 38, 36, 35, 33, 31]), 19, 30)
+    assert "F bucket" in t and "Heading toward 30" in t and "Jumped" not in t
+
+
+def test_vix_bucket_points():
+    from etl.market_window import evaluate
+    assert evaluate([], "negative", True, "chop")["score"] == 60
+    assert evaluate([], "positive", False, "chop")["level"] == "NORMAL"
+    assert evaluate([], "positive", False, "elevated")["level"] == "CAREFUL"
+    assert evaluate([], "positive", False, "investable")["score"] == 0
+    assert evaluate(["EVENT_EVE"], "negative", True, "chop")["level"] == "VERY"
+
+
+def test_reading_waiting_and_vix_today():
+    from etl.market_window import reading, vix_move, waiting_note
+    assert reading("negative", "Bearish") == "Fast drops, the most dangerous mix"
+    assert "No clear mix" in reading("neutral", "Bullish") and "Unknown" in reading("negative", None)
+    mon, fri = date(2026, 12, 7), date(2026, 12, 4)
+    assert waiting_note(mon, fri, date(2026, 12, 5)).startswith("Waiting for the Mon Dec 07")
+    assert waiting_note(mon, mon, mon) is None and waiting_note(fri, None, mon) is None
+    fast, t = vix_move(28.0, 31.0, 19, 30, 7)
+    assert fast and "historically a push up" in t
+    fast, t = vix_move(18.9, 19.2, 19, 30, 7)
+    assert not fast and "into Investable: calmer" in t
+    assert vix_move(20.0, 22.0, 19, 30, 7)[0] and not vix_move(21.5, 22.0, 19, 30, 7)[0]
+    assert "Jumped above 19" in vix_move(20.0, 18.5, 19, 30, 7)[1]
+
+
+def test_gamma_flow_danger_holds_dial_at_defensive():
+    from etl.derive_risk_dial import _g_gamma_flow_danger, compute_budget
+    mon = date(2026, 12, 7)
+    view = lambda g, f: {"window_view": {"date": mon, "inputs": {"gamma": g, "flow": f, "report_date": mon}}}
+    assert _g_gamma_flow_danger(view("negative", "Bearish"))[0] is True
+    assert _g_gamma_flow_danger(view("negative", "Bullish"))[0] is False
+    assert _g_gamma_flow_danger(view(None, None))[0] is None
+    out = compute_budget([{"key": "x", "fired": False, "weight": 10},
+                          {"key": "gamma_flow_danger", "fired": True, "weight": 0}])
+    assert out["risk_label"] == "DEFENSIVE" and out["risk_budget"] == 54

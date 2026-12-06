@@ -10,6 +10,8 @@ default via _resolve_date (the anchor).
 """
 from __future__ import annotations
 
+import math
+
 import json
 from datetime import timedelta
 from typing import Optional
@@ -294,6 +296,9 @@ def _spx_cap_note(gauges: list, risk_label: Optional[str]) -> tuple:
     # 2026-12-05, user: the chips on top already show the market numbers, so don't repeat them here. The market rule
     # is only named (in words) when it is the sole reason.
     parts = []
+    if "gamma_flow_danger" in on:
+        top = "Dial stays at Defensive" if str(risk_label).upper() == "DEFENSIVE" else "Dial can't rise above Defensive"
+        parts.append(("Negative gamma + Bearish fund flows", f"Fast drops, the most dangerous mix. {top}."))
     if "spx_below_20d" in on:
         m = re.search(r"S&P ([\d,]+) is .*\(([\d,]+)\)", on["spx_below_20d"])
         nums = f"{m[1]} vs {m[2]}. " if m else ""
@@ -306,24 +311,33 @@ def _spx_cap_note(gauges: list, risk_label: Optional[str]) -> tuple:
     title, note = parts[0]
     if len(parts) > 1:
         note += f" Also: {parts[1][0]}."
-    return title, note, sorted(on, key=["spx_below_20d", "very_careful_day", "futures_down"].index)
+    return title, note, sorted(on, key=["gamma_flow_danger", "spx_below_20d", "very_careful_day", "futures_down"].index)
 
 
 def _live_window_gauge(s, d, gauges: list) -> Optional[dict]:
-    """On the latest data date the "Be very careful" rule follows TODAY, even before the next load re-derives the dial.
-    Updates that gauge in `gauges` and returns the recomputed budget; None on older dates."""
+    """On the latest data date the "Be very careful", gamma x fund-flow and VIX-today gauges follow TODAY, even before the
+    next load re-derives the dial. Updates them in `gauges` and returns the recomputed budget; None on older dates."""
     from etl.derive import get_anchor_date
-    from etl.derive_risk_dial import compute_budget, load_window_view, window_gauge
+    from etl.derive_risk_dial import (_g_gamma_flow_danger, _g_vix_falling_fast, compute_budget, load_vix_live,
+                                      load_window_view, window_gauge)
     if d < (get_anchor_date(s) or d):
         return None
-    reg = s.execute(text("SELECT label, weight, is_active FROM ref_risk_gauge WHERE gauge_key = 'very_careful_day'")).first()
-    if not reg or not reg[2]:
-        return None
-    fired, value, detail = window_gauge(load_window_view(s, d))
-    gauges[:] = [g for g in gauges if g.get("key") != "very_careful_day"]
-    gauges.append({"key": "very_careful_day", "label": reg[0], "fired": fired, "weight": float(reg[1]),
-                   "value": value, "detail": detail})
-    return compute_budget(gauges)
+    view = load_window_view(s, d)
+    ctx = {"window_view": view, "vix_live": load_vix_live(s, d)}
+    live = {"very_careful_day": lambda: window_gauge(view), "gamma_flow_danger": lambda: _g_gamma_flow_danger(ctx),
+            "vix_falling_fast": lambda: _g_vix_falling_fast(ctx)}
+    regs = s.execute(text("SELECT gauge_key, label, weight, is_active FROM ref_risk_gauge WHERE gauge_key = ANY(:k)"),
+                     {"k": list(live)}).all()
+    done = False
+    for key, label, weight, active in regs:
+        if not active:
+            continue
+        fired, value, detail = live[key]()
+        gauges[:] = [g for g in gauges if g.get("key") != key]
+        gauges.append({"key": key, "label": label, "fired": fired, "weight": float(weight), "value": value,
+                       "detail": detail})
+        done = True
+    return compute_budget(gauges) if done else None
 
 
 @router.get("/api/cockpit/risk-dial")
@@ -700,33 +714,17 @@ def get_risk_dial_history(days: int = Query(90, ge=1, le=365), date: Optional[st
 
 @router.get("/api/cockpit/spx-realized-vol")
 def get_spx_realized_vol(days: int = Query(126, ge=20, le=500), date: Optional[str] = Query(None)):
-    """1-month (rv21) / 3-month (rv63) SPX realized vol + SPX daily % change, last `days` trading days."""
+    """1-month / 3-month SPX realized vol + SPX daily % change, last `days` trading days."""
+    from etl.derive_market_stat import _load_spx_ohlc, _close_to_close, cross_tomorrow
     d = _resolve_date(date)
     with session_scope() as s:
-        rows = s.execute(text("""
-            WITH q AS (
-                SELECT as_of_date, last_price,
-                       LAG(last_price) OVER (ORDER BY as_of_date) AS prev
-                FROM drv_quote WHERE tos_symbol = 'SPX' AND last_price IS NOT NULL AND as_of_date <= :d
-            )
-            SELECT q.as_of_date, m.rv21, m.rv63,
-                   CASE WHEN q.prev IS NULL OR q.prev = 0 OR q.last_price = q.prev THEN NULL
-                        ELSE (q.last_price / q.prev - 1) * 100 END AS pct
-            FROM q LEFT JOIN drv_market_stat m ON m.as_of_date = q.as_of_date
-            WHERE q.prev IS NOT NULL
-            ORDER BY q.as_of_date DESC LIMIT :n
-        """), {"d": d, "n": days}).mappings().all()
+        px = [(r["as_of_date"], float(r["last_price"])) for r in _load_spx_ohlc(s, d)]
+    rets = [math.log(b[1] / a[1]) for a, b in zip(px, px[1:])]
     f = lambda v: None if v is None else round(float(v), 3)
+    rows = [[px[i][0].isoformat(), f(_close_to_close(rets[:i], 21)), f(_close_to_close(rets[:i], 63)),
+             f((px[i][1] / px[i - 1][1] - 1) * 100)] for i in range(max(1, len(px) - days), len(px))]
     # 2026-12-01, user-directed: can 1M fall below 3M at tomorrow's close? (etl/derive_market_stat.py::cross_tomorrow)
-    tomorrow = None
-    try:
-        from etl.derive_market_stat import _load_spx_ohlc, _close_returns, cross_tomorrow
-        with session_scope() as s2:
-            tomorrow = cross_tomorrow(_close_returns(_load_spx_ohlc(s2, d)))
-    except Exception:
-        tomorrow = None
-    return {"as_of": d.isoformat(), "days": days, "tomorrow": tomorrow,
-            "rows":[[r["as_of_date"].isoformat(), f(r["rv21"]), f(r["rv63"]), f(r["pct"])] for r in reversed(rows)]}
+    return {"as_of": d.isoformat(), "days": days, "tomorrow": cross_tomorrow(rets), "rows": rows}
 
 
 # 2026-12-01, user-directed: Calendar panel (web/calendar_panel.js), below the Themes grid. One call returns everything dated in a range:
@@ -3503,9 +3501,11 @@ def _fwd_stats(sig_dates, fwd20, start):
 def _hist_line(st, since, what):
     if not st:
         return None
+    verdict = ("A better-than-usual sign, not a guarantee." if st["avg"] > st["bavg"] and st["hit"] > st["bhit"]
+               else "History shows no clear edge over a normal day.")
     return (f"Since {since}, after {st['n']} past cases of {what}, the S&P 500 rose {st['avg']:.1f}% on average over the next 20 trading days "
             f"(normal: {st['bavg']:.1f}%) and was higher {st['hit']:.0f}% of the time (normal: {st['bhit']:.0f}%). "
-            "A better-than-usual sign, not a guarantee.")
+            f"{verdict}")
 
 
 def _last_oversold(sig) -> str:
@@ -3517,11 +3517,12 @@ def _last_oversold(sig) -> str:
 
 @router.get("/api/cockpit/positives")
 def get_positives(date: Optional[str] = Query(None)):
-    """Positives panel (display only). Rows: panic ending (VIX 1M/3M), vol funds buying (realized 1M/3M after a 50%+ gap),
+    """Positives panel (display only). Rows: panic ending (VIX 1M/3M), vol funds buying (higher of realized 1M/3M falling),
     credit stress easing (HY/BBB/IG spreads), fear draining out (VIX back under 30). Thresholds backtested 2026-11-24."""
     import datetime as _dt
     import pandas as pd
     import numpy as np
+    from etl.market_window import FUNDS_FLAT_PTS, vol_fund_state
     d = _resolve_date(date)
     # 2026-11-25, user: on the latest data date the panel uses current values (the page always sends a date, so "no date" is not
     # the test). A past date sees only that date's closes.
@@ -3561,27 +3562,25 @@ def get_positives(date: Optional[str] = Query(None)):
 
     spx_o = _plus_live(spx, "SPX")
 
-    # Row 2: vol funds buying -- 1M realized vol crosses under 3M after it was 50%+ above (peak within 20 days)
+    # Row 2: vol funds buying. 2026-12-05, user: same rule as the "How careful" box and the dial gauge -- funds size on the
+    # HIGHER of 1M / 3M realized vol, so they buy while that figure is falling. (Was: only after 1M crossed under 3M.)
     r = np.log(spx_o).diff()
     rv1 = r.rolling(21).std() * np.sqrt(252) * 100
     rv3 = r.rolling(63).std() * np.sqrt(252) * 100
-    g = rv1 / rv3 - 1
-    peak = g.rolling(20).max()
-    sig = (rv1 < rv3) & (rv1.shift(1) >= rv3.shift(1)) & (peak >= 0.50) & rv3.notna()
-    ago = _recent(sig)
-    on_f = ago is not None and bool(rv1.iloc[-1] < rv3.iloc[-1])   # off again once 1-month swings are back above
-    if on_f:
-        txt = (f"Short-term market swings (1-month) fell back under 3-month swings {ago} trading day(s) ago, after being 50%+ above. "
-               "Funds that follow volatility start buying.")
-    elif ago is not None:
-        txt = f"Not now. 1-month swings are back above 3-month swings ({100 * g.iloc[-1]:.0f}% above)."
-    elif rv1.iloc[-1] > rv3.iloc[-1]:
-        txt = (f"Not yet. 1-month swings are {100 * g.iloc[-1]:.0f}% above 3-month swings"
-               + (" (big enough to count). Turns on when they drop under." if peak.iloc[-1] >= 0.50 else " (needs to reach 50% to count)."))
+    high = pd.concat([rv1, rv3], axis=1).max(axis=1, skipna=False)
+    buying = (high - high.shift(5)) <= -FUNDS_FLAT_PTS
+    state, chg = vol_fund_state(rv1.iloc[-1], rv3.iloc[-1], rv1.iloc[-6], rv3.iloc[-6])
+    which = "1-month" if rv1.iloc[-1] > rv3.iloc[-1] else "3-month"
+    figure = f"The volatility figure funds size on ({which}, {high.iloc[-1]:.1f}%)"
+    if state == "buying":
+        txt = f"{figure} fell {abs(chg):.1f} points over 5 sessions. Funds that follow volatility are adding stocks."
+    elif state == "selling":
+        txt = f"Not now. {figure} rose {abs(chg):.1f} points over 5 sessions: these funds are cutting stocks."
     else:
-        txt = "No big selling episode to end right now."
-    items.append({"key": "vol_funds_buying", "on": on_f,"title": "Vol funds are buying", "text": txt,
-                  "history": _hist_line(_fwd_stats(list(sig[sig].index), fwd20, START), 1990, "a big swing spell ending")})
+        txt = f"Not now. {figure} has barely moved over 5 sessions: little push either way."
+    st = _fwd_stats(list(buying[buying].index), fwd20, START)
+    items.append({"key": "vol_funds_buying", "on": state == "buying", "title": "Vol funds are buying", "text": txt,
+                  "history": _hist_line(st, 1990, "this buying starting after a quiet month")})
 
     # Row 3: fear draining out -- VIX closed back under 30 after being at or above it, and is not bouncing back up.
     # 2026-11-24, user review: it was staying on while VIX ticked up the next day. Backtest (1990+): crosses where VIX rose the next day

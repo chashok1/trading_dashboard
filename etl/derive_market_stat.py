@@ -12,8 +12,8 @@ three) and before drv_cat_atomic_input.
 
 Known data-history limit (documented in DEV_HANDOFF.md): the spec asks for a
 >=300-trading-day backfill so vrp_z has a real distribution from day one.
-This system's own history does not go back that far yet (SPX drv_quote
-starts 2026-01-30, hist_tw breadth starts 2026-05-11) — the backfill CLI
+This system's own history does not go back that far yet (derived rows
+start 2026-02, hist_tw breadth starts 2026-05-11) — the backfill CLI
 below derives every date currently available (~130 trading days) instead;
 vrp_z will have a thin distribution until more real history accumulates.
 """
@@ -46,12 +46,6 @@ VRP_Z_LOOKBACK = 252
 _VOL_GAUGE_SYMS = {"VIX", "VVIX", "RVX", "VXN:CGI", "GVZ:CGI", "OVX:CGI",
                    "MOVE:GIF", "VXD"}
 
-_SPX_QUOTE_SQL = text("""
-    SELECT as_of_date, open_price, high_price, low_price, last_price
-    FROM drv_quote WHERE tos_symbol = 'SPX' AND as_of_date <= :d
-    ORDER BY as_of_date ASC
-""")
-
 _SPX_TD_SQL = text("""
     SELECT DISTINCT ON (export_date) export_date AS as_of_date,
            open_price, high_price, low_price, last_price
@@ -59,18 +53,25 @@ _SPX_TD_SQL = text("""
     ORDER BY export_date ASC, sequence DESC
 """)
 
+_SPX_YAHOO_SQL = text("""
+    SELECT obs_date, close FROM hist_quote_daily
+    WHERE source = 'yfinance' AND symbol = '^SPX' AND close IS NOT NULL
+      AND obs_date <= :d AND obs_date >= CAST(:d AS date) - 900
+""")
+
 
 def _load_spx_ohlc(session: Session, as_of_date: date) -> list[dict]:
-    """SPX daily OHLC <= D, drv_quote primary + hist_td fallback per-day
-    (spec 3.1: "fall back to hist_td if drv_quote history is short" —
-    implemented per-day so any single date drv_quote is missing still gets
-    filled from hist_td rather than gating on a whole-history-length check)."""
-    dq_rows = session.execute(_SPX_QUOTE_SQL, {"d": as_of_date}).mappings().all()
-    by_date = {r["as_of_date"]: dict(r) for r in dq_rows}
-    td_rows = session.execute(_SPX_TD_SQL, {"d": as_of_date}).mappings().all()
-    for r in td_rows:
-        by_date.setdefault(r["as_of_date"], dict(r))
-    return [by_date[d] for d in sorted(by_date.keys())]
+    """SPX daily bars <= D, trading days only: the TOS daily export, with Yahoo closes (close only) for days it lacks.
+    2026-12-05: drv_quote is no longer read here -- many of its days hold the NEXT day's price, which put 1M volatility
+    at 28.2 when the real figure was 31.1."""
+    from etl.market_date import market_calendar
+    holidays = market_calendar()[0]
+    by_date = {r["as_of_date"]: dict(r) for r in session.execute(_SPX_TD_SQL, {"d": as_of_date}).mappings()
+               if r["last_price"] is not None}
+    for day, close in session.execute(_SPX_YAHOO_SQL, {"d": as_of_date}):
+        by_date.setdefault(day, {"as_of_date": day, "open_price": None, "high_price": None, "low_price": None,
+                                 "last_price": close})
+    return [by_date[d] for d in sorted(by_date) if d.weekday() < 5 and d not in holidays]
 
 
 def _valid_ohlc(row: dict) -> bool:

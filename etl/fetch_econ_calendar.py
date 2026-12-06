@@ -7,9 +7,9 @@ FRED (Federal Reserve Economic Data, St. Louis Fed) is free; get a key at
 https://fred.stlouisfed.org/docs/api/api_key.html and put it in .env as
     FRED_API_KEY=...
 
-Like fetch_macro.py, this is a *pull* rather than a watched file drop, so it
-is NOT wired into etl/scheduler.py. Run it on a daily schedule (e.g. via
-Windows Task Scheduler or the app's scheduled tasks), or manually:
+The scheduler runs it once a day (maybe_refresh_risk_feeds, 2026-12-05). FRED is
+authoritative: a saved date that FRED contradicts in the same month is removed.
+Manually:
 
     python -m etl.fetch_econ_calendar                 # respects the throttle
     python -m etl.fetch_econ_calendar --force          # ignore the throttle
@@ -19,8 +19,8 @@ Reads the release_id -> category catalog from ref_econ_release (seeded by
 db/seeds_econ_calendar.sql). Writes into ref_calendar_event with
 ON CONFLICT DO NOTHING (its PK is (category, event_date)) — the SAME table
 the workbook loader (etl/load_raw.py::load_data_tab_calendar_events) writes
-into, so both sources coexist: this fills in what FRED tracks, the workbook
-still covers categories FRED doesn't (ISM, Michigan Consumer Sentiment,
+into: FRED owns the releases it tracks, other rows
+still cover categories FRED doesn't (ISM, Michigan Consumer Sentiment,
 NAHB, Fed Meeting/FOMC/Beige Book, options/futures expiration, etc).
 
 Release calendars are announced months ahead and essentially never change
@@ -89,6 +89,26 @@ def _fetch_release_dates(release_id: int) -> list[date]:
     return out
 
 
+def stale_dates(saved: list[date], published: list[date], start: date, end: date) -> list[date]:
+    """Saved dates in [start, end] that FRED contradicts: FRED lists that month for the release, but not that day.
+    Months FRED says nothing about are left alone."""
+    months = {(d.year, d.month) for d in published}
+    good = set(published)
+    return sorted(d for d in saved if start <= d <= end and (d.year, d.month) in months and d not in good)
+
+
+def _remove_contradicted(session, category: str, published: list[date], start: date, end: date) -> list[date]:
+    saved = [r[0] for r in session.execute(text(
+        "SELECT event_date FROM ref_calendar_event WHERE category = :c AND event_date BETWEEN :a AND :b"),
+        {"c": category, "a": start, "b": end})]
+    bad = stale_dates(saved, published, start, end)
+    for d in bad:
+        session.execute(text("DELETE FROM ref_calendar_event WHERE category = :c AND event_date = :d"),
+                        {"c": category, "d": d})
+        log.warning("removed %s %s: FRED has a different date that month", category, d)
+    return bad
+
+
 def _minutes_since_last_fetch(session) -> float | None:
     """Minutes since the last real (logged) fetch run; None if never run."""
     return session.execute(text(
@@ -142,7 +162,7 @@ def fetch_econ_calendar(days_back: int = DEFAULT_DAYS_BACK,
             "(get a free key at https://fred.stlouisfed.org/docs/api/api_key.html)."
         )
 
-    summary = {"skipped": False, "releases": 0, "fetched": 0, "inserted": 0, "failed": []}
+    summary = {"skipped": False, "releases": 0, "fetched": 0, "inserted": 0, "removed": [], "failed": []}
     started_at = datetime.now()
     today = date.today()
     window_start = today - timedelta(days=days_back)
@@ -183,6 +203,11 @@ def fetch_econ_calendar(days_back: int = DEFAULT_DAYS_BACK,
                 continue
 
             attempted, inserted = insert_skip_duplicates(session, "ref_calendar_event", rows)
+            # 2026-12-05: FRED wins. Adding alone left old estimated or rescheduled dates beside the real ones.
+            if any(d >= today for d in windowed):
+                for cat in categories:
+                    summary["removed"] += [f"{cat} {d}" for d in
+                                           _remove_contradicted(session, cat, dates, window_start, window_end)]
             summary["releases"] += 1
             summary["fetched"] += attempted
             summary["inserted"] += inserted
@@ -193,7 +218,10 @@ def fetch_econ_calendar(days_back: int = DEFAULT_DAYS_BACK,
         n_failed = len(summary["failed"])
         status = ("error" if summary["releases"] == 0 and n_failed
                   else "partial" if n_failed else "ok")
-        note = ("failed: " + ",".join(str(r) for r in summary["failed"])) if n_failed else None
+        notes = (["failed: " + ",".join(str(r) for r in summary["failed"])] if n_failed else [])
+        if summary["removed"]:
+            notes.append("removed wrong dates: " + ", ".join(summary["removed"]))
+        note = "; ".join(notes) or None
         _log_run(session, started_at, status, summary["releases"], n_failed,
                  summary["inserted"], trigger, note)
 

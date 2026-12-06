@@ -324,23 +324,19 @@ def test_month_end_window_unavailable_without_calendar():
     assert _g_month_end_window({"cal_start": None})[0] is None
 
 
-# --- vol_funds_buying: 1M realized vol has just fallen below 3M (informational) ---
-def test_vol_funds_buying_fires_on_fresh_cross():
+# --- vol_funds_buying: the higher of 1M/3M realized vol is falling (informational) ---
+def test_vol_funds_buying_fires_while_1m_falls_toward_3m():
     from etl.derive_risk_dial import _g_vol_funds_buying
-    h = [(19.0, 20.0), (21.0, 20.0), (25.0, 20.0)]   # newest first: now below 3M, was above yesterday
-    fired, v, detail = _g_vol_funds_buying({"rv_hist": h})
-    assert fired is True and v < 0 and "just fell below" in detail
+    h = [(28.0, 20.0)] + [(31.0, 20.0)] * 4 + [(33.0, 20.0)]     # newest first
+    fired, _, detail = _g_vol_funds_buying({"rv_hist": h, "rv_tomorrow": {"cross": False, "max_move": None}})
+    assert fired is True and "will not drop below 3M" in detail
 
 
-def test_vol_funds_buying_quiet_when_already_below_or_above():
+def test_vol_funds_buying_quiet_when_flat_or_rising():
     from etl.derive_risk_dial import _g_vol_funds_buying
-    below = [(18.0, 20.0)] * 6                          # below for a long time: not a fresh cross
-    assert _g_vol_funds_buying({"rv_hist": below})[0] is False
-    above = [(30.0, 20.0)] * 6
-    fired, _, detail = _g_vol_funds_buying({"rv_hist": above, "rv_tomorrow": {"cross": False, "max_move": None}})
-    assert fired is False and "Tomorrow: no" in detail
-    fired, _, detail = _g_vol_funds_buying({"rv_hist": above, "rv_tomorrow": {"cross": True, "max_move": 0.8}})
-    assert "less than 0.8%" in detail
+    assert _g_vol_funds_buying({"rv_hist": [(10.0, 20.0)] * 6})[0] is False      # 3M sets size and is flat
+    assert _g_vol_funds_buying({"rv_hist": [(30.0, 20.0)] + [(25.0, 20.0)] * 5})[0] is False
+    assert _g_vol_funds_buying({"rv_hist": [(30.0, 20.0)]})[0] is None
 
 
 def test_cross_tomorrow_flat_and_calm_history():

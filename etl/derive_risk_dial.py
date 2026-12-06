@@ -36,6 +36,7 @@ from etl.market_date import is_trading_day
 
 from api._helpers import rr_pos
 from etl.market_date import is_trading_day, market_calendar, previous_trading_day
+from etl.market_window import vol_fund_state
 
 log = logging.getLogger(__name__)
 
@@ -1237,26 +1238,22 @@ def _g_vol_funds_selling(ctx):
                         f"{abs(chg):.1f} pts over 5 sessions")
 
 
-# 2026-12-01, user-directed: the good-news mirror of vol_funds_selling. Fires (informational, weight 0) when 1M realized vol has
-# just dropped below 3M: 1M is below 3M now and was at or above it at some point in the previous 5 sessions.
+# 2026-12-01, user-directed: the good-news mirror of vol_funds_selling (informational, weight 0). 2026-12-05: it waited for
+# 1M to cross below 3M; funds size on the HIGHER of the two, so they buy as soon as that figure falls (market_window rule).
 def _g_vol_funds_buying(ctx):
     h = ctx.get("rv_hist") or []
-    if len(h) < 2 or h[0][1] is None:
+    if len(h) < 6 or h[0][1] is None or h[5][1] is None:
         return None, None, "SPX realized vol (1M/3M) unavailable"
-    rv1, rv3 = h[0]
+    (rv1, rv3), (p1, p3) = h[0], h[5]
     gap = rv1 - rv3
-    crossed = gap < 0 and any(x[1] is not None and x[0] >= x[1] for x in h[1:6])
-    if crossed:
-        return True, gap, (f"1M realized vol ({rv1:.1f}%) just fell below 3M ({rv3:.1f}%). Vol-control funds can start buying "
-                           f"stocks back as the big days age out.")
+    state, chg = vol_fund_state(rv1, rv3, p1, p3)
+    head = (f"Vol funds {'buying' if state == 'buying' else 'not buying'}: 1M {rv1:.1f}% vs 3M {rv3:.1f}%, the higher one "
+            f"{'down' if chg < 0 else 'up'} {abs(chg):.1f} pts over 5 sessions")
     t = ctx.get("rv_tomorrow")
-    if gap < 0:
-        return False, gap, f"1M {rv1:.1f}% is below 3M {rv3:.1f}% (no recent cross)"
-    if t is None:
-        return False, gap, f"1M {rv1:.1f}% is above 3M {rv3:.1f}%"
-    tom = (f"Tomorrow: yes, if SPX moves less than {t['max_move']:.1f}%" if t["cross"]
-           else "Tomorrow: no, even a flat day will not close the gap")
-    return False, gap, f"1M {rv1:.1f}% is above 3M {rv3:.1f}% (gap {gap:.1f} pts). {tom}."
+    if gap >= 0 and t is not None:
+        head += (f". 1M can drop below 3M tomorrow if SPX moves less than {t['max_move']:.1f}%" if t["cross"]
+                 else ". 1M will not drop below 3M tomorrow")
+    return state == "buying", gap, head
 
 
 # 2026-08-14 -- short-dated companion to _g_vrp_gone above -- same "implied
@@ -1735,6 +1732,16 @@ def window_gauge(view: Optional[dict]) -> tuple:
     return view["level"] == "VERY", float(view["score"]), f"{day} is '{view['level_label']}' ({why})"
 
 
+def load_vix_live(session: Session, as_of_date: date) -> Optional[dict]:
+    try:
+        from etl.market_window import vix_live
+        with session.begin_nested():
+            return vix_live(session, as_of_date)
+    except Exception:
+        log.exception("live VIX failed (non-fatal)")
+        return None
+
+
 def load_window_view(session: Session, as_of_date: date) -> Optional[dict]:
     try:
         from etl.market_window import day_view, target_day
@@ -1751,9 +1758,41 @@ def _g_very_careful_day(ctx):
 
 GAUGES.append(("very_careful_day", _g_very_careful_day))
 
+
+def _g_gamma_flow_danger(ctx):
+    """2026-12-05, user: negative gamma with Bearish fund flows = fast drops, the most dangerous mix. Weight 0; holds the
+    dial at Defensive (DEFENSIVE_CAP_GAUGES). Same report inputs as the "How careful" box."""
+    view = ctx.get("window_view")
+    inp = (view or {}).get("inputs") or {}
+    gamma, flow = inp.get("gamma"), inp.get("flow")
+    if gamma is None or flow is None:
+        return None, None, "no current market report for gamma and fund flows"
+    fired = gamma == "negative" and flow == "Bearish"
+    detail = f"Gamma {gamma}, fund flows {flow} (report {inp['report_date']:%b %d})"
+    if inp["report_date"] < view["date"]:
+        detail += f", waiting for the {view['date']:%b %d} report"
+    return fired, None, detail + (": fast drops, the most dangerous mix" if fired else "")
+
+
+GAUGES.append(("gamma_flow_danger", _g_gamma_flow_danger))
+
+
+def _g_vix_falling_fast(ctx):
+    """2026-12-05, user: VIX dropping hard during the day brings volatility-sizing funds in. Good news only, weight 0."""
+    v = ctx.get("vix_live")
+    if not v:
+        return None, None, "no VIX price from today's session"
+    return v["fast"], round(v["chg_pct"], 2), v["text"]
+
+
+GAUGES.append(("vix_falling_fast", _g_vix_falling_fast))
+
 # While one of these is on, the dial reads no better than Caution (79 is the top of that band).
-CAUTION_CAP_GAUGES = {"spx_below_20d", "futures_down", "very_careful_day"}
+CAUTION_CAP_GAUGES = {"spx_below_20d", "futures_down", "very_careful_day", "gamma_flow_danger"}
 CAUTION_CAP = 79
+# The stronger hold (also listed above so it shows with the other holds): no better than Defensive (54 = top of that band).
+DEFENSIVE_CAP_GAUGES = {"gamma_flow_danger"}
+DEFENSIVE_CAP = 54
 
 
 def _risk_label(budget: Optional[int]) -> Optional[str]:
@@ -1788,6 +1827,8 @@ def compute_budget(gauges_fired: list[dict]) -> dict:
                    if evaluable_weight > 0 else None)
     if risk_budget is not None and any(g.get("fired") and g.get("key") in CAUTION_CAP_GAUGES for g in gauges_fired):
         risk_budget = min(risk_budget, CAUTION_CAP)
+    if risk_budget is not None and any(g.get("fired") and g.get("key") in DEFENSIVE_CAP_GAUGES for g in gauges_fired):
+        risk_budget = min(risk_budget, DEFENSIVE_CAP)
     return {
         "risk_budget": risk_budget,
         "risk_label": _risk_label(risk_budget),
@@ -1811,6 +1852,7 @@ def evaluate_gauges(session: Session, as_of_date: date, extra_ctx: dict) -> tupl
     ctx["spx_vs_20d"] = spx_vs_average(session, as_of_date, 20)
     ctx["futures"] = futures_state(session, as_of_date)
     ctx["window_view"] = load_window_view(session, as_of_date)
+    ctx["vix_live"] = load_vix_live(session, as_of_date)
 
     gauges_fired: list[dict] = []
 

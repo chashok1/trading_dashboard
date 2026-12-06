@@ -54,12 +54,14 @@
     });
   }
 
-  // Vol-funds signal: SELLING when 1M is above 3M AND 1M is higher than 5 sessions ago (null if not enough data).
+  // Vol-funds signal. SELLING: 1M above 3M and higher than 5 sessions ago. BUYING (2026-12-05, same rule as the "How careful"
+  // box, etl/market_window.py::vol_fund_state): the higher of 1M / 3M down 0.5+ points over 5 sessions. null if not enough data.
   function signal(rows) {
     var D = rows.filter(function (r) { return r[1] != null && r[2] != null; });
     if (D.length < 6) return null;
-    var now = D[D.length - 1], chg = now[1] - D[D.length - 6][1];
-    return { now: now, chg: chg, sell: now[1] > now[2] && chg > 0 };
+    var now = D[D.length - 1], was = D[D.length - 6], chg = now[1] - was[1];
+    var high = Math.max(now[1], now[2]) - Math.max(was[1], was[2]);
+    return { now: now, chg: chg, high: high, sell: now[1] > now[2] && chg > 0, buy: high <= -0.5 };
   }
 
   // 2026-12-01, user-directed: one line -- does 1M fall below 3M at tomorrow's close? (only shown while 1M is still above 3M)
@@ -188,8 +190,10 @@
     if (!sg) return '';
     var now = sg.now, chg = sg.chg, sell = sg.sell;
     var why = '1M ' + now[1].toFixed(1) + '% vs 3M ' + now[2].toFixed(1) + '%, 1M ' + (chg > 0 ? 'up ' : 'down ') + Math.abs(chg).toFixed(1) + ' pts over 5 sessions';
-    return '<div class="spxrv-sig ' + (sell ? 'spxrv-sig-sell' : 'spxrv-sig-ok') + '"><b>Vol funds: ' + (sell ? 'SELLING' : 'not selling') + '</b> &mdash; ' + why +
-      (sell ? '. 1M is above 3M and still rising: risk-dial warning is ON.' : '. Needs 1M above 3M and rising; the risk-dial warning is off.') + '</div>';
+    return '<div class="spxrv-sig ' + (sell ? 'spxrv-sig-sell' : 'spxrv-sig-ok') + '"><b>Vol funds: ' + (sell ? 'SELLING' : sg.buy ? 'BUYING' : 'little change') + '</b> &mdash; ' + why +
+      (sell ? '. 1M is above 3M and still rising: risk-dial warning is ON.'
+        : sg.buy ? '. The higher line fell ' + Math.abs(sg.high).toFixed(1) + ' pts over 5 sessions, so they are adding stocks.'
+          : '. The higher line has not fallen enough to count as buying.') + '</div>';
   }
   function modalBodyHtml() { return signalHtml() + draw(lastRows, 1100, 440, 13) + descHtml(); }
 
