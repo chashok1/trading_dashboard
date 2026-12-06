@@ -74,6 +74,13 @@ words the two that way for 10 sessions; no points.
   the prior close, or out of the F bucket; gauge `vix_falling_fast` (weight 0, good news). Since 1991 a 7%+ VIX drop day: S&P
   +1.38% that day, then +0.19 / +0.45% over 5 / 10 days against +0.20 / +0.40% on any day.
 
+## Locked morning record (2026-12-05)
+`hist_window_morning`, one row per trading day (`etl/window_morning.py`, run by the scheduler about once a minute). Saved
+the first time that day's market report is in, only before the close; the dial is recalculated first so it reflects the
+report. Never replaced (a flip line typed in later is not added). Holds the box (`box`), every dial gauge (`gauges`) and
+the main values as columns. From 4:30 PM ET the day's S&P change and range and the VIX close and change are added.
+No row for a day = no report before the close, or the scheduler was not running.
+
 ## Keeping the inputs current (2026-12-05 fix)
 - Release dates: FRED is authoritative (`etl/fetch_econ_calendar.py`). A saved date that FRED contradicts in the same month
   is removed and listed in `meta_econ_calendar_fetch.note`. The box warns when no check succeeded for 7 days.

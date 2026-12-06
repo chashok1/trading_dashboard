@@ -132,3 +132,13 @@ def test_gamma_flow_danger_holds_dial_at_defensive():
     out = compute_budget([{"key": "x", "fired": False, "weight": 10},
                           {"key": "gamma_flow_danger", "fired": True, "weight": 0}])
     assert out["risk_label"] == "DEFENSIVE" and out["risk_budget"] == 54
+
+
+def test_morning_record_only_before_the_close_of_a_trading_day():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from etl.window_morning import capture_due
+    et = ZoneInfo("America/New_York")
+    assert capture_due(datetime(2026, 12, 7, 8, 30, tzinfo=et))
+    assert not capture_due(datetime(2026, 12, 7, 16, 5, tzinfo=et))      # after the close: hindsight
+    assert not capture_due(datetime(2026, 12, 5, 9, 0, tzinfo=et))       # Saturday

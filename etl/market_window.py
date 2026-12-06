@@ -544,9 +544,10 @@ _FLOW = {"Bullish": "Funds have room to buy if prices turn up", "Bearish": "Fund
          "Neutral": "No clear push from funds either way", None: "No current fund reading"}
 
 
-def card(session, d: date) -> dict:
+def card(session, d: date, today: Optional[date] = None, now_et: Optional[datetime] = None) -> dict:
     """Everything the dashboard box shows for date picker value d."""
-    t = target_day(session, d)
+    today = today or date.today()
+    t = target_day(session, d, today)
     v = day_view(session, t)
     inp, tags = v["inputs"], v["tags"]
     book = playbook(session)
@@ -574,9 +575,9 @@ def card(session, d: date) -> dict:
     is_open = _open_fn()
     events = load_events(session, t + timedelta(days=1), t + timedelta(days=60))
     nxt = next(((k, major_names(events[k])) for k in sorted(events) if is_open(k) and is_major(events[k])), None)
-    live = vix_live(session, d)
+    live = vix_live(session, d, now_et)
     return {
-        "reading": reading(inp["gamma"], inp["flow"]), "waiting": waiting_note(t, inp["report_date"], date.today()),
+        "reading": reading(inp["gamma"], inp["flow"]), "waiting": waiting_note(t, inp["report_date"], today),
         "vix_today": live["text"] if live else None,
         "vol_funds": vol_funds(session, t, is_open),
         "date": t.isoformat(), "level": v["level"], "level_label": v["level_label"], "score": v["score"],

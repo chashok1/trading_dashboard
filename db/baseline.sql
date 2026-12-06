@@ -9830,3 +9830,13 @@ CREATE TABLE IF NOT EXISTS drv_market_window (
     spx_chg_pct    NUMERIC,
     spx_range_pct  NUMERIC
 );
+
+-- 2026-12-05: locked morning record of the "How careful" box and Risk Dial (etl/window_morning.py). Written once per
+-- trading day, never replaced; the results columns are filled after the close.
+CREATE TABLE IF NOT EXISTS hist_window_morning (
+    snapshot_date DATE PRIMARY KEY, captured_at TIMESTAMP NOT NULL, data_date DATE NOT NULL,
+    score INTEGER, level TEXT, gamma TEXT, gamma_throttle NUMERIC, flow TEXT, reading TEXT, jumpy BOOLEAN,
+    vix NUMERIC, vix_zone TEXT, vol_funds TEXT, risk_budget INTEGER, risk_label TEXT,
+    box JSONB NOT NULL, gauges JSONB NOT NULL,
+    spx_chg_pct NUMERIC, spx_range_pct NUMERIC, vix_close NUMERIC, vix_chg_pct NUMERIC, results_at TIMESTAMP
+);

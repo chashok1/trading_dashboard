@@ -1477,6 +1477,15 @@ def main() -> int:
                         pass
             if tick % 60 == 0:
                 try:
+                    from etl.window_morning import run as run_window_morning
+                    run_window_morning()
+                except Exception:
+                    try:
+                        log.exception("morning record failed (continuing)")
+                    except Exception:
+                        pass
+            if tick % 60 == 0:
+                try:
                     maybe_run_perf_base_fetch()
                 except Exception:
                     try:
