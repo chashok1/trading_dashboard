@@ -680,6 +680,7 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
     mine_flag = {}
     rule_max = {}
     rule_min = {}
+    rule_unit = {}
 
     def _ln(c):
         sym = c["sym"]
@@ -724,6 +725,7 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
         mine_flag[c["sym"]] = _mine
         rule_max[c["sym"]] = cap.get("max")
         rule_min[c["sym"]] = cap.get("min")
+        rule_unit[c["sym"]] = cap.get("unit")
         raw_bkt[c["sym"]] = float(tight[1])           # 2026-11-20: unclamped, so the screen can say HOW MUCH over a bucket is
         levels[c["sym"]] = detail
         return stock, bucket, tight[0]
@@ -747,7 +749,7 @@ def room_for(plan: dict, account: dict, cands: list, info: dict, style_groups: O
             lv["total"] = lv["planned"] + own
         m = bkt if stk is None else min(stk, bkt)
         b = ("Your Stk Max" if mine_flag.get(c["sym"]) else "The stock's own Max") if (stk is not None and stk < bkt) else bb
-        out[c["sym"]] = {"stock": stk, "bucket": bkt, "bucket_raw": round(raw_bkt.get(c["sym"], 0.0)), "max": m, "binding": b, "bucket_binding": bb, "start": None, "sells": round(sell_cash), "rule_max": rule_max.get(c["sym"]), "rule_min": rule_min.get(c["sym"]),
+        out[c["sym"]] = {"stock": stk, "bucket": bkt, "bucket_raw": round(raw_bkt.get(c["sym"], 0.0)), "max": m, "binding": b, "bucket_binding": bb, "start": None, "sells": round(sell_cash), "rule_max": rule_max.get(c["sym"]), "rule_min": rule_min.get(c["sym"]), "rule_unit": rule_unit.get(c["sym"]),
                          "levels": levels[c["sym"]]}
     left = cash0 - spent
     # starting amounts: every pick without an amount (this is planning: a Buy call is not needed today), first come first served.
