@@ -26,4 +26,11 @@ ON CONFLICT (ticker) DO UPDATE SET asset_class = EXCLUDED.asset_class
 
 
 def fill_ps_asset_class(session, as_of_date=None, parent_run_id=None) -> int:
-    return session.execute(text(_SQL)).rowcount
+    n = session.execute(text(_SQL)).rowcount
+    from etl.builder_data import money_market_symbols
+    for sym in sorted(money_market_symbols(session)):     # money market funds with no class on file are Cash
+        n += session.execute(text(
+            "INSERT INTO ref_sector (ticker, asset_class, loaded_at) VALUES (:t, 'Cash', now()) "
+            "ON CONFLICT (ticker) DO UPDATE SET asset_class = 'Cash' "
+            "WHERE COALESCE(ref_sector.asset_class, '') = ''"), {"t": sym}).rowcount
+    return n

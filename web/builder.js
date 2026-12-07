@@ -123,7 +123,7 @@
     // the saved plan (if any) loads first and marks the targets as seeded so holdings never overwrite them.
     $('acctSel').onchange = () => {
       if (PL.dirty && !window.confirm('You have unsaved changes for ' + S.acct + '. Switch account and lose them?')) { $('acctSel').value = S.acct; return; }
-      S.acct = $('acctSel').value; S.amount = null; S.sell = {}; S.sellHold = {}; S.myMax = {}; S.pickBase = {}; S.targets = {}; S.seeded = null; S.guideFor = null; S.preset = 'current'; S.mix = null;
+      S.acct = $('acctSel').value; S.cashSplit = []; S.amount = null; S.sell = {}; S.sellHold = {}; S.myMax = {}; S.pickBase = {}; S.targets = {}; S.seeded = null; S.guideFor = null; S.preset = 'current'; S.mix = null;
       S.picks = []; S.fillGapNext = false; S.matchNext = false; PL.dirty = false;
       // 2026-12-06, user: the other account's plan must not stay on screen while this account's plans load
       PL.name = null; PL.checked = null; PL.versions = []; PL.activeAt = null; PL.loading = true;
@@ -505,6 +505,43 @@
     const list = nw ? `<tr data-waitrow="${esc(key)}"${open ? '' : ' style="display:none"'}><td colspan="8" class="bld-muted" style="padding-left:14px"><b>${esc(key)}</b> waiting list: drag to set who gets the next unit<ol data-waitlist style="margin:2px 0 2px 18px;padding:0">${gs.waiting.map(x => `<li draggable="true" data-wsym="${esc(x)}" style="cursor:grab">${esc(x)}</li>`).join('')}</ol></td></tr>` : '';
     return { html: row + list, nw };
   }
+  // 2026-12-07, user: split the Cash target between actual cash ('CASH') and any of the Cash symbols. $ lines come off first, % lines share what
+  // is left, anything not given out stays actual cash. Saved with the plan. Information only: nothing trades.
+  function cashSplitHtml() {
+    const res = S.preview || {}, ac = res.account;
+    if (!ac || !S.acct || S.acct === 'ALL') return '';
+    const target = (res.amount || 0) * (planFromState().cls.Cash || 0) / 100, held = ac.mmf_by || {};
+    const funds = Object.values(held).reduce((a, v) => a + v, 0), split = S.cashSplit || [];
+    const fixed = split.filter(x => x.mode === 'usd').reduce((a, x) => a + x.val, 0), rest = Math.max(0, target - fixed);
+    const pct = split.filter(x => x.mode === 'pct').reduce((a, x) => a + x.val, 0);
+    const own = x => x.mode === 'usd' ? x.val : rest * x.val / 100;
+    const given = split.reduce((a, x) => a + own(x), 0), spare = Math.max(0, target - given);
+    const lines = split.some(x => x.sym === 'CASH') ? split : [{ sym: 'CASH', auto: true }].concat(split);
+    const used = new Set(split.map(x => x.sym));
+    const syms = [...new Set([].concat((S.rules && S.rules.mmf_symbols) || [], Object.keys(held)))];
+    const row = x => {
+      const want = (x.auto ? 0 : own(x)) + (x.sym === 'CASH' ? spare : 0);
+      const have = x.sym === 'CASH' ? Math.max(0, (ac.cash || 0) - funds) : (held[x.sym] || 0), gap = want - have;
+      const move = !split.length ? '' : gap > 500 ? `<span class="bld-up">Add ${usd(gap)}</span>` : gap < -500 ? `<span class="bld-dn">${x.sym === 'CASH' ? 'Use' : 'Sell'} ${usd(-gap)}</span>` : '<span class="bld-muted">On plan</span>';
+      const set = x.auto ? '<span class="bld-muted">the remainder</span>'
+        : `<input type="number" min="0" step="any" data-csval="${esc(x.sym)}" value="${x.val}" style="width:64px"> <select data-csmode="${esc(x.sym)}"><option value="pct"${x.mode === 'pct' ? ' selected' : ''}>%</option><option value="usd"${x.mode === 'usd' ? ' selected' : ''}>$</option></select> <button type="button" class="bld-clr" style="float:none" data-csdel="${esc(x.sym)}" title="Remove this line">x</button>`;
+      return `<tr><td><b>${x.sym === 'CASH' ? 'Actual cash' : esc(x.sym)}</b></td><td style="white-space:nowrap">${set}</td><td class="n">${split.length ? usd(want) : '-'}</td><td class="n">${usd(have)}</td><td>${move}</td></tr>`;
+    };
+    const opts = ['CASH'].concat(syms).filter(s => !used.has(s)).map(s => `<option value="${esc(s)}">${s === 'CASH' ? 'Actual cash' : esc(s)}</option>`).join('');
+    const warn = fixed > target + 0.5 ? `The $ lines are ${usd(fixed - target)} more than the Cash target.` : pct > 100.05 ? `The % lines add to ${pct.toFixed(1)}%, over 100%.` : '';
+    return `<details data-cashsplit class="bld-money"${lsGet('bld_cashsplit', '0') === '1' ? ' open' : ''}><summary style="cursor:pointer"><b>Cash split</b>: target ${usd(target)}${split.length ? '' : ' (not set)'}${warn ? ` <span class="bld-over">${warn}</span>` : ''}</summary>`
+      + `<table class="bld-t" style="margin:4px 0;width:auto"><thead><tr><th>Where</th><th title="% = share of what the $ lines leave">Set as</th><th class="n">Target</th><th class="n">Held</th><th>To do</th></tr></thead><tbody>${lines.map(row).join('')}</tbody></table>`
+      + `<select data-csadd><option value="">Add line...</option>${opts}</select> <span class="bld-muted">Press Save to keep it with the plan.</span></details>`;
+  }
+  function bindCashSplit(root) {
+    const redo = () => { planDirty(); if (S.preview) renderPicks(S.preview); };
+    const line = s => (S.cashSplit || []).find(x => x.sym === s);
+    root.querySelectorAll('[data-csadd]').forEach(i => i.onchange = () => { if (!i.value) return; S.cashSplit = (S.cashSplit || []).concat({ sym: i.value, mode: 'pct', val: 0 }); redo(); });
+    root.querySelectorAll('[data-csval]').forEach(i => i.onchange = () => { line(i.dataset.csval).val = Math.max(0, parseFloat(i.value) || 0); redo(); });
+    root.querySelectorAll('[data-csmode]').forEach(i => i.onchange = () => { const l = line(i.dataset.csmode); l.mode = i.value; l.val = 0; redo(); });
+    root.querySelectorAll('[data-csdel]').forEach(b => b.onclick = () => { S.cashSplit = S.cashSplit.filter(x => x.sym !== b.dataset.csdel); redo(); });
+    root.querySelectorAll('details[data-cashsplit]').forEach(d => d.addEventListener('toggle', () => lsSet('bld_cashsplit', d.open ? '1' : '0')));
+  }
   function bandLines(allRows, fin, amt) {
     if (!S.picks.length) return '';
     let rowsHtml = '', nWait = 0;
@@ -524,7 +561,7 @@
     });
     if (!rowsHtml) return '';
     refreshGate();
-    const cp = S.gate && S.gate.cash_plan;
+    const cp = (S.cashSplit || []).length ? null : S.gate && S.gate.cash_plan;
     const cashLine = cp ? `<div class="bld-muted bld-money" title="Account level. Cash target = the plan's Cash %. Cash buffer = a few units of real cash so a buy can happen the same day; the rest of the Cash target sits in the money market fund. After a buy, sell fund to refill the buffer (a fund usually pays out the next day). Information only: nothing trades."><b>Account cash</b>: target <b>${usd(cp.cash_target)}</b> = buffer <b>${usd(cp.buffer)}</b> + money market fund <b>${usd(cp.fund_target)}</b> · now: cash <b>${usd(cp.cash)}</b>, fund <b>${usd(cp.mmf_held)}</b>${cp.move_in > 0 ? ' · <span class="bld-warn">move ' + usd(cp.move_in) + ' of cash into the fund</span>' : ''}${cp.refill > 0 ? ' · <span class="bld-warn">sell ' + usd(cp.refill) + ' of the fund to refill the buffer</span>' : ''}</div>` : '';
     const cashNote = cp && cp.move_in > 0 ? ' · money market fund: move ' + usd(cp.move_in) + ' from cash into it' : (cp && cp.refill > 0 ? ' · money market fund: sell ' + usd(cp.refill) + ' to refill the cash buffer' : '');
     const sumCls = nWait ? 'bld-warn' : 'bld-up';
@@ -532,8 +569,8 @@
     const head = '<thead><tr><th>Class / sector</th><th class="n bld-tip" data-tip="What you hold now as a share of the target">Held</th><th class="n bld-tip" data-tip="What you hold now in dollars, picked or not">Held $</th><th class="n">Target</th><th class="n bld-tip" data-tip="Every pick at its smallest size">All at Min</th><th class="n bld-tip" data-tip="Every pick grown to its largest size">All at Max</th><th class="n bld-tip" data-tip="Only the allowed number of stocks (in brackets: half the group, up to your setting) at Max, the rest at Min: the most you can hold">At Max cap</th><th>Waiting</th></tr></thead>';
     const table = `<table class="bld-t" style="margin:4px 0">${head}<tbody>${rowsHtml}</tbody></table>`;
     const panel = `<details data-limits class="bld-money"${lsGet('bld_limits', '0') === '1' ? ' open' : ''}><summary style="cursor:pointer">${summary}</summary>${table}${cashLine}</details>`;
-    const ctl = `<div class="bld-muted bld-money">Sector rules: at most <input type="number" min="1" max="50" step="1" data-bandcap value="${bandCap()}" style="width:38px"> stocks at Max at once (half the sector's stocks if that is fewer) <button type="button" class="bld-btn sm alt" data-rollup style="padding:0 8px;font-size:9px;margin-left:6px" title="Adds any held stock that is not in your picks (except ones you removed), then replaces the Sector and Asset class Targets with what your picks add up to (held + planned). Shows the old and new numbers before it applies. Nothing is saved until you press Save.">Roll up</button></div>`;
-    return ctl + panel;
+    const ctl = `<div class="bld-muted bld-money">Sector rules: at most <input type="number" min="1" max="50" step="1" data-bandcap value="${bandCap()}" style="width:38px"> stocks at Max at once (half the sector's stocks if that is fewer) · Cash symbols <input type="text" data-mmf value="${esc([].concat((S.rules && S.rules.mmf_symbols) || []).join(', '))}" style="width:260px" title="Money market funds and other symbols that count as CASH, separated by commas. Applies to all accounts. Actionable picks up a change at the next data refresh."> <button type="button" class="bld-btn sm alt" data-rollup style="padding:0 8px;font-size:9px;margin-left:6px" title="Adds any held stock that is not in your picks (except ones you removed), then replaces the Sector and Asset class Targets with what your picks add up to (held + planned). Shows the old and new numbers before it applies. Nothing is saved until you press Save.">Roll up</button></div>`;
+    return ctl + panel + cashSplitHtml();
   }
   // 2026-12-06, user: opening an account with a saved plan adds the stocks held but not in the picks (unsaved, with a notice). A stock the user removed from the
   // picks stays removed: it is remembered in this browser, per account, until the stock is picked again or no longer held.
@@ -739,7 +776,7 @@
     const n = S.nameCache[sym];
     const b = bucketOf(n);
     if (on) forgetRemoved(sym);
-    if (on && n && b && n.usable && !picked(sym)) {   // existing picks are never touched: a new stock is added on top
+    if (on && n && b && b !== 'Cash' && n.usable && !picked(sym)) {   // existing picks are never touched: a new stock is added on top
       // 2026-12-03, user: a new pick has NO amount (blank Target). It plans nothing until you type a %; Actionable decides when and how much.
       S.picks.push({ sym, bucket: b, pct: null, amt: null, grp: '' });
     }   // existing picks are never touched: a new stock is added on top
@@ -753,6 +790,7 @@
 
   // 2026-11-18, user: can this name be picked, and is there room to buy it? (same Stk Room $ as the picks grid; warn-only, you can still pick it)
   function canPickTd(n, b) {
+    if (b === 'Cash') return '<td class="bld-muted" title="Money market fund: counts as cash, not a pick">Cash</td>';
     if (!b) return '<td class="bld-muted" title="Choose an asset class first (use the Asset class filter or the name\'s class)">No class</td>';
     if (n.price == null) return '<td class="bld-muted" title="No price today, so it cannot be turned into shares">No price</td>';
     const rm = (S.room || {})[n.sym];
@@ -812,7 +850,7 @@
       const cls = b ? esc(b) : `<select data-assign="${esc(n.sym)}"><option value="">Class...</option>${BUCKETS.map(x => `<option>${esc(x)}</option>`).join('')}</select>`;
       const st = (n.styles || []).map(t => { const f = STYLE_TO_FACTOR[String(t).toLowerCase()]; const sh = STY_ABBR[String(t).toLowerCase()] || t; return f ? ftag('factor', f, esc(sh), t + '. Filter: ' + ((FACTORS.find(x => x[0] === f) || [])[1] || f) + ' (a group of related tags)') : `<span title="${esc(t)}">${esc(sh)}</span>`; }).join(', ') || '<span class="bld-muted">-</span>';
       const heldNow = on;      // on = already in the picks on the right (held or not)      // 2026-11-19: a stock already on the right is ticked; 2026-12-01, user: the tick can be removed again (same as the x on the right)
-      return `<tr><td><input type="checkbox" data-pick="${esc(n.sym)}" ${on ? 'checked' : ''} title="${(!b && !heldNow) ? 'Click: you will be asked to choose an asset class' : (heldNow ? (heldSyms.has(n.sym) ? 'You hold this stock and it is in the picks on the right. Untick to remove it (same as the x there)' : 'In the picks on the right. Untick to remove it (same as the x there)') : 'Add to picks')}"></td>` +
+      return `<tr><td><input type="checkbox" data-pick="${esc(n.sym)}" ${on ? 'checked' : ''} ${b === 'Cash' && !on ? 'disabled' : ''} title="${(!b && !heldNow) ? 'Click: you will be asked to choose an asset class' : (heldNow ? (heldSyms.has(n.sym) ? 'You hold this stock and it is in the picks on the right. Untick to remove it (same as the x there)' : 'In the picks on the right. Untick to remove it (same as the x there)') : 'Add to picks')}"></td>` +
         `<td>${symCellTip(n)}${listBtns(n)}</td>${canPickTd(n, b)}<td>${n.sources.map(c => ftag('src', c, esc(c), 'Show only the ' + c + ' list')).join(', ') || '<span class="bld-muted" title="On none of the ticked lists">-</span>'}</td><td>${b ? ftag('cls', b, esc(CLS_ABBR[b] || b), 'Show only ' + b) : cls}</td><td>${(bucketOf(n) === 'Equities' && n.sector && !['Unmapped', 'Other'].includes(n.sector)) ? ftag('sector', n.sector, esc(SEC_ABBR[n.sector] || n.sector), 'Show only ' + n.sector) : '<span class="bld-muted">-</span>'}</td>` +
         `<td>${(n.quad || []).map((w, i) => `<span class="bld-qp ${w || 'none'}${w ? ' bld-ftag' : ''}${w && $('srcfQuad').querySelector('input[value="' + i + '"]:checked') ? ' on' : ''}"${w ? ` data-ftype="quad" data-fval="${i}"` : ''} title="Q${i + 1}: ${w || 'no view'}${w ? ' (click: filter to Quad ' + (i + 1) + ' favored)' : ''}">${w ? 'Q' + (i + 1) : '-'}</span>`).join('')}</td><td class="n">${n.beta == null ? '<span class="bld-muted">-</span>' : n.beta.toFixed(2)}</td><td>${st}</td><td>${actHtml(n.act, n.sym)}</td></tr>`;
     }).join('') || '<tr><td colspan="10" class="bld-muted">No names match.</td></tr>';
@@ -1496,8 +1534,10 @@
       });
       if (n) { planDirty(); schedule(0); }
     });
+    $('symTable').querySelectorAll('[data-mmf]').forEach(i => i.onchange = () => { saveRules({ mmf_symbols: i.value.toUpperCase() }); });
     $('symTable').querySelectorAll('[data-bandcap]').forEach(i => i.onchange = () => { saveRules({ cap: Math.max(1, parseInt(i.value, 10) || 5) }); });
     $('symTable').querySelectorAll('[data-rollup]').forEach(btn => btn.onclick = () => rollUp(false));
+    bindCashSplit($('symTable'));
     $('symTable').querySelectorAll('details[data-limits]').forEach(d => d.addEventListener('toggle', () => lsSet('bld_limits', d.open ? '1' : '0')));
     $('symTable').querySelectorAll('tr[data-ftype]').forEach(tr => tr.addEventListener('click', e => {      // the Limits table filters the names list like the chart grids do (first column only)
       if (e.target.closest('input,select,button,a')) return;
@@ -1696,6 +1736,7 @@
       if (k.startsWith('sector:')) { if (isEquitySector(k.slice(7))) plan.sector[k.slice(7)] = S.targets[k]; }
       else if (k.startsWith('style:')) plan.style[k.slice(6)] = S.targets[k];
     });
+    plan.cash_split = (S.cashSplit || []).map(x => Object.assign({}, x));
     plan.sell = Object.assign({}, S.sell); plan.sell_hold = Object.assign({}, S.sellHold); plan.my_max = Object.assign({}, S.myMax);
     plan.pick_base = {};                                   // shares held now of every planned buy: later purchases come off its amount
     const hq = {}; (((S.preview || {}).account || {}).holdings || []).forEach(h => { hq[h.sym] = h.qty || 0; });
@@ -1704,6 +1745,7 @@
     return plan;
   }
   function planApply(p) {
+    S.cashSplit = (p.cash_split || []).map(x => Object.assign({}, x));
     const mix = {};
     PLAN_CLASSES.filter(c => c !== 'Cash').forEach(c => { if ((p.cls || {})[c] > 0) mix[c] = p.cls[c]; });
     S.mix = mix; S.preset = 'custom';
@@ -1806,11 +1848,11 @@
   }
   async function planDelete() {
     if (!S.acct || S.acct === 'ALL') return;
-    if (!PL.name) { S.picks = []; S.sell = {}; S.sellHold = {}; S.myMax = {}; S.pickBase = {}; S.targets = {}; S.mix = null; S.preset = 'current'; PL.dirty = false; tickHeldPicks(); planPill(); renderSourceNames(); schedule(0); return; }
+    if (!PL.name) { S.picks = []; S.cashSplit = []; S.sell = {}; S.sellHold = {}; S.myMax = {}; S.pickBase = {}; S.targets = {}; S.mix = null; S.preset = 'current'; PL.dirty = false; tickHeldPicks(); planPill(); renderSourceNames(); schedule(0); return; }
     if (!window.confirm('Delete the saved plan "' + PL.name + '" for ' + S.acct + '?' + (PL.name === PL.checked ? ' It is the active plan, so the To do list and its planned buys stop. ' : ' ') + 'Your My stocks list is kept.')) return;
     try {
       await planSend('/api/builder/plan?account=' + encodeURIComponent(S.acct) + '&name=' + encodeURIComponent(PL.name), {}, 'DELETE');
-      S.picks = []; S.sell = {}; S.sellHold = {}; S.myMax = {}; S.pickBase = {}; S.targets = {}; S.seeded = null; S.mix = null; S.preset = 'current'; PL.name = null;
+      S.picks = []; S.cashSplit = []; S.sell = {}; S.sellHold = {}; S.myMax = {}; S.pickBase = {}; S.targets = {}; S.seeded = null; S.mix = null; S.preset = 'current'; PL.name = null;
       await planLoad(); tickHeldPicks(); renderSourceNames(); schedule(0);
       planNote('Plan deleted for ' + esc(S.acct) + '.');
       } catch (e) { planNote(esc(e.message), true); }

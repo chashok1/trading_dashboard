@@ -194,3 +194,8 @@ A pick with a blank Target (no buy-one-of letter) is sized from the stock's amou
 - **Limits panel** (`bandLines`/`bandRow`, `web/builder.js`): the class / sector lines are ONE collapsible panel with a one-line summary (over target, waiting, account cash move) and a compact table (Held, All at Min, All at Max, At Max cap, Target, Status). "waiting N" on a sector row opens its drag list in place. Open / closed is remembered in this browser (`bld_limits`). The cap box and Roll up button stay above it.
 - **Limits status = Held vs target** (2026-12-06): room $X (green) / full / over $X (red) / Min alone over (red) / target $0. The At Max cap column is information only, never a verdict. Clicking a row's name filters the names list like the chart grids.
 - **Limits table simplified** (2026-12-07): columns Held, Target, All at Min, All at Max, At Max cap, Waiting. No status text; only the "waiting N" links remain. The one-line summary shows waiting stocks and the money market move, no "over target" count.
+
+## Cash symbols and Cash split (2026-12-07)
+
+- `ref_settings.mmf_symbols` (Builder "Cash symbols" box; default `MMF_DEFAULT`) count as Cash; not pickable.
+- Plan `cash_split` [{sym or CASH, mode usd|pct, val}]: $ lines first, % lines share the rest, unallocated stays actual cash. Display only.

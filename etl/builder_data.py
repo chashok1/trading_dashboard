@@ -323,6 +323,8 @@ def name_info(session, d: date, syms: list, problems: Optional[list] = None, uni
         bucket_of[sym] = b if b in BUCKETS else None
         uni.append((sym, b, sec.get(sym) or b, "Asset Class", b, True, None))   # active=True: class gaps do not block
     funds = fund_metrics(session, d, problems, uni_rows=uni)
+    mm = money_market_symbols(session)      # 2026-12-07, user: money market funds read Cash (not a pickable class)
+    bucket_of.update({s: "Cash" for s in syms if s.rstrip("*").upper() in mm})
     ind = {r[0]: r[1] for r in _q(session, "SELECT ticker, industry FROM ref_sector WHERE ticker = ANY(:s) AND industry IS NOT NULL",
                                   {"s": list(syms)}, problems, "ref_sector")}
     out = {}
@@ -631,7 +633,7 @@ def manual_kwargs(req: dict) -> dict:
             "use_keep": False}      # hand-picked: a held name you want is simply picked; saved 'keep as is' rows are ignored
 
 
-MMF_DEFAULT = ["SPAXX", "SPRXX", "SGOV", "SGVT", "SWVXX"]
+MMF_DEFAULT = ["SPAXX", "FDRXX", "SPRXX", "SGOV", "SGVT", "SWVXX"]
 
 
 def money_market_symbols(session) -> set:
@@ -685,17 +687,18 @@ def load_context(session, d: date, account: str, horizon: str, problems: Optiona
             funds[s]["price"] = float(h["price"])      # not in the TOS export (e.g. a mutual fund): use the broker's price
     # 2026-12-06, user: the money market fund (one per account: SPAXX / SPRXX / SGOV at Fidelity, SWVXX at Schwab) counts as CASH, not as a holding
     mm = money_market_symbols(session)
-    merged["mmf"] = 0.0
+    merged["mmf"], merged["mmf_by"] = 0.0, {}
     for s in [x for x in merged["holdings"] if str(x).upper() in mm]:
         v = float(merged["holdings"].pop(s).get("value") or 0.0)
         merged["cash"] += v
         merged["mmf"] += v
+        merged["mmf_by"][str(s).upper()] = v
     mult, label = risk_dial(session, d)
     ctx = {
         "D": d, "funds": funds, "outlook": outlook_map(session, problems), "quad": quad_context(session, d, horizon, problems),
         "risk_mult": mult, "risk_label": label, "presets": presets(session, problems),
         "kept": kept,
-        "account": {"name": account, "type": atype, "value": merged["value"], "holdings": merged["holdings"], "cash": merged["cash"], "mmf": merged["mmf"],
+        "account": {"name": account, "type": atype, "value": merged["value"], "holdings": merged["holdings"], "cash": merged["cash"], "mmf": merged["mmf"], "mmf_by": merged["mmf_by"],
                     "current_mix": current_mix(merged) if merged["snap_date"] else {"Cash": 100.0},
                     "snap_date": merged["snap_date"], "stale": merged["stale"]},
         "problems": problems,

@@ -786,6 +786,9 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
             "SELECT tos_symbol, asset_class FROM drv_technicals "
             "WHERE as_of_date = :d AND asset_class IS NOT NULL"), {"d": as_of_date}).fetchall():
         _sz_ac[r[0]] = r[1]
+    # 2026-12-07, user: money market funds are sized as Cash, whether or not TOS exports them
+    from etl.builder_data import money_market_symbols
+    _sz_ac.update({m: "Cash" for m in money_market_symbols(session)})
     _sz_qt: dict[str, str] = {}
     try:
         for r in session.execute(text(

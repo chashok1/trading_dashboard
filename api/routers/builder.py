@@ -93,6 +93,7 @@ def post_preview(body: dict = Body(...), date: Optional[str] = Query(None)):
         stale = _stale(d)
         res["account"] = {"name": account, "type": acct["type"], "value": acct["value"], "snap_date": acct["snap_date"],
                           "positions_stale": acct["stale"], "kept": ctx["kept"],
+                          "cash": acct["cash"], "mmf_by": acct.get("mmf_by") or {},
                           "holdings": [{"sym": k, "value": h["value"], "qty": h.get("qty"), "price": h.get("price"), "bucket": h["bucket"], "area": h["area"],
                                         "kept": k in set(ctx["kept"])} for k, h in sorted(acct["holdings"].items(), key=lambda kv: -kv[1]["value"])]}
         res["as_of"] = d.isoformat()

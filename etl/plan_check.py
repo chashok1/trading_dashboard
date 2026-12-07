@@ -79,6 +79,9 @@ def clean_plan(plan: Optional[dict]) -> dict:
             picks.append({"sym": sym, "bucket": pk.get("bucket"), "pct": _f(pk.get("pct")), "amt": _f(pk.get("amt")) or 0.0,
                           "grp": str(pk.get("grp") or "")[:4]})
     out["picks"] = picks
+    # 2026-12-07, user: how the Cash target splits between actual cash ("CASH") and cash funds; each line a $ amount or a % of what the $ lines leave
+    out["cash_split"] = [{"sym": str(x.get("sym")).strip().upper(), "mode": "usd" if x.get("mode") == "usd" else "pct",
+                          "val": max(0.0, _f(x.get("val")) or 0.0)} for x in (plan.get("cash_split") or []) if x and x.get("sym")]
     out["sources"] = [str(x) for x in (plan.get("sources") or []) if x]    # the lists that were ticked
     return out
 
