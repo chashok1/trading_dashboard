@@ -3754,9 +3754,15 @@ def _derive_all_impl(session: Session, as_of_date: date,
     _failed_steps: list[str] = []
 
     def _safe(name, fn):
+        # 2026-12-07: each step runs in its own savepoint, so a failure undoes
+        # only that step, not the uncommitted work of the steps before it.
+        sp = None
         try:
             log.info("derive_all: %s starting", name)
+            sp = session.begin_nested()
             n = fn(session, as_of_date, parent_run_id)
+            if sp.is_active:        # False if the step committed on its own
+                sp.commit()
             log.info("derive_all: %s done (%s rows)", name, n)
             return n
         except BaseException as e:
@@ -3766,9 +3772,12 @@ def _derive_all_impl(session: Session, as_of_date: date,
             except Exception:
                 pass
             try:
-                session.rollback()
+                if sp is not None and sp.is_active:
+                    sp.rollback()
+                else:
+                    session.rollback()
             except Exception:
-                pass
+                session.rollback()
             return 0
 
     counts["drv_td"]  = _safe("drv_td",  derive_td)
@@ -3822,8 +3831,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_market_stat import failed (non-fatal)")
         counts["drv_market_stat"] = 0
-        try: session.rollback()
-        except Exception: pass
     # 2026-12-05 -- daily record of the market-window box (what it said, what the S&P did). Non-critical.
     try:
         from etl.market_window import derive_market_window
@@ -3838,8 +3845,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
         counts["missing_eod_sources"] = len(missing_eod)
     except BaseException:
         log.exception("warn_missing_eod_sources failed (continuing)")
-        try: session.rollback()
-        except Exception: pass
     # 2026-10-19: Quad market check (growth + inflation meters from market factors -> which Quad the DATA points to; see
     # etl/derive_quad_check.py, DESIGN_SPEC_8.md). Needs hist_td / hist_macro / drv_rr / drv_technicals. Advisory, non-critical.
     try:
@@ -3848,8 +3853,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_quad_check import failed (non-fatal)")
         counts["drv_quad_check"] = 0
-        try: session.rollback()
-        except Exception: pass
     # drv_ma is now a VIEW — no direct write needed
     # drv_cat_atomic_input — Python deriver (JF..NP + QH/QI).
     # Must run AFTER drv_quote (Step-1 SELECT pulls last_price from there).
@@ -3915,8 +3918,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_cross_asset_rules import/run failed (continuing)")
         counts["drv_cross_asset_signal"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # ---- Actionable Stocks pipeline (outlook-weight + resolver) ----
     try:
@@ -3925,8 +3926,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("drv_outlook_action import/run failed (continuing)")
         counts["drv_outlook_action"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     try:
         from etl.derive_actionable import derive_actionable
@@ -3934,8 +3933,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("drv_actionable import/run failed (continuing)")
         counts["drv_actionable"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # TASK_151: per-account min/max/unit sizes (additive; never feeds the
     # Final Call). After drv_actionable (needs position_category).
@@ -3945,8 +3942,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_account_size import/run failed (non-fatal)")
         counts["drv_account_size"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # TASK_152: frozen night plan for the NEXT trading day (live advice lines:
     # trim / dip / buy-back). Anchor only; rewritten until 9:30 ET on its plan
@@ -3957,8 +3952,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("build_plan_safe import failed (non-fatal)")
         counts["hist_advice_plan"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # TASK_149 (area driver rules): one verdict per market area from the
     # advisory cross-asset rules, then the linked stocks per area. Runs after
@@ -3972,8 +3965,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_area_verdicts import/run failed (non-fatal)")
         counts["drv_area_verdict"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # 2026-08-18: export-frequency tier per symbol (user_pinned / held /
     # active_90d / hedgeye_90d / dashboard_dependency / special_format /
@@ -3986,8 +3977,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_symbol_tier import failed (non-fatal)")
         counts["drv_symbol_tier"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # TASK_66: score bull_prob + bull_agreement after drv_actionable is built.
     # Non-critical: if no active model the columns stay NULL (additive only).
@@ -3997,8 +3986,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_bull_prob import failed (non-fatal)")
         counts["drv_bull_prob"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # TASK_70: calibrated Final Call from bull_prob (evaluation-only, parallel).
     # Runs after derive_bull_prob so bull_prob is already populated.
@@ -4011,8 +3998,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_final_call_cal import failed (non-fatal)")
         counts["drv_final_call_cal"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # TASK_71: infer position actions from hist_cst/hist_ft transactions.
     # Runs after derive_actionable (needs drv_actionable for attribution).
@@ -4025,8 +4010,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_position_action import failed (non-fatal)")
         counts["drv_position_action"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # TASK_121: infer BUY/SELL trades from hist_cs/hist_f position-snapshot
     # deltas (NOT hist_cst/hist_ft transactions — see docs memory: the
@@ -4043,8 +4026,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_inferred_actions import failed (non-fatal)")
         counts["drv_inferred_action"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     counts["drv_missing_symbols"] = _safe("drv_missing_symbols", derive_missing_symbols)
     counts["drv_trig"]            = _safe("drv_trig",            derive_trig)
@@ -4059,8 +4040,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_usd_correlation import failed (non-fatal)")
         counts["drv_usd_correlation"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # MacroNet per-symbol score (needs drv_ma, ref_quad_periods, ref_quad_outlook).
     # Non-critical: no quad period data → skips gracefully.
@@ -4070,8 +4049,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_macronet import failed (non-fatal)")
         counts["drv_macro_score"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # drv_category_perf (TASK_133 Phase 5): factor scorecard -- time-weighted
     # returns by sector/asset_class/style vs proxy benchmark vs quad stance.
@@ -4086,8 +4063,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_category_perf import failed (non-fatal)")
         counts["drv_category_perf"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # drv_source_breadth/drv_theme_stance (TASK_143) + drv_sss_breadth
     # (TASK_144): "Market Read" -- breadth per Hedgeye list, theme votes vs
@@ -4099,15 +4074,13 @@ def _derive_all_impl(session: Session, as_of_date: date,
     # Non-critical.
     try:
         from etl.derive_market_read import derive_market_read
-        mr = derive_market_read(session, as_of_date, parent_run_id)
+        mr = _safe("drv_market_read", derive_market_read) or {}
         counts["drv_source_breadth"] = mr.get("drv_source_breadth", 0)
         counts["drv_theme_stance"] = mr.get("drv_theme_stance", 0)
     except Exception:
         log.exception("derive_market_read import failed (non-fatal)")
         counts["drv_source_breadth"] = 0
         counts["drv_theme_stance"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     try:
         from etl.derive_sss_breadth import derive_sss_breadth
@@ -4115,8 +4088,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_sss_breadth import failed (non-fatal)")
         counts["drv_sss_breadth"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # drv_market_event (TASK_133 Phase 6): "what changed" -- range breaks,
     # trend flips, z-scores, the 8 seeded patterns, calendar/surprise. Runs
@@ -4130,8 +4101,6 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except Exception:
         log.exception("derive_market_event import failed (non-fatal)")
         counts["drv_market_event"] = 0
-        try: session.rollback()
-        except Exception: pass
 
     # Task 3: write cascade summary row to meta_derived_run.
     # CRITICAL steps — if any fail the cascade is FAILED; partial failures = PARTIAL.

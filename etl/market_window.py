@@ -596,7 +596,7 @@ def card(session, d: date, today: Optional[date] = None, now_et: Optional[dateti
 # Daily record + look-back check
 # ---------------------------------------------------------------------------
 
-def derive_market_window(session, d: date) -> int:
+def derive_market_window(session, d: date, parent_run_id=None) -> int:
     """One row per trading day: what the box said, and what the S&P then did. Idempotent."""
     session.execute(text("DELETE FROM drv_market_window WHERE as_of_date = :d"), {"d": d})
     if not _open_fn()(d):
