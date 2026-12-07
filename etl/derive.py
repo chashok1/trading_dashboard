@@ -3780,6 +3780,10 @@ def _derive_all_impl(session: Session, as_of_date: date,
                 session.rollback()
             return 0
 
+    # 2026-12-07: empty asset class in ref_sector takes the PS one (must run before drv_technicals).
+    from etl.ps_asset_class import fill_ps_asset_class
+    counts["ps_asset_class"] = _safe("ps_asset_class", fill_ps_asset_class)
+
     counts["drv_td"]  = _safe("drv_td",  derive_td)
     counts["drv_to"]  = _safe("drv_to",  derive_to)
     counts["drv_tw"]  = _safe("drv_tw",  derive_tw)
