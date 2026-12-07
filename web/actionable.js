@@ -4354,7 +4354,17 @@ function _hoverAttr(lines) { return escapeHtml(lines.map(t => '• ' + t).join('
 // 2026-12-03, user: the This stock line carries the one instruction (the separate Plan Buy column is gone):
 // "Sell $X" (planned sale), "Buy $X · as planned / plan $Y", "Can buy $X · in plan / not in your plan / not planned", or "No buy · ...".
 // A buy of tol or less counts as none (same cut-off as "full" / "no cash").
-function _ownPlanHtml(x, tol) {
+function _ownPlanHtml(x, tol) { return _ownPlanHtmlBase(x, tol) + _gateChipHtml(x); }
+// 2026-12-06, user: sector risk rules. 'Waiting #n' = no room in the sector (or too many stocks already at Max); a sector 80%+ full gets an early warning. Information only; the Final Call is unchanged.
+function _gateChipHtml(x) {
+  const g = x && x.gate;
+  if (!g) return '';
+  const chip = (txt, col, tip) => ` <span style="color:${col};font-size:10px;font-weight:600;" title="${_hoverAttr(tip)}">&middot; ${escapeHtml(txt)}</span>`;
+  if (g.state === 'wait') return chip('Waiting #' + (g.pos || 1), '#b45309', [g.why, 'Sector ' + Math.round(g.pct_full) + '% full, ' + g.at_max + ' of ' + g.cap + ' stocks at Max', 'Sells at the top free room for the waiting list (order set in the Builder)']);
+  if (g.pct_full >= 80) return chip('sector ' + Math.round(g.pct_full) + '% full', '#b45309', ['Early warning: this sector is about full', g.at_max + ' of ' + g.cap + ' stocks at Max']);
+  return '';
+}
+function _ownPlanHtmlBase(x, tol) {
   const main = (txt, color) => `<span style="color:${color};font-weight:700;font-size:12px;">${escapeHtml(txt)}</span>`;
   const side = (txt, color) => ` <span style="color:${color || '#64748b'};font-size:10px;">&middot; ${escapeHtml(txt)}</span>`;
   const wrap = (html, tip) => `<span title="${_hoverAttr(tip)}">${html}</span>`;

@@ -441,6 +441,135 @@
     });
     return { n, none, total: total + Object.values(grp).reduce((a, v) => a + v, 0) };
   }
+  // 2026-12-06, user: per asset class and per Equities sector -- every pick at Min, every pick at Max, the "N at Max, rest at Min" yardstick,
+  // and how much of the target is invested (held) vs left in the money market fund. Display only; settings live in this browser.
+  const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (x) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (x) { /* private window */ } };
+  const bandCap = () => S.rules && S.rules.cap ? S.rules.cap : Math.max(1, parseInt(lsGet('bld_cap', '5'), 10) || 5);
+  // The server holds the sector rules, the waiting-list order and the account's sector check (Actionable reads the same). Refreshed when the account
+  // changes or every 8 s while the picks redraw; the redraw it triggers does not fetch again.
+  function refreshGate() {
+    if (!S.acct || (S.gateFor === S.acct && Date.now() - (S.gateAt || 0) < 8000)) return;
+    S.gateFor = S.acct; S.gateAt = Date.now();
+    const acct = S.acct;
+    Promise.all([api('/api/builder/sector-rules?account=' + encodeURIComponent(acct)), api(withDate('/api/builder/acct-room?account=' + encodeURIComponent(acct))).catch(() => null)])
+      .then(([r, g]) => { if (acct !== S.acct) return; S.rules = r.rules; S.rank = r.rank || {}; S.gate = g; if (S.preview) renderPicks(S.preview); })
+      .catch(() => { /* advisory only */ });
+  }
+  const saveRules = patch => { S.rules = Object.assign({}, S.rules || {}, patch); S.gateAt = 0; api('/api/builder/sector-rules', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }).then(r => { S.rules = r.rules; refreshGate(); }).catch(() => {}); if (S.preview) renderPicks(S.preview); };
+  function bandCalc(rows, tgt, set) {
+    const grp = {}, items = [];
+    rows.forEach(r => {
+      if (!r.pk) return;
+      const g = rangeOf(r.sym);
+      if (!g) return;
+      if (r.pk.grp) { const o = grp[r.pk.grp] || (grp[r.pk.grp] = { lo: 0, hi: 0 }); o.lo = Math.max(o.lo, g.lo); o.hi = Math.max(o.hi, g.hi); }
+      else items.push({ lo: g.lo, hi: g.hi });
+    });
+    Object.values(grp).forEach(o => items.push(o));
+    const n = items.length, cap = Math.max(1, Math.min(bandCap(), Math.floor(rows.length / 2)));      // half the group's stocks, up to the setting
+    const allMin = items.reduce((a, x) => a + x.lo, 0), allMax = items.reduce((a, x) => a + x.hi, 0);
+    const yard = allMin + items.map(x => x.hi - x.lo).sort((a, b) => b - a).slice(0, cap).reduce((a, v) => a + v, 0);
+    const held = rows.reduce((a, r) => a + (r.hold || 0), 0);
+    return { n, allMin, allMax, yard, held, tgt, cap, zero: !!set && !(tgt > 0) };
+  }
+  // 2026-12-06, user: the limits as ONE collapsible panel with a compact table (one short row per class / sector); the one-line summary shows when it is closed.
+  function bandRow(name, c, kind, flt) {
+    if (!c.n) return null;
+    const cap = c.cap, pc = v => c.tgt > 0 ? ' <span class="bld-muted" style="font-size:9px">' + (v / c.tgt * 100).toFixed(0) + '%</span>' : '';
+    const ip = c.tgt > 0 ? c.held / c.tgt * 100 : null;
+    const tip = `${name}: adds up each pick's Min and Max (a buy-one-of group counts once). "${cap} at Max" = the ${cap} biggest swings at Max, the rest at Min: the most you can hold if no more than ${cap} stocks sit at Max at once. Held = what you hold now in it (picked or not) and its share of the target. The cap is half the group's stocks, up to your setting. Information only.`;
+    const key = name.trim();
+    const gs = kind === 'sector' && S.gate && S.gate.sectors ? S.gate.sectors[key] : null;
+    const nw = gs ? gs.waiting.length : 0;
+    const tags = (nw ? `<a href="#" data-waittog="${esc(key)}" class="bld-warn" title="Stocks with a Buy signal that do not fit. Click to open the list and drag them into order.">waiting ${nw}</a>` : '');
+    const open = S.waitOpen && S.waitOpen[key];
+    const row = `<tr title="${esc(tip + (flt ? ' Click the name: show only this in the names list (Ctrl+click: add to the current filters).' : ''))}"${flt ? ` class="bld-frow${filterIsOn(flt[0], flt[1]) ? ' on' : ''}" data-ftype="${flt[0]}" data-fval="${esc(flt[1])}"` : ''}><td style="white-space:nowrap${kind === 'sector' ? ';padding-left:14px' : ''}"><b>${esc(key)}</b> <span class="bld-muted" style="font-size:9px">${c.n} pick${c.n === 1 ? '' : 's'}</span></td>`
+      + `<td class="n bld-muted" style="font-size:9px">${ip != null ? ip.toFixed(0) + '%' : '-'}</td>`
+      + `<td class="n"><b${ip != null && ip > 100.5 ? ' class="bld-over"' : ''}>${usd(c.held)}</b></td>`
+      + `<td class="n">${c.tgt > 0 ? usd(c.tgt) : '-'}</td>`
+      + `<td class="n">${usd(c.allMin)}${pc(c.allMin)}</td><td class="n">${usd(c.allMax)}${pc(c.allMax)}</td>`
+      + `<td class="n">${usd(c.yard)}${pc(c.yard)} <span class="bld-muted" style="font-size:9px">(${cap})</span></td>`
+      + `<td style="white-space:nowrap">${tags}</td></tr>`;
+    const list = nw ? `<tr data-waitrow="${esc(key)}"${open ? '' : ' style="display:none"'}><td colspan="8" class="bld-muted" style="padding-left:14px"><b>${esc(key)}</b> waiting list: drag to set who gets the next unit<ol data-waitlist style="margin:2px 0 2px 18px;padding:0">${gs.waiting.map(x => `<li draggable="true" data-wsym="${esc(x)}" style="cursor:grab">${esc(x)}</li>`).join('')}</ol></td></tr>` : '';
+    return { html: row + list, nw };
+  }
+  function bandLines(allRows, fin, amt) {
+    if (!S.picks.length) return '';
+    let rowsHtml = '', nWait = 0;
+    const add = r => { if (!r) return; rowsHtml += r.html; nWait += r.nw; };
+    BUCKETS.forEach(b => {
+      const rs = allRows.filter(r => r.bucket === b);
+      if (!rs.some(r => r.pk)) return;
+      const tg = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : 0;
+      add(bandRow(CLS_ABBR[b] || b, bandCalc(rs, tg), 'class', ['cls', b]));
+      if (b !== 'Equities') return;
+      const by = {};
+      rs.forEach(r => { const n = (S.srcNames || []).find(x => x.sym === r.sym) || S.nameCache[r.sym] || {}; const k = noSector(n) ? 'No sector' : n.sector; (by[k] = by[k] || []).push(r); });
+      Object.keys(by).sort().forEach(k => {
+        const t = tgtOf('sector:' + (k === 'No sector' ? 'Equities' : k));      // the 'No sector' row of the Sectors grid is stored as sector:Equities
+        add(bandRow(k, bandCalc(by[k], t != null && amt ? amt * t / 100 : 0, t != null), 'sector', ['sector', k === 'No sector' ? '__none' : k]));
+      });
+    });
+    if (!rowsHtml) return '';
+    refreshGate();
+    const cp = S.gate && S.gate.cash_plan;
+    const cashLine = cp ? `<div class="bld-muted bld-money" title="Account level. Cash target = the plan's Cash %. Cash buffer = a few units of real cash so a buy can happen the same day; the rest of the Cash target sits in the money market fund. After a buy, sell fund to refill the buffer (a fund usually pays out the next day). Information only: nothing trades."><b>Account cash</b>: target <b>${usd(cp.cash_target)}</b> = buffer <b>${usd(cp.buffer)}</b> + money market fund <b>${usd(cp.fund_target)}</b> · now: cash <b>${usd(cp.cash)}</b>, fund <b>${usd(cp.mmf_held)}</b>${cp.move_in > 0 ? ' · <span class="bld-warn">move ' + usd(cp.move_in) + ' of cash into the fund</span>' : ''}${cp.refill > 0 ? ' · <span class="bld-warn">sell ' + usd(cp.refill) + ' of the fund to refill the buffer</span>' : ''}</div>` : '';
+    const cashNote = cp && cp.move_in > 0 ? ' · money market fund: move ' + usd(cp.move_in) + ' from cash into it' : (cp && cp.refill > 0 ? ' · money market fund: sell ' + usd(cp.refill) + ' to refill the cash buffer' : '');
+    const sumCls = nWait ? 'bld-warn' : 'bld-up';
+    const summary = `<span class="${sumCls}"><b>Limits</b>: ${nWait ? nWait + ' waiting' : 'none waiting'}${esc(cashNote)}</span>`;
+    const head = '<thead><tr><th>Class / sector</th><th class="n bld-tip" data-tip="What you hold now as a share of the target">Held</th><th class="n bld-tip" data-tip="What you hold now in dollars, picked or not">Held $</th><th class="n">Target</th><th class="n bld-tip" data-tip="Every pick at its smallest size">All at Min</th><th class="n bld-tip" data-tip="Every pick grown to its largest size">All at Max</th><th class="n bld-tip" data-tip="Only the allowed number of stocks (in brackets: half the group, up to your setting) at Max, the rest at Min: the most you can hold">At Max cap</th><th>Waiting</th></tr></thead>';
+    const table = `<table class="bld-t" style="margin:4px 0">${head}<tbody>${rowsHtml}</tbody></table>`;
+    const panel = `<details data-limits class="bld-money"${lsGet('bld_limits', '0') === '1' ? ' open' : ''}><summary style="cursor:pointer">${summary}</summary>${table}${cashLine}</details>`;
+    const ctl = `<div class="bld-muted bld-money">Sector rules: at most <input type="number" min="1" max="50" step="1" data-bandcap value="${bandCap()}" style="width:38px"> stocks at Max at once (half the sector's stocks if that is fewer) <button type="button" class="bld-btn sm alt" data-rollup style="padding:0 8px;font-size:9px;margin-left:6px" title="Adds any held stock that is not in your picks (except ones you removed), then replaces the Sector and Asset class Targets with what your picks add up to (held + planned). Shows the old and new numbers before it applies. Nothing is saved until you press Save.">Roll up</button></div>`;
+    return ctl + panel;
+  }
+  // 2026-12-06, user: opening an account with a saved plan adds the stocks held but not in the picks (unsaved, with a notice). A stock the user removed from the
+  // picks stays removed: it is remembered in this browser, per account, until the stock is picked again or no longer held.
+  const rmKey = () => 'bld_rm_' + S.acct;
+  const removedSet = () => { try { return new Set(JSON.parse(lsGet(rmKey(), '[]'))); } catch (x) { return new Set(); } };
+  const removedSave = set => lsSet(rmKey(), JSON.stringify([...set]));
+  const heldList = () => ((S.preview && S.preview.account && S.preview.account.holdings) || []);
+  function rememberRemoved(sym) { if (heldList().some(h => h.sym === sym && h.value > 0)) { const r = removedSet(); r.add(sym); removedSave(r); } }
+  function forgetRemoved(sym) { const r = removedSet(); if (r.delete(sym)) removedSave(r); }
+  function missingHeld() {
+    const rm = removedSet();
+    return heldList().filter(h => h.value > 0 && !h.kept && BUCKETS.includes(h.bucket) && !picked(h.sym) && !rm.has(h.sym));
+  }
+  function syncHeldOnOpen() {
+    if (!S.acct || S.acct === 'ALL' || PL.loading || S.syncHeldFor === S.acct) return;
+    S.syncHeldFor = S.acct;
+    const rm = removedSet(), held = new Set(heldList().filter(h => h.value > 0).map(h => h.sym));
+    const keep = new Set([...rm].filter(x => held.has(x)));      // no longer held: forget the removal
+    if (keep.size !== rm.size) removedSave(keep);
+    if (!PL.name) return;                                        // no saved plan: the account already starts from its holdings
+    const miss = missingHeld();
+    if (!miss.length) return;
+    miss.forEach(h => S.picks.push({ sym: h.sym, bucket: h.bucket, pct: null, amt: null, grp: '' }));
+    renderSourceNames(); planDirty(); schedule(0);
+    planNote('<b>' + miss.length + ' held stock' + (miss.length === 1 ? '' : 's') + ' added to your picks</b> (' + miss.slice(0, 8).map(h => esc(h.sym)).join(', ') + (miss.length > 8 ? ', ...' : '') + '). Not saved yet. Remove one with its x and it stays removed.');
+  }
+  // 2026-12-06, user: Roll up first adds the held stocks that are not in the picks (the same ones "Add all" adds), then shows the new targets to confirm.
+  function rollUp(second) {
+    if (!second) {
+      const miss = missingHeld();
+      if (miss.length) {
+        miss.forEach(h => S.picks.push({ sym: h.sym, bucket: h.bucket, pct: null, amt: null, grp: '' }));
+        S.rollNext = true; S.rollAdded = miss.length;      // the next preview works their amounts out, then this runs again
+        renderSourceNames(); planDirty(); schedule(0);
+        return;
+      }
+    }
+    const added = second ? (S.rollAdded || 0) : 0; S.rollAdded = 0;
+    const pm = S.pickMap || {}, sm = pm.Sectors || {}, am = pm['Asset class'] || {};
+    const eq = (S.mix && S.mix.Equities) || null, lines = [];
+    Object.keys(sm).sort().forEach(k => { const nw = Math.round(sm[k] * 100) / 100, old = S.targets[k]; if (nw > 0 || old != null) lines.push(`${k.slice(7)}: ${old == null ? 'none' : old.toFixed(1) + '%'} -> ${nw.toFixed(1)}%`); });
+    Object.keys(S.targets).filter(k => k.startsWith('sector:') && sm[k] == null).forEach(k => lines.push(`${k.slice(7)}: ${S.targets[k].toFixed(1)}% -> cleared`));
+    Object.keys(am).sort().forEach(k => { const nw = Math.round(am[k] * 10) / 10, old = (S.mix || {})[k.slice(6)]; if (nw > 0) lines.push(`${k.slice(6)} (asset class): ${old == null ? 'none' : old.toFixed(1) + '%'} -> ${nw.toFixed(1)}%`); });
+    if (!lines.length) { alert('Nothing to roll up: no picks with amounts yet.'); return; }
+    if (!confirm((added ? added + ' held stock' + (added === 1 ? '' : 's') + ' not in your picks ' + (added === 1 ? 'was' : 'were') + ' added to the picks (Cancel keeps them; nothing is saved until you press Save).\n\n' : '') + 'Roll up from picks will REPLACE your Sector and Asset class targets (% of the account):\n\n' + lines.join('\n') + '\n\nNothing is saved until you press Save. Continue?')) return;
+    ['Sectors', 'Asset class'].forEach(g => { const b = document.querySelector(`[data-bypickgrid="${g}"]`); if (b) b.click(); });
+  }
   function noBuyWhy(sym, b, fin, amt) {
     const n = S.nameCache[sym] || {}, pk = picked(sym) || {};
     if (n.price == null) return 'no price today';
@@ -598,6 +727,7 @@
   function setPick(sym, on) {
     const n = S.nameCache[sym];
     const b = bucketOf(n);
+    if (on) forgetRemoved(sym);
     if (on && n && b && n.usable && !picked(sym)) {   // existing picks are never touched: a new stock is added on top
       // 2026-12-03, user: a new pick has NO amount (blank Target). It plans nothing until you type a %; Actionable decides when and how much.
       S.picks.push({ sym, bucket: b, pct: null, amt: null, grp: '' });
@@ -828,8 +958,8 @@
       const pCell = hasPick && pv != null ? `<span class="bld-muted" style="font-size:9px"${eqB ? ` title="${esc(f0(pv) + ' of the account')}"` : ''}>${f0(pv * kq)}</span>` : dash;   // 2026-11-17, user: % grey, amounts dark (the status colour is on the Picks $ and Gap amounts)
       const bd = asset && (S.bands || {})[asset];      // 2026-11-18, user: min-max % of one position, next to the asset class name
       const bandTxt = bd ? ` <span class="bld-muted bld-tip" style="font-size:9px;font-weight:400" data-tip="${esc('Each ' + asset + ' position may be ' + bd.min + '% to ' + bd.max + '% of the account (Ref Data: asset allocation, ' + bd.category + ').')}">${bd.min}%-${bd.max}%</span>` : '';
-      return `<tr${flt ? ` class="bld-frow" data-ftype="${flt[0]}" data-fval="${esc(flt[1])}"` : ''}><td${olCol ? ` style="color:${olCol};font-weight:600"` : ''}${tip ? ` class="bld-tip" data-tip="${esc(tip + olTip)}"` : (flt ? ` title="${esc('Click: show only this in the names list (Ctrl+click: add to the current filters)' + olTip)}"` : (olTip ? ` title="${esc(olTip.trim())}"` : ''))}>${label}${bandTxt}</td>${barTd}${cell}<td class="n bld-muted" style="font-size:9px"${eqB && hasHeld && hv != null ? ` title="${esc(f0(hv) + ' of the account')}"` : ''}>${hasHeld && hv != null ? f0(hv * kq) : dash}</td>${dolTd(hasHeld ? hv : null)}` +
-        // 2026-11-17, user: order = Target, Held, Held $, To plan (none use picks), then Picks, Picks $, Gap (use picks)
+      return `<tr${flt ? ` class="bld-frow" data-ftype="${flt[0]}" data-fval="${esc(flt[1])}"` : ''}><td${olCol ? ` style="color:${olCol};font-weight:600"` : ''}${tip ? ` class="bld-tip" data-tip="${esc(tip + olTip)}"` : (flt ? ` title="${esc('Click: show only this in the names list (Ctrl+click: add to the current filters)' + olTip)}"` : (olTip ? ` title="${esc(olTip.trim())}"` : ''))}>${label}${bandTxt}</td>${barTd}<td class="n bld-muted" style="font-size:9px"${eqB && hasHeld && hv != null ? ` title="${esc(f0(hv) + ' of the account')}"` : ''}>${hasHeld && hv != null ? f0(hv * kq) : dash}</td>${dolTd(hasHeld ? hv : null)}${cell}` +
+        // 2026-11-17, user: order = Held, Held $, Target, To plan (none use picks), then Picks, Picks $, Gap (use picks)
         `${planTd(asset, asset ? (Object.keys(chosen).length ? (chosen[asset] || 0) : null) : (key ? tv : null), hv)}<td class="n">${pCell}</td>${dolTd(hasPick ? pv : null, hasPick && pv != null && eff != null ? judge(pv, eff) : null)}${eff != null ? gapCell(pv, eff, true, 0, true) : gapCell(pv, hv, hasHeld, 0, false)}</tr>`;
     };
     const generalTip = 'Asset class rows are % of the account. Everything below is also % of the account (the same basis the plan check uses). Quad and style rows overlap (one fund can carry several), so they do not add to 100%. A stock takes its sector\'s Quad view. Red = over target.';
@@ -842,7 +972,7 @@
       heldInvested += cur[b] || 0;
       t += R(esc(b), placed, cur[b] || 0, null, null, b, ['cls', b]);
     }
-    t += `<tr><td class="bld-tip" data-tip="All the money your picks place. Over 100% (red) means the picks add up to more than the account.">Total invested</td><td class="bld-bar"></td><td></td><td class="n bld-muted" style="font-size:9px">${hasHeld ? f0(heldInvested) : dash}</td>${dolTd(hasHeld ? heldInvested : null)}<td></td><td class="n">${S.picks.length ? `<b class="${placedTotal > 100.5 ? 'bld-over' : ''}">${f0(placedTotal)}</b>` : dash}</td>${dolTd(S.picks.length ? placedTotal : null)}<td></td></tr>`;
+    t += `<tr><td class="bld-tip" data-tip="All the money your picks place. Over 100% (red) means the picks add up to more than the account.">Total invested</td><td class="bld-bar"></td><td class="n bld-muted" style="font-size:9px">${hasHeld ? f0(heldInvested) : dash}</td>${dolTd(hasHeld ? heldInvested : null)}<td></td><td></td><td class="n">${S.picks.length ? `<b class="${placedTotal > 100.5 ? 'bld-over' : ''}">${f0(placedTotal)}</b>` : dash}</td>${dolTd(S.picks.length ? placedTotal : null)}<td></td></tr>`;
     const clsSum = BUCKETS.reduce((a, b) => a + (chosen[b] || 0), 0);
     const overBy = Object.keys(chosen).length && clsSum > 100.05 ? clsSum - 100 : 0;
     t += R(`Cash${overBy ? ` <span class="bld-over" title="The asset class targets add to ${clsSum.toFixed(1)}%. They need to add to 100% before the plan can be activated.">classes add to ${clsSum.toFixed(1)}%, over by ${overBy.toFixed(1)}</span>` : ''}`, (res.cash && res.cash.dollars || 0) / amt * 100, cur.Cash || 0, 'Cash and money not yet placed', null, undefined, undefined, Object.keys(chosen).length ? Math.max(0, 100 - BUCKETS.reduce((a, b) => a + (chosen[b] || 0), 0)) : fin.Cash);
@@ -884,7 +1014,7 @@
       const tT = sm('tv'), hT = sm('hv'), pT = sm('pv'), hasT = v.some(x => x.tv != null);
       const tq = k === 'Sectors' && fin.Equities > 0 ? 100 / fin.Equities : 1;   // SCTR: a share of the Equities target
       const ov = k === 'Quad' || k === 'Style' ? 'A stock can sit in more than one row here, so the total can be over 100%.' : (k === 'Asset class' ? 'Asset classes plus Cash: the target should add to 100%.' : 'Added up from the rows above.');
-      return `<tr class="bld-tot" style="border-top:1px solid #aeb6c8;font-weight:600"><td class="bld-tip" data-tip="${esc('Total of the rows above. ' + ov)}">Total</td><td class="bld-bar"></td><td class="n" style="font-size:9px">${hasT ? '<span style="display:inline-block;width:37px;box-sizing:border-box;padding-right:3px;text-align:right">' + (tT * (k === 'Sectors' ? tq : 1)).toFixed(1) + '</span>' + ((k === 'Sectors' || k === 'Style') && fin.Equities > 0 ? `<span class="bld-muted" style="display:inline-block;width:22px;font-size:9px;font-weight:400;margin:0 3px 0 6px" title="${esc(k === 'Sectors' ? (tT * tq).toFixed(1) + '% of the Equities target = ' + tT.toFixed(1) + '% of the account' : tT.toFixed(1) + '% of the account = ' + (tT / fin.Equities * 100).toFixed(0) + '% of the Equities target (' + fin.Equities.toFixed(1) + '%)')}">${k === 'Sectors' ? Number(tT.toFixed(1)) : (tT / fin.Equities * 100).toFixed(0)}%</span>` : '') : dash}</td><td class="n bld-muted" style="font-size:9px">${hasHeld ? f0(hT * tq) : dash}</td>${dolTd(hasHeld ? hT : null)}<td></td><td class="n bld-muted" style="font-size:9px">${hasPick ? f0(pT * tq) : dash}</td>${dolTd(hasPick ? pT : null)}<td></td></tr>`;
+      return `<tr class="bld-tot" style="border-top:1px solid #aeb6c8;font-weight:600"><td class="bld-tip" data-tip="${esc('Total of the rows above. ' + ov)}">Total</td><td class="bld-bar"></td><td class="n bld-muted" style="font-size:9px">${hasHeld ? f0(hT * tq) : dash}</td>${dolTd(hasHeld ? hT : null)}<td class="n" style="font-size:9px">${hasT ? '<span style="display:inline-block;width:37px;box-sizing:border-box;padding-right:3px;text-align:right">' + (tT * (k === 'Sectors' ? tq : 1)).toFixed(1) + '</span>' + ((k === 'Sectors' || k === 'Style') && fin.Equities > 0 ? `<span class="bld-muted" style="display:inline-block;width:22px;font-size:9px;font-weight:400;margin:0 3px 0 6px" title="${esc(k === 'Sectors' ? (tT * tq).toFixed(1) + '% of the Equities target = ' + tT.toFixed(1) + '% of the account' : tT.toFixed(1) + '% of the account = ' + (tT / fin.Equities * 100).toFixed(0) + '% of the Equities target (' + fin.Equities.toFixed(1) + '%)')}">${k === 'Sectors' ? Number(tT.toFixed(1)) : (tT / fin.Equities * 100).toFixed(0)}%</span>` : '') : dash}</td><td></td><td class="n bld-muted" style="font-size:9px">${hasPick ? f0(pT * tq) : dash}</td>${dolTd(hasPick ? pT : null)}<td></td></tr>`;
     };
     // 2026-10-28, user: show the sections in three columns. Cut the rows at each section break, one small table per section.
     const parts = t.split(/\u0001([^\u0002]*)\u0002/);          // ['', title1, rows1, title2, rows2, ...]
@@ -893,7 +1023,7 @@
       const title = parts[i], first = i === 1;
       const skey = title.split(' ·')[0], shut = false;
       tables[skey] = `<div class="bld-sec${shut ? ' collapsed' : ''}" data-sec="${esc(skey)}">` + `<table class="bld-t bld-exp"><thead><tr><th${first ? ` class="bld-tip" data-tip="${esc(generalTip)}"` : ''}>${title.replace(/^Asset class/, 'Asset').replace(/^Sectors/, 'SCTR')}<span style="white-space:nowrap;margin-left:2px">${heldMap[skey] && Object.keys(heldMap[skey]).length ? `<button type="button" class="bld-clr" data-byholdgrid="${esc(skey)}" style="margin-right:4px" title="Set every Target in this grid to what you hold now (rounded to 0.1%). Nothing is saved until you press Save.">Hlds</button>` : ''}<button type="button" class="bld-clr" style="float:none" data-clear="${esc(skey)}" title="Clear the Target boxes in this grid only">Clear</button></span></th><th class="bld-bar-h" title="Bar = what you hold: grey = held, green = room to buy (up to the target), red = held beyond the target. Thin blue line = picks. Black line = target."><button type="button" class="bld-clr" style="float:none" data-bypickgrid="${esc(skey)}" title="${skey === 'Sectors' ? 'Set every sector Target to the share your picks have in it (kept to 0.01%, shown to 0.1%); sectors with no picks are cleared.' : 'Set every Target in this grid to what your picks add up to (kept to 0.01%); rows with no picks are cleared.'} Nothing is saved until you press Save.">From picks</button></th>` +
-        `<th class="n bld-tip" style="white-space:nowrap !important" data-tip="Type your target % on any row. Blank = no target. Targets guide you; they never pick stocks."><span style="display:inline-block;width:68px;white-space:nowrap">Target</span><span style="margin-left:3px;font-weight:600;color:var(--text-1);font-size:9px;text-transform:none;letter-spacing:0;white-space:nowrap" title="${esc(skey === 'Sectors' && fin.Equities > 0 ? 'The Equities target in dollars: 100% of this grid' : 'The account amount: 100% of this grid')}">${amt && (skey === 'Asset class' || skey === 'Sectors') ? '$' + Math.round((skey === 'Sectors' && fin.Equities > 0 ? amt * fin.Equities / 100 : amt) / 1000) + 'K' : ""}</span></th><th class="n">Held</th><th class="n" title="Held in dollars (K = thousands)">Held $</th>${first ? '<th class="n bld-tip" data-tip="What the account must do to reach the Target, in dollars: Sell all, Sell, or Room to buy. Information only; nothing trades.">To plan</th>' : '<th class="n bld-tip" data-tip="Room left under the limit, in dollars (or how far held is over it).">Room</th>'}<th class="n">Picks</th><th class="n" title="Picks in dollars (K = thousands)">Picks $</th><th class="n bld-tip" data-tip="Picks against the Target, in points of the account. A minus = your picks are below the target; a plus = above it. Without a target it is Picks minus Held. The dollars are the points times the account amount.">Gap <span class="bld-muted" style="font-weight:400;font-size:9px;text-transform:none;letter-spacing:0">$K</span></th></tr></thead><tbody>${barCells(parts[i + 1], skey, vizRows[skey])}${skey === 'Asset class' || skey === 'Sectors' ? totRow(skey) : ''}</tbody></table></div>`;
+        `<th class="n">Held</th><th class="n" title="Held in dollars (K = thousands)">Held $</th><th class="n bld-tip" style="white-space:nowrap !important" data-tip="Type your target % on any row. Blank = no target. Targets guide you; they never pick stocks."><span style="display:inline-block;width:68px;white-space:nowrap">Target</span><span style="margin-left:3px;font-weight:600;color:var(--text-1);font-size:9px;text-transform:none;letter-spacing:0;white-space:nowrap" title="${esc(skey === 'Sectors' && fin.Equities > 0 ? 'The Equities target in dollars: 100% of this grid' : 'The account amount: 100% of this grid')}">${amt && (skey === 'Asset class' || skey === 'Sectors') ? '$' + Math.round((skey === 'Sectors' && fin.Equities > 0 ? amt * fin.Equities / 100 : amt) / 1000) + 'K' : ""}</span></th>${first ? '<th class="n bld-tip" data-tip="What the account must do to reach the Target, in dollars: Sell all, Sell, or Room to buy. Information only; nothing trades.">To plan</th>' : '<th class="n bld-tip" data-tip="Room left under the limit, in dollars (or how far held is over it).">Room</th>'}<th class="n">Picks</th><th class="n" title="Picks in dollars (K = thousands)">Picks $</th><th class="n bld-tip" data-tip="Picks against the Target, in points of the account. A minus = your picks are below the target; a plus = above it. Without a target it is Picks minus Held. The dollars are the points times the account amount.">Gap <span class="bld-muted" style="font-weight:400;font-size:9px;text-transform:none;letter-spacing:0">$K</span></th></tr></thead><tbody>${barCells(parts[i + 1], skey, vizRows[skey])}${skey === 'Asset class' || skey === 'Sectors' ? totRow(skey) : ''}</tbody></table></div>`;
     }
     S.heldMap = heldMap; S.pickMap = pickMap;
     const T = k => tables[k] || '';
@@ -1057,7 +1187,7 @@
     return !!el && el.value === val;
   }
   function markActiveFilters() {
-    document.querySelectorAll('#cmpTable [data-ftype]').forEach(e => e.classList.toggle('on', filterIsOn(e.dataset.ftype, e.dataset.fval)));
+    document.querySelectorAll('#cmpTable [data-ftype], #symTable tr[data-ftype]').forEach(e => e.classList.toggle('on', filterIsOn(e.dataset.ftype, e.dataset.fval)));
   }
 
   // "Show what's missing": the target rows still short of their target, biggest shortfall first; each click filters the names list to the next one
@@ -1245,16 +1375,17 @@
     const tbl = (rowsHtml, noHead) => rowsHtml ? (noHead ? head.replace(/<thead>.*<\/thead>/, '') : head) + rowsHtml + '</tbody></table>' : '';
     // 2026-11-17, user: one line saying where the Stk Room $ money comes from (real cash vs money from selling over-target classes)
     const rmeta = res.room_meta;
-    const money = rmeta ? `<div class="bld-muted bld-money" title="Room Left $ spends from this. Spendable keeps your cash reserve (${usd(rmeta.keep)}) and the plan's Cash %. Sale money assumes you make the sales the grids below show, and sell anything still above its asset class target. Information only.">Cash <b>${usd(rmeta.cash)}</b> · From sales <b>${usd(rmeta.sells)}</b> · Spendable <b>${usd(rmeta.spendable)}</b></div>` : '';
+    const money = rmeta ? `<div class="bld-muted bld-money" title="Room Left $ spends from this. Spendable keeps your cash reserve (${usd(rmeta.keep)}) and the plan's Cash %. Sale money assumes you make the sales the grids below show, and sell anything still above its asset class target. Information only.">Account <b>${usd(acctVal)}</b> · Held <b>${usd(Object.values(holdBy).reduce((t, h) => t + (h.value || 0), 0))}</b> · Cash <b>${usd(rmeta.cash)}</b> · From sales <b>${usd(rmeta.sells)}</b> · Cash reserve <b class="bld-tip" data-tip="${esc('Held back from spending: the larger of your cash floor (' + usd(rmeta.keep) + ') and the plan Cash % in dollars. Cash + sales - reserve = Spendable.')}">${usd(Math.max(0, rmeta.cash + rmeta.sells - rmeta.spendable))}</b> · Spendable <b>${usd(rmeta.spendable)}</b></div>` : '';
     const mn = rmeta && S.picks.length ? minNeed(holdBy) : null;     // 2026-12-03, user: can the money cover every pick's min?
-    const minMsg = mn && mn.n ? `<div class="bld-muted bld-money" title="Adds up what each pick still needs to reach its Min (a buy-one-of group counts once), against Spendable. Typed Targets above the min are not included. Actionable decides when each buy happens.${mn.none ? ' ' + mn.none + ' pick(s) have no Min rule and are not counted.' : ''}">Getting your picks to their min needs <b>${usd(mn.total)}</b> · you have <b>${usd(rmeta.spendable)}</b> · ${mn.total > rmeta.spendable + 50 ? `<span class="bld-over">short ${usd(mn.total - rmeta.spendable)}</span>` : '<span class="bld-up">fits</span>'}</div>` : '';
+    const minMsg = mn && mn.n ? `<div class="bld-muted bld-money" title="Adds up what each pick still needs to reach its Min (a buy-one-of group counts once), against Spendable. Typed Targets above the min are not included. Actionable decides when each buy happens.${mn.none ? ' ' + mn.none + ' pick(s) have no Min rule and are not counted.' : ''}">Getting your picks to their min needs <b>${usd(mn.total)}</b> more · you have <b>${usd(rmeta.spendable)}</b> · ${mn.total > rmeta.spendable + 50 ? `<span class="bld-over">short ${usd(mn.total - rmeta.spendable)}</span>` : '<span class="bld-up">fits</span>'}</div>` : '';
     const lim = (S.limitOvers || []);
     const limMsg = lim.length ? `<div class="bld-over" style="font-size:10px;margin:4px 0" title="Picks above the limit you set on those rows. Warning only: nothing is cut.">Your picks go over ${lim.length} limit${lim.length === 1 ? '' : 's'}: ${lim.map(l => esc(l.label) + ' +' + usd(l.by)).join(', ')}</div>`
       : (S.picks.length && !overs.length ? '<div class="bld-up" style="font-size:10px;margin:4px 0">All limits OK</div>' : '');
     const overMsg = limMsg + (overs.length ? `<div class="bld-over" style="font-size:10px;margin:4px 0">Over the limit - ${overs.map(esc).join(' | ')}. Lower a pick or raise the class target.</div>` : '');
     const missed = Object.values(holdBy).filter(h => h.value > 0 && !h.kept && BUCKETS.includes(h.bucket) && !picked(h.sym)).sort((a, b) => b.value - a.value);
     const missMsg = missed.length ? `<div class="bld-money" style="color:#b45309" title="Held but not picked. Nothing is sold. Add them to your picks (no amount); to sell one, give it a Target of 0.">${missed.length} holding${missed.length === 1 ? '' : 's'} not in your picks (${usd(missed.reduce((a, h) => a + h.value, 0))}): ${missed.slice(0, 12).map(h => esc(h.sym)).join(', ')}${missed.length > 12 ? ' ...' : ''} <button type="button" class="bld-btn sm alt" data-addheld style="padding:0 8px;font-size:9px;margin-left:4px">Add all</button></div>` : '';
-    return money + minMsg + missMsg + overMsg +`<div class="bld-sym2"><div>${tbl(side.left)}</div><div>${tbl(side.right, !!side.left)}</div></div>`;
+    const bandMsg = bandLines(allRows, fin, amt);
+    return money + minMsg + bandMsg + missMsg + overMsg +`<div class="bld-sym2"><div>${tbl(side.left)}</div><div>${tbl(side.right, !!side.left)}</div></div>`;
   }
 
   // ---------------------------------------------------------------- step 2: your picks, actual mix, factor mix
@@ -1337,11 +1468,43 @@
       });
       if (n) { planDirty(); schedule(0); }
     });
+    $('symTable').querySelectorAll('[data-bandcap]').forEach(i => i.onchange = () => { saveRules({ cap: Math.max(1, parseInt(i.value, 10) || 5) }); });
+    $('symTable').querySelectorAll('[data-rollup]').forEach(btn => btn.onclick = () => rollUp(false));
+    $('symTable').querySelectorAll('details[data-limits]').forEach(d => d.addEventListener('toggle', () => lsSet('bld_limits', d.open ? '1' : '0')));
+    $('symTable').querySelectorAll('tr[data-ftype]').forEach(tr => tr.addEventListener('click', e => {      // the Limits table filters the names list like the chart grids do (first column only)
+      if (e.target.closest('input,select,button,a')) return;
+      if (e.target.closest('td') !== tr.cells[0]) return;
+      focusFilter(tr.dataset.ftype, tr.dataset.fval, e.ctrlKey || e.metaKey);
+    }));
+    $('symTable').querySelectorAll('[data-waittog]').forEach(a => a.onclick = e => {
+      e.preventDefault();
+      const k = a.dataset.waittog, row = [...$('symTable').querySelectorAll('[data-waitrow]')].find(r => r.dataset.waitrow === k);
+      if (!row) return;
+      S.waitOpen = S.waitOpen || {};
+      S.waitOpen[k] = row.style.display === 'none';
+      row.style.display = S.waitOpen[k] ? '' : 'none';
+    });
+    $('symTable').querySelectorAll('[data-waitlist]').forEach(ol => {      // drag and drop the waiting list; the new order is saved for this account
+      let drag = null;
+      ol.querySelectorAll('li').forEach(li => {
+        li.ondragstart = () => { drag = li; };
+        li.ondragover = e => e.preventDefault();
+        li.ondrop = e => {
+          e.preventDefault();
+          if (!drag || drag === li) return;
+          const r = li.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+          ol.insertBefore(drag, after ? li.nextSibling : li);
+          const order = [...ol.querySelectorAll('li')].map(x => x.dataset.wsym);
+          api('/api/builder/wait-rank', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: S.acct, order }) }).then(() => { S.gateAt = 0; refreshGate(); }).catch(() => {});
+        };
+      });
+    });
     $('symTable').querySelectorAll('[data-addheld]').forEach(btn => btn.onclick = () => {
+      removedSave(new Set());
       ((res.account && res.account.holdings) || []).forEach(h => { if (h.value > 0 && !h.kept && BUCKETS.includes(h.bucket) && !picked(h.sym)) S.picks.push({ sym: h.sym, bucket: h.bucket, pct: null, amt: null, grp: '' }); });
       renderSourceNames(); planDirty(); schedule(0);
     });
-    $('symTable').querySelectorAll('[data-drop]').forEach(btn =>btn.onclick = () => { setPick(btn.dataset.drop, false); renderSourceNames(); planDirty(); schedule(0); });
+    $('symTable').querySelectorAll('[data-drop]').forEach(btn =>btn.onclick = () => { rememberRemoved(btn.dataset.drop); setPick(btn.dataset.drop, false); renderSourceNames(); planDirty(); schedule(0); });
     // 2026-11-14: a pick's dollars, and 'buy one of' groups (same letter = buy any one; the group shares one amount)
     $('symTable').querySelectorAll('[data-amt]').forEach(i => i.onchange = () => {
       const p = picked(i.dataset.amt); if (!p) return;
@@ -1406,6 +1569,8 @@
         renderSourceNames();
         if (sc) sc.scrollTop = top;
       }
+      syncHeldOnOpen();
+      if (S.rollNext && !refill) { S.rollNext = false; rollUp(true); }   // Roll up: the held stocks it added now have their amounts
       if (S.fillGapNext) { S.fillGapNext = false; fillBuyGaps(res); }
       if (S.allocNext) { S.allocNext = false; allocateHoldings(); }   // a preset was just chosen: its targets are now in, so lay the held stocks over them
       if (S.matchNext) { S.matchNext = false; startFromHoldings(true); }   // auto-picked held names take the account's own weights
@@ -1538,6 +1703,7 @@
   async function planLoad(keepName) {
     if (!S.acct || S.acct === 'ALL' || !$('planPill')) { PL.name = null; PL.checked = null; PL.versions = []; PL.dirty = false; PL.loading = false; PL.seq++; planPill(); return; }
     planNote('');
+    S.syncHeldFor = null;
     const seq = ++PL.seq, acct = S.acct;          // 2026-12-06: a slower reply for a previous account must not overwrite this one
     const stale = () => seq !== PL.seq || acct !== S.acct;
     try {

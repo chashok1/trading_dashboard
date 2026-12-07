@@ -9745,6 +9745,14 @@ CREATE TABLE IF NOT EXISTS user_calendar_note (
 );
 CREATE INDEX IF NOT EXISTS ix_user_calendar_note_date ON user_calendar_note(note_date);
 
+-- 2026-12-06: Builder waiting-list order per account (drag and drop; rank 1 = first in line when a sector has no room for everyone).
+CREATE TABLE IF NOT EXISTS user_wait_rank (
+    account_short TEXT NOT NULL,
+    tos_symbol    TEXT NOT NULL,
+    rank          INTEGER NOT NULL,
+    PRIMARY KEY (account_short, tos_symbol)
+);
+
 -- 2026-12-02: Builder preferred buys (starred names inside the Hedgeye bullish universe). Deleted when no Hedgeye list is bullish on them.
 CREATE TABLE IF NOT EXISTS user_pref_buy (
     tos_symbol TEXT PRIMARY KEY,

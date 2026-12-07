@@ -631,6 +631,19 @@ def manual_kwargs(req: dict) -> dict:
             "use_keep": False}      # hand-picked: a held name you want is simply picked; saved 'keep as is' rows are ignored
 
 
+MMF_DEFAULT = ["SPAXX", "SPRXX", "SGOV", "SGVT", "SWVXX"]
+
+
+def money_market_symbols(session) -> set:
+    """Money market fund tickers (ref_settings `mmf_symbols`, comma list). Held, they count as cash."""
+    try:
+        v = session.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = 'mmf_symbols'")).scalar()
+    except Exception:
+        session.rollback()
+        v = None
+    return {x.strip().upper() for x in str(v).split(",") if x.strip()} if v else set(MMF_DEFAULT)
+
+
 def load_context(session, d: date, account: str, horizon: str, problems: Optional[list] = None,
                  sources: Optional[list] = None, extra: Optional[list] = None, bucket_of: Optional[dict] = None,
                  use_keep: bool = True):
@@ -670,12 +683,19 @@ def load_context(session, d: date, account: str, horizon: str, problems: Optiona
             h["price"] = funds[s]["price"]
         elif funds.get(s) and funds[s].get("price") is None and h.get("price"):
             funds[s]["price"] = float(h["price"])      # not in the TOS export (e.g. a mutual fund): use the broker's price
+    # 2026-12-06, user: the money market fund (one per account: SPAXX / SPRXX / SGOV at Fidelity, SWVXX at Schwab) counts as CASH, not as a holding
+    mm = money_market_symbols(session)
+    merged["mmf"] = 0.0
+    for s in [x for x in merged["holdings"] if str(x).upper() in mm]:
+        v = float(merged["holdings"].pop(s).get("value") or 0.0)
+        merged["cash"] += v
+        merged["mmf"] += v
     mult, label = risk_dial(session, d)
     ctx = {
         "D": d, "funds": funds, "outlook": outlook_map(session, problems), "quad": quad_context(session, d, horizon, problems),
         "risk_mult": mult, "risk_label": label, "presets": presets(session, problems),
         "kept": kept,
-        "account": {"name": account, "type": atype, "value": merged["value"], "holdings": merged["holdings"], "cash": merged["cash"],
+        "account": {"name": account, "type": atype, "value": merged["value"], "holdings": merged["holdings"], "cash": merged["cash"], "mmf": merged["mmf"],
                     "current_mix": current_mix(merged) if merged["snap_date"] else {"Cash": 100.0},
                     "snap_date": merged["snap_date"], "stale": merged["stale"]},
         "problems": problems,

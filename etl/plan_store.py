@@ -15,6 +15,7 @@ from sqlalchemy import text
 
 from etl import builder_data as bd
 from etl import plan_check as pc
+from etl import sector_gate as sg
 from etl.derive_model_portfolio import FLAVOURS, final_call_side
 
 log = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ def snapshot(session, d: date, account: str, problems: Optional[list] = None) ->
     problems = problems if problems is not None else []
     ctx = bd.load_context(session, d, account, "3M", problems)
     a = ctx["account"]
-    return {"account": account, "value": a["value"], "cash": a["cash"], "holdings": a["holdings"],
+    return {"account": account, "value": a["value"], "cash": a["cash"], "holdings": a["holdings"], "mmf": a.get("mmf", 0.0),
             "snap_date": a["snap_date"], "stale": a["stale"], "problems": problems}
 
 
@@ -358,6 +359,69 @@ def clear_done(session, d: date, account: str, sym: str) -> None:
     _PC_CACHE.clear()
 
 
+# ---- sector rules, waiting-list order, money market fund (2026-12-06, user) -------------------------------------------------------------
+_RULE_KEYS = {"cap": "sector_max_at_max", "buffer_units": "cash_buffer_units"}
+
+
+def rules_get(session) -> dict:
+    """{cap, buffer_units, mmf_symbols} from ref_settings (defaults when a key is missing)."""
+    out = dict(sg.DEFAULT_RULES)
+    out["mmf_symbols"] = list(bd.MMF_DEFAULT)
+    try:
+        rows = {r[0]: r[1] for r in session.execute(text("SELECT setting_name, setting_value FROM ref_settings WHERE setting_name = ANY(:k)"),
+                                                     {"k": list(_RULE_KEYS.values()) + ["mmf_symbols"]}).fetchall()}
+    except Exception as e:
+        log.warning("rules_get: %s", e)
+        session.rollback()
+        return out
+    for k, name in _RULE_KEYS.items():
+        v = rows.get(name)
+        if v is None:
+            continue
+        try:
+            out[k] = int(float(v))
+        except ValueError:
+            pass
+    if rows.get("mmf_symbols"):
+        out["mmf_symbols"] = [x.strip().upper() for x in str(rows["mmf_symbols"]).split(",") if x.strip()]
+    return out
+
+
+def rules_put(session, body: dict) -> dict:
+    for k, name in _RULE_KEYS.items():
+        if k not in (body or {}) or body[k] is None:
+            continue
+        v = body[k]
+        if k == "cap":
+            v = max(1, int(float(v)))
+        else:
+            v = max(0, int(float(v)))
+        session.execute(text("INSERT INTO ref_settings (setting_name, setting_value, description) VALUES (:n, :v, 'Builder sector rules (2026-12-06)') "
+                             "ON CONFLICT (setting_name) DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = now()"), {"n": name, "v": str(v)})
+    if (body or {}).get("mmf_symbols") is not None:
+        syms = ",".join(x.strip().upper() for x in str(body["mmf_symbols"]).split(",") if x.strip())
+        session.execute(text("INSERT INTO ref_settings (setting_name, setting_value, description) VALUES ('mmf_symbols', :v, 'Money market fund tickers') "
+                             "ON CONFLICT (setting_name) DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = now()"), {"v": syms})
+    return rules_get(session)
+
+
+def wait_rank_get(session, account: str) -> dict:
+    try:
+        return {r[0]: int(r[1]) for r in session.execute(text("SELECT tos_symbol, rank FROM user_wait_rank WHERE account_short = :a"), {"a": account}).fetchall()}
+    except Exception as e:      # table missing before db.init_db
+        log.warning("wait_rank_get: %s", e)
+        session.rollback()
+        return {}
+
+
+def wait_rank_put(session, account: str, order: list) -> dict:
+    """Replace the drag order for these symbols (first = top of the waiting list)."""
+    for i, sym in enumerate(order or [], start=1):
+        session.execute(text("INSERT INTO user_wait_rank (account_short, tos_symbol, rank) VALUES (:a, :s, :r) "
+                             "ON CONFLICT (account_short, tos_symbol) DO UPDATE SET rank = EXCLUDED.rank"), {"a": account, "s": str(sym).upper(), "r": i})
+    return wait_rank_get(session, account)
+
+
 def acct_room_page(session, d: date, account: str) -> dict:
     """Actionable screen, ONE account: per symbol what that account holds, the most this one stock can still be bought (Max $), the room left in
     the buckets it falls in (Bucket $), and the planned buy still to do. Uses the account's ACTIVE plan; information only. Same maths as the Builder
@@ -456,6 +520,27 @@ def acct_room_page(session, d: date, account: str) -> dict:
     out["class_over"] = [{"cls": c, "by": v} for c, v in over_cls.items()]
     out["spendable"] = summ["spendable"]
     out["sells"] = summ["sells"]
+    # 2026-12-06, user: sector risk rules (room under the sector target + at most N stocks at Max), waiting list, cash buffer / money market fund
+    try:
+        rules = rules_get(session)
+        caps_now = {}
+        for sym in set(holdings) | set(buy_syms) | set(planned):
+            mx, _m = pc.eff_max({"max": (room.get(sym) or {}).get("rule_max")}, plan["my_max"].get(sym))
+            caps_now[sym] = mx
+        sz = sizes_for(session, d, account, syms)
+        dflt = account_default_size(session, d, account)
+        want = set(buy_syms) | {m for m, x in planned.items() if x["amount"] > 0}
+        gate = sg.sector_gate(plan, value, holdings, info, caps_now, sz, dflt, want, sales, rules, wait_rank_get(session, account), tol)
+        for sym, g in gate["rows"].items():
+            out["rows"].setdefault(sym, {})["gate"] = g
+        out["sectors"] = gate["sectors"]
+        mmf_held = float(snap.get("mmf") or 0.0)      # the fund is counted as cash (builder_data.load_context); the plain cash is what is left
+        buys = sum(x["amount"] for x in planned.values())
+        out["cash_plan"] = sg.cash_plan(max(0.0, snap["cash"] - mmf_held), mmf_held, buys, (dflt or {}).get("unit") or (dflt or {}).get("min") or 0.0, rules,
+                                 value * float((plan.get("cls") or {}).get("Cash") or 0.0) / 100.0)
+        out["rules"] = {k: rules[k] for k in ("cap", "buffer_units")}
+    except Exception as e:      # advisory only: never break the page
+        log.warning("acct_room_page sector gate: %s", e)
     return out
 
 

@@ -487,6 +487,31 @@ def get_acct_room(account: str = Query(...), date: Optional[str] = Query(None)):
         return ps.acct_room_page(s, d, account)
 
 
+@router.get("/api/builder/sector-rules")
+def get_sector_rules(account: Optional[str] = Query(None)):
+    """Sector risk rules (max stocks at Max, invested floor, cash buffer units, auto-rank) and, with an account, its waiting-list drag order."""
+    with session_scope() as s:
+        out = {"rules": ps.rules_get(s)}
+        if account:
+            out["rank"] = ps.wait_rank_get(s, account)
+        return out
+
+
+@router.put("/api/builder/sector-rules")
+def put_sector_rules(body: dict = Body(...)):
+    with session_scope() as s:
+        return {"rules": ps.rules_put(s, body or {})}
+
+
+@router.put("/api/builder/wait-rank")
+def put_wait_rank(body: dict = Body(...)):
+    """Waiting-list order for one account: {account, order: [sym, ...]} first = top."""
+    if not body.get("account"):
+        raise HTTPException(400, "account required")
+    with session_scope() as s:
+        return {"rank": ps.wait_rank_put(s, body["account"], body.get("order") or [])}
+
+
 @router.post("/api/builder/done")
 def post_done(body: dict = Body(...), date: Optional[str] = Query(None)):
     """Actionable Done with an amount: {account, symbol, side BUY|SELL, amount}. Counts today only, until the positions file shows it."""
