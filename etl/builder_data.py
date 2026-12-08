@@ -283,10 +283,40 @@ def source_names(session, d: date, sources: list, problems: Optional[list] = Non
                                           "WHERE as_of_date = :d AND on_list AND tos_symbol = ANY(:s) ORDER BY 1, 2",
                                  {"d": d, "s": sorted(on)}, problems, "drv_source_standing"):
         today.setdefault(sym, []).append([code, outlook])
+    trend = _trend_range(session, d, sorted(on), problems)   # 2026-12-07, user: Td / Tn / range bar next to the symbol
     out = []
     for sym in sorted(on):
-        out.append(dict(info[sym], sources=sorted(on[sym]), bullish=sym in bull, act=act.get(sym),
+        out.append(dict(info[sym], **trend.get(sym, {}), sources=sorted(on[sym]), bullish=sym in bull, act=act.get(sym),
                         pref=sym in pref_syms, mine=sym in mine_syms, company=company.get(sym), today=today.get(sym) or []))
+    return out
+
+
+def _trend_range(session, d: date, syms: list, problems: Optional[list] = None) -> dict:
+    """Per symbol: td / tn = price above (1), below (-1) or on (0) the Trade / Trend line; rr_pos 0..1 inside the
+    Hedgeye risk range (same rules as the dashboard's Macro Rail). A value we do not have is left out."""
+    from api._helpers import rr_pos
+    args = {"d": d, "s": syms}
+    tech = {r[0]: r[1:] for r in _q(session, "SELECT tos_symbol, last_price, a_trade_value, a_trend_value FROM drv_technicals "
+                                             "WHERE as_of_date = :d AND tos_symbol = ANY(:s)", args, problems, "drv_technicals")}
+    quote = {r[0]: r[1] for r in _q(session, "SELECT tos_symbol, last_price FROM drv_quote "
+                                             "WHERE as_of_date = :d AND tos_symbol = ANY(:s)", args, problems, "drv_quote")}
+    rng = {r[0]: r[1:] for r in _q(session, "SELECT tos_symbol, lrr, trr FROM drv_rr "
+                                            "WHERE as_of_date = :d AND tos_symbol = ANY(:s)", args, problems, "drv_rr")}
+    out = {}
+    for sym in syms:
+        t_last, trade, trend = tech.get(sym) or (None, None, None)
+        last = quote.get(sym) if quote.get(sym) is not None else t_last
+        if last is None:
+            continue
+        row = {}
+        for key, line in (("td", trade), ("tn", trend)):
+            if line is not None:
+                row[key] = (float(last) > float(line)) - (float(last) < float(line))
+        lrr, trr = rng.get(sym) or (None, None)
+        pos = rr_pos(last, lrr, trr)
+        if pos is not None:
+            row.update(rr_pos=pos, lrr=float(lrr), trr=float(trr), last=float(last))
+        out[sym] = row
     return out
 
 

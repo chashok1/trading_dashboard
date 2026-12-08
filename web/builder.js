@@ -287,7 +287,7 @@
     $('srcfCallDays').hidden = !S.sources.includes('CALL');
     if (!S.sources.length) { S.srcNames = []; renderSourceNames(); return; }
     const seq = ++S.namesSeq;
-    $('srcNamesRows').innerHTML = '<tr><td colspan="10" class="bld-muted">Loading...</td></tr>';
+    $('srcNamesRows').innerHTML = '<tr><td colspan="11" class="bld-muted">Loading...</td></tr>';
     try {
       const cd = $('srcfCallDays').value;      // 2026-12-02: Calls from the last N days (only when the Calls list is ticked)
       const r = await api(withDate('/api/builder/source-names?sources=' + encodeURIComponent(S.sources.join(',')) + '&account=' + encodeURIComponent(S.acct || '') + (cd && S.sources.includes('CALL') ? '&call_days=' + cd : '')));
@@ -298,7 +298,7 @@
     } catch (e) {
       if (seq !== S.namesSeq) return;
       S.srcNames = [];
-      $('srcNamesRows').innerHTML = `<tr><td colspan="10" class="bld-warn">${esc(e.message)}</td></tr>`;
+      $('srcNamesRows').innerHTML = `<tr><td colspan="11" class="bld-warn">${esc(e.message)}</td></tr>`;
       return;
     }
     const keep = [$('srcfSource').value, $('srcfClass').value, $('srcfSector').value, $('srcfIndustry').value];
@@ -836,6 +836,17 @@
       planSend(withDate('/api/builder/' + (k === 'pref' ? 'pref-buys/' : 'my-stocks/') + encodeURIComponent(s)), { note: i.value }, 'PUT').catch(e => { $('myMsg').textContent = e.message; });
     });
   }
+  // 2026-12-07, user: Td / Tn arrows and the risk-range bar next to the symbol (same look as the dashboard's Macro Rail)
+  function trendTd(n) {
+    const arrow = (v, l) => v == null ? '<span class="msr-dur"></span>'
+      : `<span class="msr-dur msr-dur-${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}" title="${l === 'Td' ? 'Trade' : 'Trend'} line: price is ${v > 0 ? 'above' : v < 0 ? 'below' : 'on'} it">${l}${v > 0 ? '&#8599;' : v < 0 ? '&#8600;' : '&ndash;'}</span>`;
+    let bar = '';
+    if (n.rr_pos != null) {
+      const p = Math.max(0, Math.min(1, n.rr_pos)), at = 'calc(3px + (100% - 6px) * ' + p.toFixed(4) + ')';
+      bar = `<div class="msr-rb" title="${esc(n.sym + ' ' + n.last + ': ' + Math.round(n.rr_pos * 100) + '% of range (LRR ' + n.lrr + ' / TRR ' + n.trr + ')')}"><div class="msr-rb-fill" style="width:${at}"></div><div class="msr-rb-tick${n.rr_pos >= 0.8 ? ' hot' : n.rr_pos <= 0.2 ? ' cold' : ''}" style="left:${at}"></div></div>`;
+    }
+    return `<td><div style="display:flex;align-items:center;gap:4px">${arrow(n.td, 'Td')}${arrow(n.tn, 'Tn')}${bar}</div></td>`;
+  }
   function renderSourceNames() {
     const heldSyms = new Set(((S.preview && S.preview.account && S.preview.account.holdings) || []).filter(h => h.value > 0).map(h => h.sym));
     markActiveFilters();
@@ -844,16 +855,16 @@
     const rows = shownNames();
     $('srcNamesCount').textContent = all.length ? `${all.length} names` + (rows.length !== all.length ? ` · showing ${rows.length}` : '') : '';
     $('srcNamesHint').textContent = S.picks.length ? `${S.picks.length} picked` : '';
-    if (!all.length && !rows.length) { $('srcNamesRows').innerHTML = `<tr><td colspan="10" class="bld-muted">${S.sources.length ? 'No names on those lists today.' : 'Tick a list on the left to see its names here.'}</td></tr>`; return; }
+    if (!all.length && !rows.length) { $('srcNamesRows').innerHTML = `<tr><td colspan="11" class="bld-muted">${S.sources.length ? 'No names on those lists today.' : 'Tick a list on the left to see its names here.'}</td></tr>`; return; }
     $('srcNamesRows').innerHTML = rows.map(n => {
       const b = bucketOf(n), on = !!picked(n.sym);
       const cls = b ? esc(b) : `<select data-assign="${esc(n.sym)}"><option value="">Class...</option>${BUCKETS.map(x => `<option>${esc(x)}</option>`).join('')}</select>`;
       const st = (n.styles || []).map(t => { const f = STYLE_TO_FACTOR[String(t).toLowerCase()]; const sh = STY_ABBR[String(t).toLowerCase()] || t; return f ? ftag('factor', f, esc(sh), t + '. Filter: ' + ((FACTORS.find(x => x[0] === f) || [])[1] || f) + ' (a group of related tags)') : `<span title="${esc(t)}">${esc(sh)}</span>`; }).join(', ') || '<span class="bld-muted">-</span>';
       const heldNow = on;      // on = already in the picks on the right (held or not)      // 2026-11-19: a stock already on the right is ticked; 2026-12-01, user: the tick can be removed again (same as the x on the right)
       return `<tr><td><input type="checkbox" data-pick="${esc(n.sym)}" ${on ? 'checked' : ''} ${b === 'Cash' && !on ? 'disabled' : ''} title="${(!b && !heldNow) ? 'Click: you will be asked to choose an asset class' : (heldNow ? (heldSyms.has(n.sym) ? 'You hold this stock and it is in the picks on the right. Untick to remove it (same as the x there)' : 'In the picks on the right. Untick to remove it (same as the x there)') : 'Add to picks')}"></td>` +
-        `<td>${symCellTip(n)}${listBtns(n)}</td>${canPickTd(n, b)}<td>${n.sources.map(c => ftag('src', c, esc(c), 'Show only the ' + c + ' list')).join(', ') || '<span class="bld-muted" title="On none of the ticked lists">-</span>'}</td><td>${b ? ftag('cls', b, esc(CLS_ABBR[b] || b), 'Show only ' + b) : cls}</td><td>${(bucketOf(n) === 'Equities' && n.sector && !['Unmapped', 'Other'].includes(n.sector)) ? ftag('sector', n.sector, esc(SEC_ABBR[n.sector] || n.sector), 'Show only ' + n.sector) : '<span class="bld-muted">-</span>'}</td>` +
+        `<td>${symCellTip(n)}${listBtns(n)}</td>${trendTd(n)}${canPickTd(n, b)}<td>${n.sources.map(c => ftag('src', c, esc(c), 'Show only the ' + c + ' list')).join(', ') || '<span class="bld-muted" title="On none of the ticked lists">-</span>'}</td><td>${b ? ftag('cls', b, esc(CLS_ABBR[b] || b), 'Show only ' + b) : cls}</td><td>${(bucketOf(n) === 'Equities' && n.sector && !['Unmapped', 'Other'].includes(n.sector)) ? ftag('sector', n.sector, esc(SEC_ABBR[n.sector] || n.sector), 'Show only ' + n.sector) : '<span class="bld-muted">-</span>'}</td>` +
         `<td>${(n.quad || []).map((w, i) => `<span class="bld-qp ${w || 'none'}${w ? ' bld-ftag' : ''}${w && $('srcfQuad').querySelector('input[value="' + i + '"]:checked') ? ' on' : ''}"${w ? ` data-ftype="quad" data-fval="${i}"` : ''} title="Q${i + 1}: ${w || 'no view'}${w ? ' (click: filter to Quad ' + (i + 1) + ' favored)' : ''}">${w ? 'Q' + (i + 1) : '-'}</span>`).join('')}</td><td class="n">${n.beta == null ? '<span class="bld-muted">-</span>' : n.beta.toFixed(2)}</td><td>${st}</td><td>${actHtml(n.act, n.sym)}</td></tr>`;
-    }).join('') || '<tr><td colspan="10" class="bld-muted">No names match.</td></tr>';
+    }).join('') || '<tr><td colspan="11" class="bld-muted">No names match.</td></tr>';
     $('srcNamesRows').querySelectorAll('[data-pref]').forEach(b => b.onclick = () => toggleList('pref', b.dataset.pref));
     $('srcNamesRows').querySelectorAll('[data-mine]').forEach(b => b.onclick = () => toggleList('mine', b.dataset.mine));
     $('srcNamesRows').querySelectorAll('[data-pick]').forEach(c => c.onchange = () => {
@@ -944,23 +955,23 @@
       if (!dec) return `<td class="n ${c}" style="white-space:nowrap" title="Picks minus Held: ${Math.abs(g).toFixed(1)} points = ${esc(usd(Math.abs(g) / 100 * amt))}">${gapPd(g)}</td>`;
       return `<td class="n ${c}">${(g >= 0 ? '+' : '−') + Math.abs(g).toFixed(dec)}</td>`;
     };
-    const tgtCell = (attr, tv, dec, eq, sw) => `<td class="n" style="white-space:nowrap"><input type="number" min="0" step="${dec ? 0.05 : 0.1}" ${attr}${sw ? ` data-eq="${eq}"` : ''} value="${tv == null ? '' : Number(sw ? tv / eq * 100 : tv).toFixed(1)}" class="${tv != null && !dec && tv > 100 ? 'tgt-over' : ''}">${tv != null && tv > 0 && !(eq > 0) ? '<span style="display:inline-block;width:22px;margin:0 3px 0 6px"></span>' : ''}${tv != null && tv > 0 && eq > 0 ? `<span class="bld-muted" style="display:inline-block;width:22px;font-size:9px;margin:0 3px 0 6px" title="${esc(sw ? (tv / eq * 100).toFixed(1) + '% of the Equities target (' + eq.toFixed(1) + '% of the account) = ' + tv.toFixed(1) + '% of the account' : tv.toFixed(1) + '% of the account = ' + (tv / eq * 100).toFixed(0) + '% of the Equities target (' + eq.toFixed(1) + '%)')}">${sw ? Number(tv.toFixed(1)) : (tv / eq * 100).toFixed(0)}%</span>` : ''}${tv != null && tv > 0 && amt ? `<span style="color:var(--text-1);font-size:9px;margin-left:3px;white-space:nowrap;display:inline-block;width:34px;text-align:left" title="The target in dollars: ${esc(usd(tv / 100 * amt))} of the account">$${Math.round(tv / 100 * amt / 1000)}K</span>` : ''}</td>`;
+    const tgtCell = (attr, tv, dec, eq, sw) => `<td class="n" style="white-space:nowrap"><input type="number" min="0" step="${dec ? 0.05 : 0.1}" ${attr}${sw ? ` data-eq="${eq}"` : ''}${tv > 0 && eq > 0 ? ` title="${esc(sw ? (tv / eq * 100).toFixed(1) + '% of the Equities target (' + eq.toFixed(1) + '% of the account) = ' + tv.toFixed(1) + '% of the account' : tv.toFixed(1) + '% of the account = ' + (tv / eq * 100).toFixed(0) + '% of the Equities target (' + eq.toFixed(1) + '%)')}"` : ''} value="${tv == null ? '' : Number(sw ? tv / eq * 100 : tv).toFixed(1)}" class="${tv != null && !dec && tv > 100 ? 'tgt-over' : ''}">${tv != null && tv > 0 && amt ? `<span style="color:var(--text-1);font-size:9px;margin-left:3px;white-space:nowrap;display:inline-block;width:34px;text-align:left" title="The target in dollars: ${esc(usd(tv / 100 * amt))} of the account">$${Math.round(tv / 100 * amt / 1000)}K</span>` : ''}</td>`;
     // 2026-11-14, user: in the Asset class grid, say in dollars what the account must do to reach the target (the account's own value).
     // Target vs what it holds now: Sell all / Sell $X / Room to buy $X / On plan. Information only; nothing trades.
     const planTd = (asset, tv, hv) => {
       if (!asset) {                                    // 2026-11-17: the other grids say it too -- room left under the limit, or over it, in dollars
         if (tv == null || !hasHeld || hv == null) return '<td></td>';   // a typed 0 is a real limit: held money there shows Over
         const g = (tv - hv) / 100 * amt;
-        if (g < -500) return `<td class="n bld-dn" title="Held is over this limit">Over ${usd(-g)}</td>`;
-        if (g > 500) return `<td class="n bld-up" title="Room left under this limit">Stk Room ${usd(g)}</td>`;
+        if (g < -500) return `<td class="n bld-dn" title="Over: held is ${usd(-g)} over this limit">&#9650; ${usd(-g)}</td>`;
+        if (g > 500) return `<td class="n bld-up" title="Room: ${usd(g)} left under this limit">&#9660; ${usd(g)}</td>`;
         return '<td class="n bld-muted">On plan</td>';
       }
       if (curKey !== 'Asset class') return '<td></td>';
       if (tv == null || !hasHeld) return '<td></td>';
       const gap = (tv - (hv || 0)) / 100 * amt;
-      if (tv === 0 && (hv || 0) * amt / 100 > 500) return `<td class="n bld-dn"><b>Sell all ${usd((hv || 0) * amt / 100)}</b></td>`;
-      if (gap < -500) return `<td class="n bld-dn">Sell ${usd(-gap)}</td>`;
-      if (gap > 500) return `<td class="n bld-up">Stk Room ${usd(gap)}</td>`;
+      if (tv === 0 && (hv || 0) * amt / 100 > 500) return `<td class="n bld-dn" title="Sell all: the target is 0 and you hold ${usd((hv || 0) * amt / 100)}"><b>&#9650; ${usd((hv || 0) * amt / 100)}</b></td>`;
+      if (gap < -500) return `<td class="n bld-dn" title="Over target: sell ${usd(-gap)}">&#9650; ${usd(-gap)}</td>`;
+      if (gap > 500) return `<td class="n bld-up" title="Below target: room to buy ${usd(gap)}">&#9660; ${usd(gap)}</td>`;
       return '<td class="n bld-muted">On plan</td>';
     };
     // 2026-11-17, user: "Covered" = how much of the target the stocks you already hold fill (held up to the target, as % of the target),
@@ -997,7 +1008,7 @@
       const tv = asset ? (chosen[asset] > 0 ? Math.round(chosen[asset] * 100) / 100 : null) : (key ? tgtOf(key) : null);
       // 2026-11-17, user: once a mix is set, a class at 0 is a real target of 0 (picks there are Over), not "no target"
       const eff = asset ? (fin[asset] > 0 ? fin[asset] : (Object.keys(chosen).length ? 0 : null)) : (key ? tv : (tvx > 0 ? tvx : null));
-      const cell = asset ? tgtCell(`data-tgt-asset="${esc(asset)}"`, tv) : (key ? tgtCell(`data-tgt="${esc(key)}"`, tv, false, /^sector:/.test(key) ? (fin.Equities > 0 ? fin.Equities : 0) : 0, key.startsWith('sector:') && fin.Equities > 0) : (tvx > 0 ? `<td class="n" style="white-space:nowrap" title="Calculated: 100% minus the asset class targets above"><b style="display:inline-block;width:37px;padding-right:3px;box-sizing:border-box;text-align:right">${tvx.toFixed(1)}</b>${amt ? `<span style="display:inline-block;width:22px;margin:0 3px 0 6px"></span><span style="color:var(--text-1);font-size:9px;margin-left:3px;white-space:nowrap;display:inline-block;width:34px;text-align:left" title="The target in dollars: ${esc(usd(tvx / 100 * amt))} of the account">$${Math.round(tvx / 100 * amt / 1000)}K</span>` : ''}</td>` : '<td></td>'));
+      const cell = asset ? tgtCell(`data-tgt-asset="${esc(asset)}"`, tv) : (key ? tgtCell(`data-tgt="${esc(key)}"`, tv, false, /^sector:/.test(key) ? (fin.Equities > 0 ? fin.Equities : 0) : 0, key.startsWith('sector:') && fin.Equities > 0) : (tvx > 0 ? `<td class="n" style="white-space:nowrap" title="Calculated: 100% minus the asset class targets above"><b style="display:inline-block;width:37px;padding-right:3px;box-sizing:border-box;text-align:right">${tvx.toFixed(1)}</b>${amt ? `<span style="color:var(--text-1);font-size:9px;margin-left:3px;white-space:nowrap;display:inline-block;width:34px;text-align:left" title="The target in dollars: ${esc(usd(tvx / 100 * amt))} of the account">$${Math.round(tvx / 100 * amt / 1000)}K</span>` : ''}</td>` : '<td></td>'));
       if (!asset && key && tv != null && hasPick && pv != null && (pv - tv) / 100 * amt > Math.min(500, 0.005 * amt)) S.limitOvers.push({ label: String(label).replace(/<[^>]*>/g, ''), by: (pv - tv) / 100 * amt });
       if (hasHeld && hv != null && (asset || key)) (heldMap[curKey] = heldMap[curKey] || {})[asset ? 'asset:' + asset : key] = hv;
       if (hasPick && pv != null && (key || asset)) (pickMap[curKey] = pickMap[curKey] || {})[asset ? 'asset:' + asset : key] = pv;   // 2026-11-20: for the Sectors 'from picks' button (No sector included, so the Targets add to the whole Equities target)
@@ -1063,7 +1074,7 @@
       const tT = sm('tv'), hT = sm('hv'), pT = sm('pv'), hasT = v.some(x => x.tv != null);
       const tq = k === 'Sectors' && fin.Equities > 0 ? 100 / fin.Equities : 1;   // SCTR: a share of the Equities target
       const ov = k === 'Quad' || k === 'Style' ? 'A stock can sit in more than one row here, so the total can be over 100%.' : (k === 'Asset class' ? 'Asset classes plus Cash: the target should add to 100%.' : 'Added up from the rows above.');
-      return `<tr class="bld-tot" style="border-top:1px solid #aeb6c8;font-weight:600"><td class="bld-tip" data-tip="${esc('Total of the rows above. ' + ov)}">Total</td><td class="bld-bar"></td><td class="n bld-muted" style="font-size:9px">${hasHeld ? f0(hT * tq) : dash}</td>${dolTd(hasHeld ? hT : null)}<td class="n" style="font-size:9px">${hasT ? '<span style="display:inline-block;width:37px;box-sizing:border-box;padding-right:3px;text-align:right">' + (tT * (k === 'Sectors' ? tq : 1)).toFixed(1) + '</span>' + ((k === 'Sectors' || k === 'Style') && fin.Equities > 0 ? `<span class="bld-muted" style="display:inline-block;width:22px;font-size:9px;font-weight:400;margin:0 3px 0 6px" title="${esc(k === 'Sectors' ? (tT * tq).toFixed(1) + '% of the Equities target = ' + tT.toFixed(1) + '% of the account' : tT.toFixed(1) + '% of the account = ' + (tT / fin.Equities * 100).toFixed(0) + '% of the Equities target (' + fin.Equities.toFixed(1) + '%)')}">${k === 'Sectors' ? Number(tT.toFixed(1)) : (tT / fin.Equities * 100).toFixed(0)}%</span>` : '') : dash}</td><td></td><td class="n bld-muted" style="font-size:9px">${hasPick ? f0(pT * tq) : dash}</td>${dolTd(hasPick ? pT : null)}<td></td></tr>`;
+      return `<tr class="bld-tot" style="border-top:1px solid #aeb6c8;font-weight:600"><td class="bld-tip" data-tip="${esc('Total of the rows above. ' + ov)}">Total</td><td class="bld-bar"></td><td class="n bld-muted" style="font-size:9px">${hasHeld ? f0(hT * tq) : dash}</td>${dolTd(hasHeld ? hT : null)}<td class="n" style="font-size:9px">${hasT ? '<span style="display:inline-block;width:37px;box-sizing:border-box;padding-right:3px;text-align:right">' + (tT * (k === 'Sectors' ? tq : 1)).toFixed(1) + '</span>' : dash}</td><td></td><td class="n bld-muted" style="font-size:9px">${hasPick ? f0(pT * tq) : dash}</td>${dolTd(hasPick ? pT : null)}<td></td></tr>`;
     };
     // 2026-10-28, user: show the sections in three columns. Cut the rows at each section break, one small table per section.
     const parts = t.split(/\u0001([^\u0002]*)\u0002/);          // ['', title1, rows1, title2, rows2, ...]
@@ -1072,7 +1083,7 @@
       const title = parts[i], first = i === 1;
       const skey = title.split(' ·')[0], shut = false;
       tables[skey] = `<div class="bld-sec${shut ? ' collapsed' : ''}" data-sec="${esc(skey)}">` + `<table class="bld-t bld-exp"><thead><tr><th${first ? ` class="bld-tip" data-tip="${esc(generalTip)}"` : ''}>${title.replace(/^Asset class/, 'Asset').replace(/^Sectors/, 'SCTR')}<span style="white-space:nowrap;margin-left:2px">${heldMap[skey] && Object.keys(heldMap[skey]).length ? `<button type="button" class="bld-clr" data-byholdgrid="${esc(skey)}" style="margin-right:4px" title="Set every Target in this grid to what you hold now (rounded to 0.1%). Nothing is saved until you press Save.">Hlds</button>` : ''}<button type="button" class="bld-clr" style="float:none" data-clear="${esc(skey)}" title="Clear the Target boxes in this grid only">Clear</button></span></th><th class="bld-bar-h" title="Bar = what you hold: grey = held, green = room to buy (up to the target), red = held beyond the target. Thin blue line = picks. Black line = target."><button type="button" class="bld-clr" style="float:none" data-bypickgrid="${esc(skey)}" title="${skey === 'Sectors' ? 'Set every sector Target to the share your picks have in it (kept to 0.01%, shown to 0.1%); sectors with no picks are cleared.' : 'Set every Target in this grid to what your picks add up to (kept to 0.01%); rows with no picks are cleared.'} Nothing is saved until you press Save.">From picks</button></th>` +
-        `<th class="n">Held</th><th class="n" title="Held in dollars (K = thousands)">Held $</th><th class="n bld-tip" style="white-space:nowrap !important" data-tip="Type your target % on any row. Blank = no target. Targets guide you; they never pick stocks."><span style="display:inline-block;width:68px;white-space:nowrap">Target</span><span style="margin-left:3px;font-weight:600;color:var(--text-1);font-size:9px;text-transform:none;letter-spacing:0;white-space:nowrap" title="${esc(skey === 'Sectors' && fin.Equities > 0 ? 'The Equities target in dollars: 100% of this grid' : 'The account amount: 100% of this grid')}">${amt && (skey === 'Asset class' || skey === 'Sectors') ? '$' + Math.round((skey === 'Sectors' && fin.Equities > 0 ? amt * fin.Equities / 100 : amt) / 1000) + 'K' : ""}</span></th>${first ? '<th class="n bld-tip" data-tip="What the account must do to reach the Target, in dollars: Sell all, Sell, or Room to buy. Information only; nothing trades.">To plan</th>' : '<th class="n bld-tip" data-tip="Room left under the limit, in dollars (or how far held is over it).">Room</th>'}<th class="n">Picks</th><th class="n" title="Picks in dollars (K = thousands)">Picks $</th><th class="n bld-tip" data-tip="Picks against the Target, in points of the account. A minus = your picks are below the target; a plus = above it. Without a target it is Picks minus Held. The dollars are the points times the account amount.">Gap <span class="bld-muted" style="font-weight:400;font-size:9px;text-transform:none;letter-spacing:0">$K</span></th></tr></thead><tbody>${barCells(parts[i + 1], skey, vizRows[skey])}${skey === 'Asset class' || skey === 'Sectors' ? totRow(skey) : ''}</tbody></table></div>`;
+        `<th class="n">Held</th><th class="n" title="Held in dollars (K = thousands)">Held $</th><th class="n bld-tip" style="white-space:nowrap !important" data-tip="Type your target % on any row. Blank = no target. Targets guide you; they never pick stocks."><span style="display:inline-block;width:40px;white-space:nowrap">Target</span><span style="margin-left:3px;font-weight:600;color:var(--text-1);font-size:9px;text-transform:none;letter-spacing:0;white-space:nowrap" title="${esc(skey === 'Sectors' && fin.Equities > 0 ? 'The Equities target in dollars: 100% of this grid' : 'The account amount: 100% of this grid')}">${amt && (skey === 'Asset class' || skey === 'Sectors') ? '$' + Math.round((skey === 'Sectors' && fin.Equities > 0 ? amt * fin.Equities / 100 : amt) / 1000) + 'K' : ""}</span></th>${first ? '<th class="n bld-tip" data-tip="What the account must do to reach the Target, in dollars: Sell all, Sell, or Room to buy. Information only; nothing trades.">To plan</th>' : '<th class="n bld-tip" data-tip="Room left under the limit, in dollars (or how far held is over it).">Room</th>'}<th class="n">Picks</th><th class="n" title="Picks in dollars (K = thousands)">Picks $</th><th class="n bld-tip" data-tip="Picks against the Target, in points of the account. A minus = your picks are below the target; a plus = above it. Without a target it is Picks minus Held. The dollars are the points times the account amount.">Gap <span class="bld-muted" style="font-weight:400;font-size:9px;text-transform:none;letter-spacing:0">$K</span></th></tr></thead><tbody>${barCells(parts[i + 1], skey, vizRows[skey])}${skey === 'Asset class' || skey === 'Sectors' ? totRow(skey) : ''}</tbody></table></div>`;
     }
     S.heldMap = heldMap; S.pickMap = pickMap;
     const T = k => tables[k] || '';
