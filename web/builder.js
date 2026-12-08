@@ -1233,6 +1233,12 @@
 
   // plain click on a comparison row/bar = only that filter; Ctrl+click = add it to the others; clicking the sole active one clears it
   function focusFilter(type, val, add) {
+    // 2026-12-07, user: the left grids count what you hold, so a click ticks the Held list too. Names load first, then the filter applies.
+    if (S.acct && S.acct !== 'ALL' && !S.sources.includes('HELD') && (S.srcList || []).some(x => x.code === 'HELD')) {
+      S.sources.push('HELD'); renderSources();
+      loadSourceNames().then(() => focusFilter(type, val, add));
+      return;
+    }
     if ($('srcfHidePicked')) $('srcfHidePicked').checked = false;   // 2026-11-17, user: clicking a grid row to filter shows the picked stocks too
     if (add) return toggleFilter(type, val);
     const was = filterIsOn(type, val);
