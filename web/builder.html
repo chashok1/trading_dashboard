@@ -27,7 +27,7 @@
     .bld-pill { background: #f3f4f6; border-radius: 10px; padding: 2px 10px; font-size: 11px; }
     .bld-pill.warn { background: var(--mr-warn-bg); color: var(--mr-warn); }
     .bld-grid { display: grid; grid-template-columns: 440px 1fr; gap: 12px; align-items: start; }
-    .bld-grid { grid-template-columns: 684px minmax(816px, 1fr); }
+    .bld-grid { grid-template-columns: 679px minmax(821px, 1fr); }
     .bld-left { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
     /* right column: [stock picks by asset class] | [charts and grids] side by side */
     /* right column: two separate panels side by side -- [stock picks] | [charts and grids]; the charts panel wraps under the picks when the window is too narrow */
@@ -255,7 +255,7 @@
     .bld-modal > div { border-radius: 12px; box-shadow: 0 18px 50px rgba(15,23,42,.28); }
 
     /* 2026-10-28, user: the comparison sections (asset class, risk, Quad, sectors, style) sit in three columns */
-    .bld-cmp3 { width: 632px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 20px; align-items: start; }
+    .bld-cmp3 { width: 627px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 20px; align-items: start; }
     .bld-cmp3 > div { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
     .bld-cmp3 .bld-exp th:first-child { white-space: normal; border-left: 3px solid var(--accent); background: #f3f5fa; color: var(--text-2); letter-spacing: .05em; }
     .bld-cmp3 .bld-exp th.n { font-size: 9px; white-space: normal; line-height: 1.15; vertical-align: bottom; }
@@ -288,18 +288,18 @@
     .bld-cmp3 .bld-exp th:nth-child(4), .bld-cmp3 .bld-exp td:nth-child(4) { width: 46px; }
     .bld-cmp3 .bld-exp th.n:nth-child(4) { white-space: nowrap; }   /* 'Held $' stays on one line */
     .bld-cmp3 .bld-exp th:nth-child(5), .bld-cmp3 .bld-exp td:nth-child(5) { width: 90px; }
-    .bld-cmp3 .bld-exp th:nth-child(6), .bld-cmp3 .bld-exp td:nth-child(6) { width: 66px; }
-    .bld-cmp3 .bld-exp th:nth-child(7), .bld-cmp3 .bld-exp td:nth-child(7) { width: 53px; }
-    .bld-cmp3 .bld-exp th:nth-child(8), .bld-cmp3 .bld-exp td:nth-child(8) { width: 50px; }
-    .bld-cmp3 .bld-exp th:nth-child(1), .bld-cmp3 .bld-exp td:nth-child(1) { width: 132px; }
+    .bld-cmp3 .bld-exp th:nth-child(6), .bld-cmp3 .bld-exp td:nth-child(6) { width: 54px; white-space: nowrap; font-size: 10px; padding-left: 1px !important; padding-right: 1px !important; }
+    .bld-cmp3 .bld-exp th:nth-child(7), .bld-cmp3 .bld-exp td:nth-child(7) { width: 50px; }
+    .bld-cmp3 .bld-exp th:nth-child(8), .bld-cmp3 .bld-exp td:nth-child(8) { width: 47px; }
+    .bld-cmp3 .bld-exp th:nth-child(1), .bld-cmp3 .bld-exp td:nth-child(1) { width: 119px; }
     .bld-cmp3 .bld-exp th:nth-child(2), .bld-cmp3 .bld-exp td:nth-child(2) { min-width: 52px; }
-    .bld-cmp3 .bld-exp th:nth-child(9), .bld-cmp3 .bld-exp td:nth-child(9) { width: 74px; }
+    .bld-cmp3 .bld-exp th:nth-child(9), .bld-cmp3 .bld-exp td:nth-child(9) { width: 67px; }
     .bld-exp td.bld-bar { padding-top: 0; padding-bottom: 0; vertical-align: middle; }
     .bld-exp td.bld-bar .bld-viz { margin: 0; }
     .bld-exp td.bld-bar .vrow { margin: 0; }
     .bld-exp th.bld-bar-h { font-size: 9px; text-align: left; }
     .bld-cmp3 .bld-exp td:first-child { overflow: hidden; text-overflow: ellipsis; }
-    .bld-cmp3 .bld-exp th:first-child { width: 132px; }
+    .bld-cmp3 .bld-exp th:first-child { width: 119px; }
     .bld-cmp3 .bld-exp td, .bld-cmp3 .bld-exp th { padding-left: 5px; padding-right: 5px; }
     .bld-cmp3 .bld-exp thead th, .bld-cmp3 .bld-exp thead th.n { vertical-align: middle; }
     .bld-cmp3 .bld-exp thead th:first-child { white-space: nowrap; }
@@ -310,14 +310,14 @@
     .bld-side .bld-t th:nth-child(1), .bld-side .bld-t td:nth-child(1) { width: 26px; }
     .bld-side .bld-t th:nth-child(2), .bld-side .bld-t td:nth-child(2) { width: 133px; }   /* 2026-12-02, user: Symbol 20% wider (was 80px) for the star / pin icons */
     .bld-side .bld-t th:nth-child(3), .bld-side .bld-t td:nth-child(3) { width: 92px; }   /* Td / Tn / range bar (2026-12-07) */
-    .bld-side .bld-t th:nth-child(4), .bld-side .bld-t td:nth-child(4) { width: 130px; }
-    .bld-side .bld-t th:nth-child(5), .bld-side .bld-t td:nth-child(5) { width: 40px; font-size: 9px; }
+    .bld-side .bld-t th:nth-child(4), .bld-side .bld-t td:nth-child(4) { width: 122px; }
+    .bld-side .bld-t th:nth-child(5), .bld-side .bld-t td:nth-child(5) { width: 35px; font-size: 9px; padding-left: 2px !important; padding-right: 2px !important; }
     .bld-side .bld-t th:nth-child(6), .bld-side .bld-t td:nth-child(6) { width: 37px; }   /* Asset: 50% narrower (was 74px), 2026-12-02 */
     .bld-side .bld-t th:nth-child(7), .bld-side .bld-t td:nth-child(7) { width: 50px; }
     .bld-side .bld-t th:nth-child(8), .bld-side .bld-t td:nth-child(8) { width: 136px; }
     .bld-side .bld-t th:nth-child(9), .bld-side .bld-t td:nth-child(9) { width: 46px; }
     .bld-side .bld-t th:nth-child(11), .bld-side .bld-t td:nth-child(11) { width: 44px; }   /* Actn */
-    .bld-side .bld-t th:nth-child(10), .bld-side .bld-t td:nth-child(10) { width: 108px; }   /* Style: narrowed to make room for Td / Tn / range */
+    .bld-side .bld-t th:nth-child(10), .bld-side .bld-t td:nth-child(10) { width: 126px; }   /* Style: narrowed to make room for Td / Tn / range */
     .bld-side .bld-t td { overflow: hidden; text-overflow: ellipsis; }
     .bld-side .bld-t .bld-qp { width: 29px; margin-right: 1px; }
     .bld-side .bld-t td select[data-assign] { width: 29px; box-sizing: border-box; }   /* the "Class..." box in the Asset column */
@@ -325,7 +325,7 @@
        the Names and Picks-vs-portfolio cards (not in a band above all three). The page becomes one grid whose three
        columns match .bld-grid; the build view and its grid dissolve into it (display:contents). */
     @media (min-width: 1001px) {
-      .bld-wrap { display: grid; grid-template-columns: 666px 876px minmax(560px, 1fr); column-gap: 16px; row-gap: 0; align-items: start;
+      .bld-wrap { display: grid; grid-template-columns: 661px 881px minmax(560px, 1fr); column-gap: 16px; row-gap: 0; align-items: start;
         /* rows: problems, banner, buttons, left-column cards, disclaimer. The tall Names/Picks cards span rows 3-4; the 1fr
            row 4 soaks up their extra height so the buttons' row stays short and Account sits right under the buttons. */
         grid-template-rows: auto auto auto 1fr auto; }
@@ -527,7 +527,7 @@
   <script src="/static/actions.js"></script>   <!-- the Action popup (web/actionable_pops_dash.js) needs actionDisplay / actionText / actionIcon from here -->
   <script src="/static/portfolio_mix.js?v=20261020h5"></script>
   <script src="/static/builder_notes.js?v=20261118d"></script>
-  <script src="/static/builder.js?v=20261207y"></script>
+  <script src="/static/builder.js?v=20261208o"></script>
   <script src="/static/actionable_pops_dash.js?v=20261203c" defer></script>
   <script src="/static/act_pop_toggle.js?v=20261118a" defer></script>   <!-- the 💬 switch next to "As of": Action popup on hover, on / off -->
   <script src="/static/warning_badge.js"></script>
