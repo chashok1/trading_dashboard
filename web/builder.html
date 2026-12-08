@@ -153,6 +153,7 @@
     .bld-sc { display: inline-flex; align-items: center; gap: 1px; white-space: nowrap; }
     .bld-sct { display: inline-block; width: 32px; overflow: hidden; text-overflow: ellipsis; }
     .bld-scg { display: inline-block; width: 18px; text-align: center; }
+    .bld-side .bld-sct { width: 46px; }   /* room for a 5-letter symbol such as FWONK */
     .bld-ic { display: inline-block; width: 15px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer; font-size: 12px; line-height: 20px; text-align: center; }
     .bld-ic.off { opacity: .28; filter: grayscale(1); }     /* always shown: faint grey when empty, full colour when it has a note */
     .bld-ic.off:hover, .bld-ic.off:focus { opacity: .8; filter: none; }
@@ -308,9 +309,9 @@
     /* 2026-11-18, user: tighter names list. Fixed column widths (Lsts / Asset / Sector / Quad / Beta / Style), Lsts in a smaller font */
     .bld-side .bld-t { table-layout: fixed; width: 100%; }
     .bld-side .bld-t th:nth-child(1), .bld-side .bld-t td:nth-child(1) { width: 26px; }
-    .bld-side .bld-t th:nth-child(2), .bld-side .bld-t td:nth-child(2) { width: 133px; }   /* 2026-12-02, user: Symbol 20% wider (was 80px) for the star / pin icons */
+    .bld-side .bld-t th:nth-child(2), .bld-side .bld-t td:nth-child(2) { width: 147px; }   /* 2026-12-02, user: Symbol 20% wider (was 80px) for the star / pin icons */
     .bld-side .bld-t th:nth-child(3), .bld-side .bld-t td:nth-child(3) { width: 92px; }   /* Td / Tn / range bar (2026-12-07) */
-    .bld-side .bld-t th:nth-child(4), .bld-side .bld-t td:nth-child(4) { width: 122px; }
+    .bld-side .bld-t th:nth-child(4), .bld-side .bld-t td:nth-child(4) { width: 108px; }
     .bld-side .bld-t th:nth-child(5), .bld-side .bld-t td:nth-child(5) { width: 35px; font-size: 9px; padding-left: 2px !important; padding-right: 2px !important; }
     .bld-side .bld-t th:nth-child(6), .bld-side .bld-t td:nth-child(6) { width: 37px; }   /* Asset: 50% narrower (was 74px), 2026-12-02 */
     .bld-side .bld-t th:nth-child(7), .bld-side .bld-t td:nth-child(7) { width: 50px; }
@@ -406,6 +407,8 @@
     body.builder-page .bld-clr { float: right; height: 16px; line-height: 14px; padding: 0 6px; font-size: 9px; font-weight: 600; text-transform: none; letter-spacing: 0; background: #fff; color: var(--text-2); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
     body.builder-page .bld-clr:hover { color: var(--text-1); border-color: #aeb6c8; }
     .bld-money { font-size: 10px; margin: 2px 0 8px; }
+    /* 2026-12-07, user: the Limits table reads like the Asset / Sector columns of the names list: one size, normal weight */
+    [data-limits] .bld-t td, [data-limits] .bld-t td * { font-size: 10px !important; font-weight: 400 !important; }
     .bld-money b { color: var(--text-1); font-weight: 600; }
     .bld-card.bld-chartbox { padding-top: 5px; }
     .bld-chartbox .bld-psum { padding: 0 0 10px; }
