@@ -426,7 +426,8 @@ def build_positions(ctx: dict, req: dict) -> dict:
         price = f.get("price")
         # 2026-11-21, user: the plan does not care about the share price. A pick keeps its exact dollars; whole shares are only a hint.
         sh = whole_shares(d["dollars"], price)
-        val = d["dollars"] if price else 0.0
+        # 2026-12-07, user: a hand-picked name keeps its dollars even with no price today (a Target of $7K reads "Buy $7,000")
+        val = d["dollars"] if price or d.get("rule") == "manual" else 0.0
         # 2026-11-14: a name the account already holds, whose target is within half a share of the holding, keeps the
         # held share count and the held value (rounding down must not lose a share, and the model price can differ from
         # the position file's price). Match-my-holdings then lands on a gap of 0.
@@ -435,7 +436,7 @@ def build_positions(ctx: dict, req: dict) -> dict:
         # 2026-11-20, user: fractional holdings (mutual funds such as FXNAX) keep their exact shares and value too, so the gap is 0, not -one share
         if price and hq > 0 and not h.get("is_cash") and abs(d["dollars"] - float(h.get("value") or hq * price)) < 0.5 * price:
             sh, val = (int(hq) if hq == int(hq) else hq), float(h.get("value") or hq * price)
-        if not price or val <= 0:
+        if val <= 0:
             cash_extra += d["dollars"]
             out["notes"].append("%s: %s has no price today: goes to Cash." % (sym, _usd(d["dollars"])))
             continue
