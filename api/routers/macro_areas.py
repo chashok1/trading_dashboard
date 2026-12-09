@@ -660,7 +660,19 @@ def get_macro_areas(date: Optional[str] = Query(None)) -> dict:
                         "ORDER BY " + _orank.format(c="outlook") + ", symbol"), {"s": csnap}).mappings().all():
                     if r["sym"] and r["sym"] not in seen_c:
                         seen_c.add(r["sym"])
-                        call_cfg.append({"member_symbol": r["sym"], "role": "dual", "label": "CALL"})
+                        call_cfg.append({"member_symbol": r["sym"], "role": "dual", "label": "CALL", "account_group": "CALL"})
+            # 2026-12-09, user: II (Hedgeye Investing Ideas) as sub sections of the CALL panel, Long then Short; a stock may sit in both CALL and II.
+            isnap = s.execute(text("SELECT MAX(snapshot_date) FROM hist_ii WHERE snapshot_date <= :d"), {"d": _snap_cap}).scalar()
+            if isnap:
+                seen_i: set[tuple] = set()
+                ii_rows = s.execute(text(
+                    "SELECT COALESCE(tos_symbol, symbol) AS sym, outlook FROM hist_ii WHERE snapshot_date = :s "
+                    "ORDER BY CASE UPPER(COALESCE(outlook, '')) WHEN 'LONG' THEN 0 ELSE 1 END, symbol"), {"s": isnap}).mappings().all()
+                for r in ii_rows:
+                    grp = "II Short" if str(r["outlook"] or "").upper() == "SHORT" else "II Long"
+                    if r["sym"] and (grp, r["sym"]) not in seen_i:
+                        seen_i.add((grp, r["sym"]))
+                        call_cfg.append({"member_symbol": r["sym"], "role": "dual", "label": "CALL", "account_group": grp})
         except Exception:
             ps_etf_cfg, call_cfg = [], []
 

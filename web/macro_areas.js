@@ -1448,7 +1448,7 @@
 
   // Areas whose members carry an account_group tag (separator row + per-group
   // sort) -- Accounts groups by account, Signal Strength rows by sector.
-  var _GROUPED_AREAS = { accounts: true, sss_signal: true, ps_etf: true };
+  var _GROUPED_AREAS = { accounts: true, sss_signal: true, ps_etf: true, call_list: true };   // call_list: CALL + II Long + II Short (2026-12-09)
 
   // Per-panel member sort, toggled by each panel's header .msr-sort-btn
   // (index.html) -- keyed by area_key, in-memory only (resets on reload).
