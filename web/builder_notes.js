@@ -58,8 +58,8 @@
   function ltHtml(sym, f) {
     const lt = f.lt;
     if (lt) {
-      const avoid = lt.dir === 'AVOID';
-      return `<div class="cp-title">${avoid ? '🚫' : '🔭'} ${esc(sym)} &mdash; ${avoid ? 'Avoid (don\'t buy)' : 'Hold (don\'t sell)'}</div>
+      const avoid = lt.dir === 'AVOID', pipe = lt.dir === 'PIPELINE';
+      return `<div class="cp-title">${avoid ? '🚫' : pipe ? '🔜' : '🔭'} ${esc(sym)} &mdash; ${avoid ? 'Avoid (don\'t buy)' : pipe ? 'Pipeline (plan to buy)' : 'Hold (don\'t sell)'}</div>
         <div class="bn-sub">${lt.target ? 'Target ' + esc(lt.target) : 'Long-term note'}</div>
         <textarea id="bnNote">${esc(lt.note)}</textarea>
         <div class="cp-actions"><button class="btn" data-bn="lt-save">Save note</button></div>
@@ -70,7 +70,7 @@
         <div class="cp-status" id="bnMsg"></div>`;
     }
     return `<div class="cp-title">&#128301; ${esc(sym)} &mdash; Add Long-Term Note</div>
-      <select id="bnDir" title="Hold: don't sell on short-term noise. Avoid: don't chase a BUY signal."><option value="HOLD">🔭 Hold — don't sell</option><option value="AVOID">🚫 Avoid — don't buy</option></select>
+      <select id="bnDir" title="Hold: don't sell on short-term noise. Avoid: don't chase a BUY signal."><option value="HOLD">🔭 Hold — don't sell</option><option value="AVOID">🚫 Avoid — don't buy</option><option value="PIPELINE">🔜 Pipeline — plan to buy</option></select>
       <textarea id="bnNote" placeholder="e.g. HE Call: strong Q3 setup, accumulate on weakness…"></textarea>
       <label style="display:flex;align-items:center;gap:6px;color:#64748b;margin-bottom:6px;">Target date <input type="date" id="bnDate"></label>
       <div class="cp-actions"><button class="btn" data-bn="lt-add">Add note</button></div>

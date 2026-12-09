@@ -8383,6 +8383,12 @@ ALTER TABLE IF EXISTS ref_conviction_hold
 ALTER TABLE IF EXISTS drv_actionable
     ADD COLUMN IF NOT EXISTS conviction_direction TEXT;
 
+-- 2026-12-09 -- third direction 'PIPELINE' (stocks you plan to buy later, e.g. 2027). Informational:
+-- no conflict warning either way; a Buy-side Final Call on it is marked "planned buy".
+ALTER TABLE ref_conviction_hold DROP CONSTRAINT IF EXISTS ref_conviction_hold_direction_check;
+ALTER TABLE ref_conviction_hold ADD CONSTRAINT ref_conviction_hold_direction_check
+    CHECK (direction IN ('HOLD', 'AVOID', 'PIPELINE'));
+
 -- =====================================================
 -- 2026-08-15 -- IV Ratio (A_IVRatio), user's own ThinkOrSwim IV-spike/
 -- normalize study exported as a TOSD custom column (last column,

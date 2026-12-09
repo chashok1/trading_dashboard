@@ -139,7 +139,7 @@ def flag_texts(row: dict, anchor: date, holidays) -> list:
     out += [f"Headwind: {f.get('label')}" for f in (row.get("driver_flags") or []) if f.get("verdict") == "headwind"]
     direction = str(row.get("conviction_direction") or "").upper()
     if direction:
-        out.append("Long-term: avoid" if direction == "AVOID" else "Long-term: hold")
+        out.append({"AVOID": "Long-term: avoid", "PIPELINE": "Long-term: pipeline (plan to buy)"}.get(direction, "Long-term: hold"))
     return out
 
 

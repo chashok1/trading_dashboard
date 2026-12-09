@@ -3135,8 +3135,14 @@ function _finalCallHtml(row) {
   // annotation only, the underlying action/color is untouched, this is a
   // visual overlay. (Tried a separate pill + sub-line first; user asked to
   // drop those and fold the icon into the confidence slot instead.)
+  var ltPipe = row.conviction_direction === 'PIPELINE';
   var ltAvoid = row.conviction_direction === 'AVOID';
-  var ltConflict = !!row.conviction_hold && fc.side === (ltAvoid ? 'buy' : 'sell');
+  var ltConflict = !!row.conviction_hold && !ltPipe && fc.side === (ltAvoid ? 'buy' : 'sell');
+  if (!!row.conviction_hold && ltPipe && fc.side === 'buy') {
+    // 2026-12-09: a Buy-side Final Call on a Pipeline stock = the one you were waiting for (not a conflict)
+    var ltPlanIc = '<span title="Planned buy (Pipeline note): ' + escapeHtml(row.conviction_note || '') + '">🔜 Planned buy</span>';
+    badgeHtml = badgeHtml ? badgeHtml + ' ' + ltPlanIc : ltPlanIc;
+  }
   if (ltConflict) {
     var ltIcon = '<span title="Long-term conviction ' + (ltAvoid ? 'avoid' : 'hold') + ' on file — '
       + escapeHtml(row.conviction_note || '') + '\n\nConflicts with this '
@@ -4939,7 +4945,7 @@ function _buildActionPopHtml(row) {
   const ed = _earningsWarning(row);
   if (ed != null) flags.push('Earnings in ' + ed + 'd');
   const ltAvoid = row.conviction_direction === 'AVOID';
-  const ltConflict = !!row.conviction_hold && side === (ltAvoid ? 'buy' : 'sell');
+  const ltConflict = !!row.conviction_hold && row.conviction_direction !== 'PIPELINE' && side === (ltAvoid ? 'buy' : 'sell');
   if (ltConflict) {
     flags.push('Conflicts with long-term conviction ' + (ltAvoid ? 'AVOID' : 'HOLD')
       + ' note: ' + (row.conviction_note || ''));
@@ -5551,7 +5557,7 @@ function _rowEl(r, ctx) {
     if (r.stop_breached) tr.classList.add('row-stop-breach');
     if (r.conviction_hold && r.conviction_direction === 'AVOID' && r._fc_side === 'buy') {
       tr.classList.add('row-lt-avoid-conflict');
-    } else if (r.conviction_hold && r.conviction_direction !== 'AVOID' && r._fc_side === 'sell') {
+    } else if (r.conviction_hold && r.conviction_direction !== 'AVOID' && r.conviction_direction !== 'PIPELINE' && r._fc_side === 'sell') {
       tr.classList.add('row-lt-conflict');
     }
     if (r.watch_triggered && !r.watch_reviewed) tr.classList.add('row-watch-triggered');
@@ -5670,7 +5676,7 @@ function _rowEl(r, ctx) {
       <td data-col="bulk" style="padding:4px 4px; text-align:center; line-height:1.5;">
         <button type="button" class="row-act-btn${r._actionInfo ? ' row-act-done' : ''}" data-sym="${escapeHtml(r.tos_symbol)}" title="Done / Skip / Snooze this stock, with an amount if it is part of a planned buy or sell">&#10003;</button>
         <div>${r.conviction_hold
-          ? `<span class="lt-quick-btn lt-scope-btn lt-scope-active" data-sym="${escapeHtml(r.tos_symbol)}" title="Long-term conviction ${r.conviction_direction === 'AVOID' ? 'avoid' : 'hold'} — ${escapeHtml(r.conviction_note || '')}\n\nClick to view/close.">${r.conviction_direction === 'AVOID' ? '🚫' : '🔭'}</span>`
+          ? `<span class="lt-quick-btn lt-scope-btn lt-scope-active" data-sym="${escapeHtml(r.tos_symbol)}" title="Long-term conviction ${r.conviction_direction === 'AVOID' ? 'avoid' : r.conviction_direction === 'PIPELINE' ? 'pipeline (plan to buy)' : 'hold'} — ${escapeHtml(r.conviction_note || '')}\n\nClick to view/close.">${_convictionDirIcon(r.conviction_direction)}</span>`
           : `<span class="lt-quick-btn lt-scope-btn" data-sym="${escapeHtml(r.tos_symbol)}" title="Add a long-term conviction note (analyst call note) — a reminder only. Hold badges this row so a SELL/REDUCE signal doesn't get mistaken for a reason to abandon the thesis; Avoid badges it so a BUY/ADD/INCREASE signal doesn't get mistaken for a reason to chase it. Doesn't suppress or change the signal itself.">🔭</span>`}</div>
         <div>${r.watch_id
           ? (r.watch_triggered
@@ -6772,10 +6778,10 @@ let _convictionActiveId = null;
 // 2026-08-15: icon per direction — 🔭 Hold (don't sell), 🚫 Avoid (don't buy).
 // Shared by the grid badge, the drilldown modal, and the quick-add popover.
 function _convictionDirIcon(direction) {
-  return direction === 'AVOID' ? '🚫' : '🔭';
+  return direction === 'AVOID' ? '🚫' : direction === 'PIPELINE' ? '🔜' : '🔭';
 }
 function _convictionDirLabel(direction) {
-  return direction === 'AVOID' ? 'Avoid — don\'t buy' : 'Hold — don\'t sell';
+  return direction === 'AVOID' ? 'Avoid — don\'t buy' : direction === 'PIPELINE' ? 'Pipeline — plan to buy' : 'Hold — don\'t sell';
 }
 
 async function loadConviction(symbol) {
@@ -6921,6 +6927,7 @@ function _convictionPopHtml(sym, active) {
     <select id="cpDirection" style="width:100%;font:inherit;padding:4px;border:1px solid #e2e8f0;border-radius:5px;margin-bottom:6px;" title="Hold: don't sell on short-term noise, badges SELL/REDUCE. Avoid: don't chase a BUY signal, badges BUY/ADD/INCREASE.">
       <option value="HOLD">🔭 Hold — don't sell</option>
       <option value="AVOID">🚫 Avoid — don't buy</option>
+      <option value="PIPELINE">🔜 Pipeline — plan to buy</option>
     </select>
     <textarea id="cpThesis" placeholder="e.g. HE Call: strong Q3 setup, accumulate on weakness…"></textarea>
     <label style="display:flex;align-items:center;gap:6px;color:#64748b;margin-bottom:6px;">Target date
@@ -7027,7 +7034,7 @@ function initLtBulk() {
     pop.innerHTML = `<div class="cp-title">&#128301; Add a long-term note to many stocks</div>
       <textarea id="ltbSyms" placeholder="Stocks: DHI, RCL, HD ... (commas, spaces or one per line)"></textarea>
       <div style="display:flex;gap:6px;margin:6px 0;">
-        <select id="ltbDir" title="Hold: don't sell on short-term noise. Avoid: don't chase a buy signal."><option value="HOLD">&#128301; Hold</option><option value="AVOID">&#128683; Avoid</option></select>
+        <select id="ltbDir" title="Hold: don't sell on short-term noise. Avoid: don't chase a buy signal."><option value="HOLD">&#128301; Hold</option><option value="AVOID">&#128683; Avoid</option><option value="PIPELINE">&#128284; Pipeline (plan to buy)</option></select>
         <input type="date" id="ltbDate" title="Target date (optional)">
       </div>
       <input type="text" id="ltbNote" placeholder="One note for all, e.g. 2027 favorite: rates falling" style="width:100%;box-sizing:border-box;">

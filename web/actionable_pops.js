@@ -2860,7 +2860,7 @@ function _buildActionPopHtmlV2(row) {
   // the V2 rewrite) — a SELL-side Final Call fighting an active conviction
   // HOLD note, or a BUY-side Final Call fighting an active AVOID note.
   const ltAvoid = row.conviction_direction === 'AVOID';
-  const ltConflict = !!row.conviction_hold && side === (ltAvoid ? 'buy' : 'sell');
+  const ltConflict = !!row.conviction_hold && row.conviction_direction !== 'PIPELINE' && side === (ltAvoid ? 'buy' : 'sell');
   if (ltConflict) {
     h += `<div class="actpop-neutral" style="color:#7c3aed;font-weight:700;">`
        + `${ltAvoid ? '&#128683;' : '&#128301;'} Conflicts with long-term conviction ${ltAvoid ? 'AVOID' : 'HOLD'} `

@@ -4342,7 +4342,7 @@
     }
 
     const ltAvoid = row.conviction_direction === 'AVOID';
-    const ltConflict = !!row.conviction_hold && side === (ltAvoid ? 'buy' : 'sell');
+    const ltConflict = !!row.conviction_hold && row.conviction_direction !== 'PIPELINE' && side === (ltAvoid ? 'buy' : 'sell');
     if (ltConflict) {
       h += `<div class="actpop-neutral" style="color:#7c3aed;font-weight:700;">`
          + `${ltAvoid ? '&#128683;' : '&#128301;'} Conflicts with long-term conviction ${ltAvoid ? 'AVOID' : 'HOLD'} `

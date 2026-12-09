@@ -2825,7 +2825,7 @@ def get_call_note(
 
 
 _CONVICTION_STATUSES = ("ACTIVE", "CLOSED_WIN", "CLOSED_LOSS", "EXPIRED")
-_CONVICTION_DIRECTIONS = ("HOLD", "AVOID")
+_CONVICTION_DIRECTIONS = ("HOLD", "AVOID", "PIPELINE")   # PIPELINE (2026-12-09): plan to buy later; display only
 
 
 @router.get("/api/actionable/conviction-holds")

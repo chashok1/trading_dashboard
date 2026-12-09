@@ -335,8 +335,8 @@
   function noteIconRaw(sym, kind) {
     const f = S.flags[sym] || {};
     if (kind === 'lt') {
-      const lt = f.lt, avoid = lt && lt.dir === 'AVOID';
-      if (lt) return `<button type="button" class="bld-ic on${avoid ? ' avoid' : ''}" data-ic="${esc(sym)}" title="${esc(bullets([avoid ? 'Long-term AVOID: do not buy' : 'Long-term hold: do not sell on short-term noise', lt.note, lt.target ? 'Target date ' + lt.target : '', 'Click to edit']))}">${avoid ? '🚫' : '🔭'}</button>`;
+      const lt = f.lt, avoid = lt && lt.dir === 'AVOID', pipe = lt && lt.dir === 'PIPELINE';
+      if (lt) return `<button type="button" class="bld-ic on${avoid ? ' avoid' : ''}" data-ic="${esc(sym)}" title="${esc(bullets([avoid ? 'Long-term AVOID: do not buy' : pipe ? 'Pipeline: plan to buy later' : 'Long-term hold: do not sell on short-term noise', lt.note, lt.target ? 'Target date ' + lt.target : '', 'Click to edit']))}">${avoid ? '🚫' : pipe ? '🔜' : '🔭'}</button>`;
       if (f.mine) return `<button type="button" class="bld-ic on" data-ic="${esc(sym)}" title="${esc(bullets(['My stocks note', f.mine, 'Click to edit']))}">📝</button>`;
       return `<button type="button" class="bld-ic off" data-ic="${esc(sym)}" title="Add a long-term note, a watch or a note">🔭</button>`;
     }
@@ -355,7 +355,7 @@
     const b = bucketOf(n), rm = (S.room || {})[n.sym], f = S.flags[n.sym] || {};
     const room = !S.acct || S.acct === 'ALL' ? 'pick one account to see it' : !b ? 'choose an asset class first' : n.price == null ? 'no price today' : !rm ? '-' :
       (rm.max > 0 ? usd(rm.max) : 'full') + ' (tightest limit: ' + rm.binding + ')';
-    const notes = [f.lt ? (f.lt.dir === 'AVOID' ? 'long-term AVOID: ' : 'long-term hold: ') + (f.lt.note || '') : '',
+    const notes = [f.lt ? (f.lt.dir === 'AVOID' ? 'long-term AVOID: ' : f.lt.dir === 'PIPELINE' ? 'pipeline (plan to buy): ' : 'long-term hold: ') + (f.lt.note || '') : '',
       f.w ? 'watching: ' + (f.w.note || 'no note') : '', f.mine ? 'My stocks: ' + f.mine : ''].filter(Boolean);
     return n.sym + (n.company ? ' - ' + n.company : '') + String.fromCharCode(10) + bullets(['Price: ' + (n.price == null ? 'none today' : '$' + Number(n.price).toFixed(2)),
       'Asset class: ' + (b || 'none chosen'), 'Sector: ' + (noSector(n) ? '-' : n.sector), 'Industry: ' + (n.industry || '-'),
