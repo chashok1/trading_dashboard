@@ -177,7 +177,7 @@ def dispatch(session, email, email_type: str, parsed, cfg) -> dict:
     Tab-backed feeds (risk_range / investing_ideas / etf_changes /
     portfolio_solutions / the_call's hist_call rows) are routed via
     emit.write_feed() → file in source_dir → scheduler → loader → derive.
-    Email-only feeds (hist_rta, hist_call_top5, hist_hedgeye_stance, etc.)
+    Email-only feeds (hist_rta, hist_call_top5, hist_call_coverage, hist_hedgeye_stance, etc.)
     continue with direct insert_skip_duplicates (unchanged).
     """
     summary = {"type": email_type, "tables": {}, "files": {},

@@ -399,5 +399,28 @@ def test_quarterly_outlook():
     assert p.notes[0]["source_type"] == "quarterly_outlook"
 
 
+def test_the_call_coverage_analyst_sections():
+    # 2026-12-09: the SECTOR SUMMARY headers "Sector: Analyst - hh:mm:ss" say whose section each stock paragraph is in.
+    pt = (
+        "HEDGEYE POSITIONS MENTIONED\nLONGS: VIK, TOL\nSHORTS: TPB\nNEUTRAL: NVDA\n\n"
+        "TOP 5 MOST ACTIONABLE\n\n"
+        "Viking Holdings Ltd (VIK): Buy the dip. VIK is signal-strength long.\n\n"
+        "SECTOR SUMMARY\n\n"
+        "Consumer Staples: Daniel Biolsi - 00:09:40\n\n"
+        "British American Tobacco p.l.c. (BTI): BTI took share from Turning Point Brands, Inc. (TPB).\n\n"
+        "Gaming, Lodging & Leisure: Sean Jenkins - 00:14:45\n\n"
+        "Viking Holdings Ltd (VIK): Core ocean product is performing well.\n\n"
+        "Global Technology: Felix Wang - 00:59:24\n\n"
+        "NVIDIA Corporation (NVDA): NVDA expects to file its 10-Q tomorrow.\n"
+    )
+    p = parse_the_call(_email("The Call @ Hedgeye | Replay & Summary | 12/8/2026", pt))
+    cov = {r["tos_symbol"]: r for r in p.tables["hist_call_coverage"]}
+    assert cov["VIK"]["analyst"] == "Sean Jenkins" and cov["VIK"]["hedgeye_sector"] == "Gaming, Lodging & Leisure"
+    assert cov["NVDA"]["analyst"] == "Felix Wang"
+    assert cov["BTI"]["analyst"] == "Daniel Biolsi" and cov["BTI"]["own_stock"] is True
+    assert cov["TPB"]["own_stock"] is False          # only mentioned in passing
+    assert "TOL" not in cov                          # the positions list is not a section
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

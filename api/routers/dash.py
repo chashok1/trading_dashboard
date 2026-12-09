@@ -1345,10 +1345,8 @@ def get_actionable(
         rows = s.execute(text(sql), params).mappings().all()
         # 2026-12-09, user: Analyst dropdown -- the Hedgeye analyst on the current Signal Strength list, cleaned to the real name.
         # Separate small query (not a join in the big one above, which is held under the GEQO join threshold).
-        from etl.analyst_names import clean_analyst
-        _sss_analyst = {r[0]: clean_analyst(r[1]) for r in s.execute(text(
-            "SELECT tos_symbol, analyst FROM hist_sss WHERE COALESCE(analyst, '') <> '' "
-            "AND snapshot_date = (SELECT MAX(snapshot_date) FROM hist_sss WHERE snapshot_date <= :d)"), {"d": d})}
+        from etl.analyst_lookup import analyst_map
+        _sss_analyst = analyst_map(s, d)            # {sym: (analyst, 'list' | 'call' | 'est')}
 
     _compute_macro, _quad_m_label, _quad_q_label = _build_macro_engine(d)
 
@@ -1450,7 +1448,9 @@ def get_actionable(
     for r in rows:
         d_ = dict(r)
         d_["is_cash_like"] = d_.get("tos_symbol") in _cash_like
-        d_["sss_analyst"] = _sss_analyst.get(d_.get("tos_symbol"))
+        _an = _sss_analyst.get(d_.get("tos_symbol"))
+        d_["sss_analyst"] = _an[0] if _an else None
+        d_["analyst_src"] = _an[1] if _an else None     # 'list' | 'call' | 'last' | 'est' (estimate)
         d_["account_sizes"] = _acct_sizes.get(d_.get("tos_symbol"), [])
         d_["driver_flags"] = _driver_flags.get(d_.get("tos_symbol"), [])
         _t = _trades.get(d_.get("tos_symbol")) or {}

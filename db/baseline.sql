@@ -7253,6 +7253,19 @@ CREATE TABLE IF NOT EXISTS hist_call_top5 (
     PRIMARY KEY (snapshot_date, tos_symbol)
 );
 
+-- 2026-12-09: which Hedgeye analyst / sector section of The Call each stock sits under (the SECTOR SUMMARY headers
+-- "Retail: Brian McGough - 00:23:09"). own_stock = the paragraph is about that stock; FALSE = only mentioned in passing.
+CREATE TABLE IF NOT EXISTS hist_call_coverage (
+    snapshot_date  DATE,
+    message_id     TEXT,
+    symbol         TEXT,
+    tos_symbol     TEXT,
+    hedgeye_sector TEXT,
+    analyst        TEXT,
+    own_stock      BOOLEAN,
+    PRIMARY KEY (snapshot_date, tos_symbol)
+);
+
 -- Daily Macro Show Bullish/Bearish ticker list.
 CREATE TABLE IF NOT EXISTS hist_hedgeye_stance (
     snapshot_date  DATE,

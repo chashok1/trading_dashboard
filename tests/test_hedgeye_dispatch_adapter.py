@@ -105,7 +105,7 @@ def test_macro_preserves_other_columns():
 # ── passthrough tables ────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("table", [
-    "hist_rr", "hist_rta", "hist_call", "hist_call_top5",
+    "hist_rr", "hist_rta", "hist_call", "hist_call_top5", "hist_call_coverage",
     "hist_hedgeye_stance", "hist_sss_change", "hist_ps", "note_repo",
 ])
 def test_other_tables_pass_through_unchanged(table):

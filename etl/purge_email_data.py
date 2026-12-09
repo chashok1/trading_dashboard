@@ -49,6 +49,7 @@ FILE_BACKED = [
 MSG_BACKED = [
     "hist_rta",
     "hist_call_top5",
+    "hist_call_coverage",
     "hist_hedgeye_stance",
     "hist_sss_change",
     "note_repo",

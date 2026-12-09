@@ -1246,7 +1246,37 @@ def parse_the_call(email: Email) -> Parsed:
                 p.notes.append(_note(email, "the_call_commentary", full_text, tickers=all_syms,
                                      signal_kind=_shared_side(side, all_syms, side_for)))
     p.add_rows("hist_call_top5", top_rows)
+    p.add_rows("hist_call_coverage", _call_coverage_rows(email, text))
     return p
+
+
+# 2026-12-09, user: the Call's SECTOR SUMMARY is organised by analyst -- a header line like
+# "Retail: Brian McGough - 00:23:09" starts each analyst's section, and the stock paragraphs under it are theirs.
+# Kept per stock (hist_call_coverage) so the Analyst filter works for every stock the Call discusses.
+_CALL_SECTION_RE = re.compile(
+    r"^(?P<sector>[^:\n]{2,80}?):\s*(?P<analyst>[A-Z][A-Za-z.'\- ]{2,40}?)\s+[-\u2013\u2014]\s+\d{1,2}:\d{2}(?::\d{2})?\s*$")
+
+
+def _call_coverage_rows(email: Email, text: str) -> list[dict]:
+    sector = analyst = None
+    rows: dict[str, dict] = {}
+    for para in re.split(r"(?:\r?\n){2,}", text):
+        para = para.strip()
+        hm = _CALL_SECTION_RE.match(para) if "\n" not in para else None
+        if hm:
+            sector, analyst = hm.group("sector").strip(), re.sub(r"\s+", " ", hm.group("analyst")).strip()
+            continue
+        if not analyst:
+            continue                       # before the first analyst header (positions list, Top 5)
+        head = para.split(":", 1)[0]       # names before the colon are the paragraph's own stocks
+        mentioned = [s.upper() for s in _TICKER_PAREN.findall(para)]
+        own = {s.upper() for s in _TICKER_PAREN.findall(head)} if ":" in para else set()
+        for sym in mentioned:
+            if sym in rows and (rows[sym]["own_stock"] or sym not in own):
+                continue                   # an own-paragraph stock beats a passing mention
+            rows[sym] = {"snapshot_date": email.edt_date, "message_id": email.message_id, "symbol": sym,
+                         "tos_symbol": sym, "hedgeye_sector": sector, "analyst": analyst, "own_stock": sym in own}
+    return list(rows.values())
 
 
 # ---------------------------------------------------------------------------
