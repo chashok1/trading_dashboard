@@ -306,6 +306,10 @@
         <label class="toggle"><input type="checkbox" id="latestPrices"> Latest</label>
         <input type="search" id="symSearch" placeholder="symbol / desc…" style="min-width:90px;" title="Search">
         <select id="trendsPeriod" style="font-size:12px; padding:3px 8px;" title="Period">
+          <option value="today">Today</option>
+          <option value="yesterday">Yesterday</option>
+          <option value="week">This week</option>
+          <option value="lastweek">Last week</option>
           <option value="30d" selected>30 days</option>
           <option value="90d">90 days</option>
           <option value="mtd">MTD</option>
@@ -460,7 +464,8 @@
 
       <div style="border: 1px solid var(--border, #ececec); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; flex: 1; min-height: 0;">
         <div style="overflow-x: auto; overflow-y: auto; flex: 1;">
-          <table class="pf-grid" id="pfGrid">
+          <style>#pfGrid.no-period .col-period{display:none}</style>
+          <table class="pf-grid no-period" id="pfGrid">
             <thead>
               <tr>
                 <th data-sort-col="account" style="cursor:pointer;">Acct <span class="sort-indicator"></span></th>
@@ -475,6 +480,8 @@
                 <th class="num" data-sort-col="today_gain_pct" style="cursor:pointer;">TODAY% <span class="sort-indicator"></span></th>
                 <th class="num" data-sort-col="total_gain_dollar" style="cursor:pointer;">TOT$ <span class="sort-indicator"></span></th>
                 <th class="num" data-sort-col="total_gain_pct" style="cursor:pointer;">TOT% <span class="sort-indicator"></span></th>
+                <th class="num col-period" data-sort-col="period_gain_dollar" style="cursor:pointer;" title="Gain for the period picked in the dropdown above (Today / Yesterday / This week / Last week). Deposits and withdrawals are not counted.">PERIOD$ <span class="sort-indicator"></span></th>
+                <th class="num col-period" data-sort-col="period_gain_pct" style="cursor:pointer;" title="Period gain / cost basis">PERIOD% <span class="sort-indicator"></span></th>
                 <th class="num" data-sort-col="pct_of_account" style="cursor:pointer;" title="Broker's own percent-of-account, as exported (Fidelity only)">% Acct <span class="sort-indicator"></span></th>
                 <th class="num" data-sort-col="pct_of_tp" style="cursor:pointer;" title="Percent of your entire portfolio across all accounts/brokers">% of TP <span class="sort-indicator"></span></th>
                 <th data-sort-col="sector" style="cursor:pointer;">Sector <span class="sort-indicator"></span></th>
@@ -769,7 +776,7 @@
   <script src="/static/_common.js"></script>
   <script src="/static/chart_modal.js?v=20261112c"></script>
   <script src="/static/portfolio_mix.js?v=20261020h5"></script>
-  <script src="/static/portfolio.js?v=20261201a"></script>
+  <script src="/static/portfolio.js?v=20261205a"></script>
   <script src="/static/portfolio_lifetime.js?v=20261201m"></script>
   <script src="/static/portfolio-modal.js"></script>
   <script src="/static/rebuild_modal.js"></script>

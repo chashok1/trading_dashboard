@@ -3769,6 +3769,27 @@ _F_SOLD_SQL = """(
 )"""
 
 
+_SHORT_PERIODS = ("today", "yesterday", "week", "lastweek")
+
+
+def _short_period_window(period: str, ref):
+    """(start, end) dates for Today / Yesterday / This week / Last week,
+    anchored on the dashboard date `ref` (never the system clock).
+    Weeks run Monday to Friday."""
+    from datetime import timedelta as _td
+    if period == "today":
+        return ref, ref
+    if period == "yesterday":
+        y = ref - _td(days=1)
+        while y.weekday() > 4:                  # weekend -> back to Friday
+            y -= _td(days=1)
+        return y, y
+    mon = ref - _td(days=ref.weekday())         # Monday of the anchor's week
+    if period == "week":
+        return mon, ref
+    return mon - _td(days=7), mon - _td(days=3)  # lastweek: prior Mon..Fri
+
+
 @router.get("/api/portfolio")
 def get_portfolio(
     date: Optional[str] = Query(None),
@@ -3776,6 +3797,7 @@ def get_portfolio(
     account: Optional[str] = Query(None, description="Filter to one account (number or name)"),
     source: Optional[str] = Query(None, description="F | CS | (none = both)"),
     latest_prices: bool = Query(False, description="Re-price held positions using drv_quote.last_price"),
+    period: Optional[str] = Query(None, description="today | yesterday | week | lastweek -> adds period_gain_dollar/pct per row"),
 ):
     """
     Unified portfolio across hist_f (Fidelity) and hist_cs (Charles Schwab) on
@@ -4167,6 +4189,30 @@ def get_portfolio(
                 **_build_gain_map("hist_cs", "snapshot_date", mtd_cs, "symbol", "account",         "gain_dollar",     "CS"),
             }
 
+            # Period gain (Today / Yesterday / This week / Last week): total gain at
+            # the period end minus total gain at the last snapshot before the period
+            # start (same snapshot-difference method as YTD/MTD above, so deposits
+            # and withdrawals never count). Only when the caller asks for it.
+            per_key = period if isinstance(period, str) and period in _SHORT_PERIODS else None
+            per_base = per_end = None
+            per_end_is_now = False
+            if per_key:
+                p_start, p_end = _short_period_window(per_key, d)
+                per_end_is_now = p_end >= d
+                per_base = {
+                    **_build_gain_map("hist_f",  "snapshot_date", _snap_before("hist_f",  "snapshot_date", p_start), "symbol", "account_number", "total_gl_dollar", "F"),
+                    **_build_gain_map("hist_cs", "snapshot_date", _snap_before("hist_cs", "snapshot_date", p_start), "symbol", "account",         "gain_dollar",     "CS"),
+                }
+                if not per_end_is_now:
+                    def _snap_upto(tbl):
+                        return s.execute(text(
+                            f"SELECT MAX(snapshot_date) FROM {tbl} WHERE snapshot_date <= :c"
+                        ), {"c": p_end}).scalar()
+                    per_end = {
+                        **_build_gain_map("hist_f",  "snapshot_date", _snap_upto("hist_f"),  "symbol", "account_number", "total_gl_dollar", "F"),
+                        **_build_gain_map("hist_cs", "snapshot_date", _snap_upto("hist_cs"), "symbol", "account",         "gain_dollar",     "CS"),
+                    }
+
             # Tot Amt for % of TP: live total of everything actually imported
             # (hist_f + hist_cs, including cash rows) as of date d, rather than
             # a hand-maintained ref_param that drifts from the real portfolio size.
@@ -4197,6 +4243,19 @@ def get_portfolio(
                     mtd_b = mtd_map.get(key)
                 r["ytd_gain_dollar"] = tg - ytd_b if ytd_b is not None else tg
                 r["mtd_gain_dollar"] = tg - mtd_b if mtd_b is not None else tg
+                if per_key:
+                    if consolidated:
+                        pb = sum(v for (_s, _a, sy), v in per_base.items() if sy == sym)
+                        pe = tg if per_end_is_now else sum(v for (_s, _a, sy), v in per_end.items() if sy == sym)
+                        has_b = any(sy == sym for (_s, _a, sy) in per_base)
+                    else:
+                        pb = per_base.get(key)
+                        pe = tg if per_end_is_now else per_end.get(key)
+                        has_b = pb is not None
+                    pg = None if pe is None else (pe - pb if has_b else pe)
+                    r["period_gain_dollar"] = pg
+                    cbv = float(r.get("cost_basis") or 0)
+                    r["period_gain_pct"] = (pg / cbv * 100) if (pg is not None and cbv) else None
 
                 # Calculate % of TP (total portfolio target amount)
                 mv = float(r.get("market_value") or 0)
@@ -5149,6 +5208,8 @@ def get_portfolio_trends(
         start = today - _td(days=90)
     elif period == "180d":
         start = today - _td(days=180)
+    elif period in _SHORT_PERIODS:
+        start, end = _short_period_window(period, anchor or today)
     else:  # default mtd
         start = today.replace(day=1)
 

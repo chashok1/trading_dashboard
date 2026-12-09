@@ -1306,6 +1306,12 @@ async function loadPortfolio() {
   if (state.filters.source) params.append('source', state.filters.source);
   if (state.filters.consolidated) params.append('consolidated', 'true');
   if (state.filters.latestPrices) params.append('latest_prices', 'true');
+  // Period column: only for Today / Yesterday / This week / Last week.
+  const perSel = ($('trendsPeriod') || {}).value;
+  const perOn = ['today', 'yesterday', 'week', 'lastweek'].includes(perSel);
+  if (perOn) params.append('period', perSel);
+  const pfGridEl = $('pfGrid');
+  if (pfGridEl) pfGridEl.classList.toggle('no-period', !perOn);
   try {
     const rows = await fetchJson('/api/portfolio?' + params.toString());
     state.rows = Array.isArray(rows) ? rows : [];
@@ -1611,6 +1617,8 @@ function renderGrid() {
         <div class="pct-bar" style="width:${barW}%"></div>
         <span class="val ${totalCls}">${fmtPct(r.total_gain_pct)}</span>
       </td>
+      <td class="num col-period ${gainClass(r.period_gain_dollar)}">${r.period_gain_dollar != null ? (Number(r.period_gain_dollar) >= 0 ? '+$' : '-$') + Math.abs(Number(r.period_gain_dollar)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}</td>
+      <td class="num col-period ${gainClass(r.period_gain_dollar)}">${fmtPct(r.period_gain_pct)}</td>
       <td class="num">${r.pct_of_account != null ? Number(r.pct_of_account).toFixed(1) + '%' : ''}</td>
       <td class="num">${r.pct_of_tp != null ? Number(r.pct_of_tp).toFixed(1) + '%' : ''}</td>
       <td>${escapeHtml(r.sector || '')}</td>
@@ -1884,7 +1892,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await Promise.all([loadSummary(), loadPortfolio(), loadSnapshotStatus()]);
   loadTrends();
-  $('trendsPeriod')?.addEventListener('change', loadTrends);
+  $('trendsPeriod')?.addEventListener('change', () => { loadTrends(); loadPortfolio(); });
 
   // Trend card clicks → popup modal
   document.querySelectorAll('.trend-card').forEach(card => {
