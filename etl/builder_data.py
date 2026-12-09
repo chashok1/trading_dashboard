@@ -357,6 +357,14 @@ def name_info(session, d: date, syms: list, problems: Optional[list] = None, uni
     bucket_of.update({s: "Cash" for s in syms if s.rstrip("*").upper() in mm})
     ind = {r[0]: r[1] for r in _q(session, "SELECT ticker, industry FROM ref_sector WHERE ticker = ANY(:s) AND industry IS NOT NULL",
                                   {"s": list(syms)}, problems, "ref_sector")}
+    # 2026-12-09, user: the Hedgeye analyst who owns the name on the CURRENT Signal Strength list (newest list at or before
+    # the date). The file's names have slips / missing spaces, so each one is cleaned to the real analyst name (etl/analyst_names.py).
+    from etl.analyst_names import clean_analyst
+    analyst = {r[0]: clean_analyst(r[1]) for r in _q(session, """
+        SELECT tos_symbol, analyst FROM hist_sss
+        WHERE tos_symbol = ANY(:s) AND COALESCE(analyst, '') <> ''
+          AND snapshot_date = (SELECT MAX(snapshot_date) FROM hist_sss WHERE snapshot_date <= :d)""",
+        {"s": list(syms), "d": d}, None, "hist_sss analyst")}
     out = {}
     for sym in syms:
         f = funds.get(sym) or {}
@@ -369,7 +377,7 @@ def name_info(session, d: date, syms: list, problems: Optional[list] = None, uni
             cat, sub = "Asset Class", ("USD" if b == "Currency" else b)
         q = om.get(outlook_key(cat, sub)) if b else None
         reason = f.get("reason")
-        out[sym] = {"sym": sym, "bucket": b, "sector": sector, "industry": ind.get(sym), "outlook": own.get(sym), "usable": True, "status": "Usable" if reason is None else "Usable (%s)" % reason,
+        out[sym] = {"sym": sym, "bucket": b, "sector": sector, "industry": ind.get(sym), "analyst": analyst.get(sym), "outlook": own.get(sym), "usable": True, "status": "Usable" if reason is None else "Usable (%s)" % reason,
                     "quad": [_quad_word(x) for x in q] if q else [None] * 4,
                     "beta": f.get("beta"), "styles": f.get("styles") or [], "final_code": f.get("final_code"),
                     "mom": f.get("mom"), "above_trend": f.get("above_trend"), "price": f.get("price")}

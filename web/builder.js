@@ -206,11 +206,11 @@
       S.sources = [...$('srcBox').querySelectorAll('[data-src]')].filter(i => i.checked).map(i => i.dataset.src);
       loadSourceNames();
     });
-    ['srcfSource', 'srcfClass', 'srcfFactor', 'srcfIndustry', 'srcfAction'].forEach(id => $(id).onchange = renderSourceNames);
+    ['srcfSource', 'srcfClass', 'srcfFactor', 'srcfIndustry', 'srcfAction', 'srcfAnalyst'].forEach(id => $(id).onchange = renderSourceNames);
     $('srcfSector').onchange = () => { fillIndustries(''); renderSourceNames(); };
     $('srcfCallDays').onchange = loadSourceNames;
     $('clearFilters').onclick = () => {
-      ['srcfSource', 'srcfClass', 'srcfSector', 'srcfFactor', 'srcfAction'].forEach(id => { $(id).value = ''; });
+      ['srcfSource', 'srcfClass', 'srcfSector', 'srcfFactor', 'srcfAction', 'srcfAnalyst'].forEach(id => { $(id).value = ''; });
       fillIndustries('');
       $('srcfText').value = ''; S.gapIdx = null; $('srcNamesHint').textContent = '';
       setFilters({});
@@ -302,6 +302,9 @@
       return;
     }
     const keep = [$('srcfSource').value, $('srcfClass').value, $('srcfSector').value, $('srcfIndustry').value];
+    const keepAn = $('srcfAnalyst').value, analysts = [...new Set(S.srcNames.map(n => n.analyst).filter(Boolean))].sort();
+    $('srcfAnalyst').innerHTML = '<option value="">All analysts</option>' + analysts.map(a => `<option>${esc(a)}</option>`).join('');
+    if (analysts.includes(keepAn)) $('srcfAnalyst').value = keepAn;
     const sectors = [...new Set(S.srcNames.filter(n => n.bucket === 'Equities' && n.sector && !['Unmapped', 'Other'].includes(n.sector)).map(n => n.sector))].sort();
     $('srcfSector').innerHTML = '<option value="">All sectors</option><option value="__none">No sector</option>' + sectors.map(s => `<option>${esc(s)}</option>`).join('');
     if (sectors.includes(keep[2]) || keep[2] === '__none') $('srcfSector').value = keep[2];
@@ -691,11 +694,11 @@
     const sc = $('srcfSector').value, ind = $('srcfIndustry').value;
     const fs = $('srcfSource').value, fc = $('srcfClass').value, ff = $('srcfFactor').value, tx = $('srcfText').value.trim().toUpperCase();
     const qsel = [...$('srcfQuad').querySelectorAll('input:checked')].map(i => parseInt(i.value, 10));
-    const fa = $('srcfAction').value;
+    const fa = $('srcfAction').value, fan = $('srcfAnalyst').value;
     if ($('srcfScope').value === 'names') return true;   // 2026-11-17, user: "names list only" leaves the picked grid unfiltered
-    if (!sc && !ind && !fs && !fc && !ff && !tx && !qsel.length && !fa) return true;
+    if (!sc && !ind && !fs && !fc && !ff && !tx && !qsel.length && !fa && !fan) return true;
     const n = (S.srcNames || []).find(x => x.sym === sym) || S.nameCache[sym] || {};
-    return (!fs || (n.sources || []).includes(fs)) &&
+    return (!fs || (n.sources || []).includes(fs)) && (!fan || n.analyst === fan) &&
       (!qsel.length || quadOk(n, qsel)) &&
       (!sc || (bucket === 'Equities' && (sc === '__none' ? noSector(n) : n.sector === sc))) && (!ind || n.industry === ind) &&
       (!fc || (fc === '__missing' ? bucket === 'Unmapped' : bucket === fc)) && factorOk(n, ff) &&
@@ -719,6 +722,7 @@
       (!sc || (bucketOf(n) === 'Equities' && (sc === '__none' ? noSector(n) : n.sector === sc))) && (!ind || n.industry === ind) &&
       (!fc || (fc === '__missing' ? !bucketOf(n) : bucketOf(n) === fc)) && factorOk(n, ff) &&
       (!tx || n.sym.toUpperCase().includes(tx)) &&
+      (!$('srcfAnalyst').value || n.analyst === $('srcfAnalyst').value) &&
       actOk(n.act, $('srcfAction').value) && (!hidePicked || !picked(n.sym))));
   }
 
@@ -1242,9 +1246,9 @@
     if ($('srcfHidePicked')) $('srcfHidePicked').checked = false;   // 2026-11-17, user: clicking a grid row to filter shows the picked stocks too
     if (add) return toggleFilter(type, val);
     const was = filterIsOn(type, val);
-    const others = ['srcfSource', 'srcfClass', 'srcfSector', 'srcfIndustry', 'srcfFactor', 'srcfAction', 'srcfText'].some(id => $(id).value && !(filterSel[type] === id && was))
+    const others = ['srcfSource', 'srcfClass', 'srcfSector', 'srcfIndustry', 'srcfFactor', 'srcfAction', 'srcfAnalyst', 'srcfText'].some(id => $(id).value && !(filterSel[type] === id && was))
       || [...$('srcfQuad').querySelectorAll('input:checked')].some(c => !(type === 'quad' && was && c.value === val));
-    ['srcfSource', 'srcfClass', 'srcfSector', 'srcfFactor', 'srcfAction', 'srcfText'].forEach(id => { $(id).value = ''; });
+    ['srcfSource', 'srcfClass', 'srcfSector', 'srcfFactor', 'srcfAction', 'srcfAnalyst', 'srcfText'].forEach(id => { $(id).value = ''; });
     fillIndustries('');
     $('srcfQuad').querySelectorAll('input').forEach(c => { c.checked = false; });
     if (was && !others) renderSourceNames(); else toggleFilter(type, val);
