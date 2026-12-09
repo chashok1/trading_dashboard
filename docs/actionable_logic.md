@@ -1104,3 +1104,8 @@ uses the same order):
 
 ## Low-beta stocks sized 1.5-4% (2026-12-06)
 A full-strength stock (on Signal Strength, or on no Call/RR-only list) whose beta (`drv_fundamentals.beta`) is 0.8 or less uses the new `ref_asset_allocation` row **Stocks (Low beta)**: min 1.5%, max 4%, unit 1% of the account (regular stocks stay 1/3/1, ETFs 2/6/1). Call/RR-only stocks stay at half strength; ETFs, unknown beta and the missing-row case fall back to the regular Stocks row. Code: `etl/size_class.py` (`STOCKS_LOW_BETA`, `LOW_BETA_MAX`), `etl/derive_actionable.py`; add the row with `python -m scripts.migrate_low_beta_alloc`. New sizes appear at the next derive.
+
+## 2026-12-09 - Buy ladder to total positions: min / middle / max (user)
+Per account, an INCREASE now aims for a TOTAL position by the Final Call's buy code (`etl/account_sizing.py::buy_level`): Buy Min (BMN) = the category minimum, Buy Some (BS) = the middle (min + half the min-to-max gap), Buy More (BM) = the maximum. It never sells, never goes past the max, and an account already at or above the target buys nothing (no more "add one unit each time"). ADD still fills to the minimum; sells are unchanged (Sell Some = one unit, stops at the minimum).
+Unit = half the min-to-max gap, so min + 2 units = max. Table (`ref_asset_allocation`, min / max / unit %): Stocks 1/3/1, Low beta 2/4/1 (min was 1.5), Call/RR-only 0.5/1.5/0.5, ETFs 2/6/2 (unit was 1), Fixed Income 4/10/3 (min was 3, unit 1.5), Commodities 1/2/0.5, Foreign Currency 4/12/4 (unit was 2). Rewritten by `scripts/migrate_asset_alloc_by_class.py`.
+Example, Fixed Income in F-M (~$447k): min $18k, middle $31k, max $45k. Test: `tests/test_account_sizing.py::test_buy_codes_aim_for_total_positions`.

@@ -3,8 +3,10 @@
 Rule: minimum, maximum, unit and suggested amounts apply to a single account and are never added across accounts.
 Holdings may be added only in summaries. docs/actionable_logic.md (2026-11-25).
 
-  Buy      follows the sources' action for that account: ADD fills up to the account minimum; INCREASE adds one unit
-           (a new position starts at minimum + one unit), never past the maximum.
+  Buy      follows the sources' action for that account: ADD fills up to the account minimum. INCREASE aims for a
+           TOTAL position by the Final Call's buy code (2026-12-09, user): Buy Min = the minimum, Buy Some = the middle
+           (minimum + half the min-to-max gap = minimum + one unit), Buy More = the maximum. Never sells, never past the
+           maximum; an account already at or above the target buys nothing.
   Sell     SELL ALL sells everything the account holds. SELL SOME sells one unit and stops at the minimum.
            SELL TO MIN sells down to the minimum.
 
@@ -18,7 +20,16 @@ BUY_CODES = ("BM", "BS", "BMN")
 SELL_CODES = ("SA", "SS", "STM")
 
 
-def target_holding(consolidated: Optional[str], held: float, mn: float, mx: float, unit: float) -> float:
+def buy_level(code: Optional[str], mn: float, mx: float, unit: float) -> float:
+    """Total position a buy code aims for: BMN = minimum, BS = middle, BM = maximum (no maximum: minimum + 1 / 2 units)."""
+    code = (code or "").upper()
+    if mx > mn:
+        return {"BMN": mn, "BM": mx}.get(code, mn + (mx - mn) / 2)
+    return {"BMN": mn, "BM": mn + 2 * unit}.get(code, mn + unit)
+
+
+def target_holding(consolidated: Optional[str], held: float, mn: float, mx: float, unit: float,
+                   code: Optional[str] = None) -> float:
     """What this account should end up holding under the sources' action (held = no change)."""
     ca = (consolidated or "").upper()
     if ca == "REMOVE":
@@ -26,11 +37,8 @@ def target_holding(consolidated: Optional[str], held: float, mn: float, mx: floa
     if ca == "ADD":
         return held if (mn > 0 and held >= mn) else max(held, mn)
     if ca == "INCREASE":
-        if held <= 0:
-            return min(mn + unit, mx) if mx > 0 else mn + unit
-        if mx > 0 and held >= mx:
-            return held
-        return min(held + unit, mx) if mx > 0 else held + unit
+        level = buy_level(code, mn, mx, unit)
+        return max(held, min(level, mx) if mx > 0 else level)
     if ca == "REDUCE":
         return held if held <= mn else max(mn, held - unit)
     return held
@@ -52,7 +60,7 @@ def account_trade(final_code: Optional[str], consolidated: Optional[str], held: 
             return 0.0, 0.0, "at or below minimum" if above_min <= 0 else "no unit size"
         return 0.0, sell, None
     if code in BUY_CODES:
-        buy = max(0.0, target_holding(consolidated, held, mn, mx, unit) - held)
+        buy = max(0.0, target_holding(consolidated, held, mn, mx, unit, code) - held)
         if buy > 0:
             return buy, 0.0, None
         if mx > 0 and held >= mx:

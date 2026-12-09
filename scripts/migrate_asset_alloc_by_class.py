@@ -17,14 +17,15 @@ from etl.db import session_scope
 
 BASE = 400000
 # category, min_pct, max_pct, units_pct
+# 2026-12-09 (user): unit = half the min-to-max gap, so Buy Some = middle (min + 1 unit), Buy More = max.
 ROWS = [
     ("Stocks",                 0.01,  0.03,  0.01),
-    ("Stocks (Low beta)",      0.015, 0.04,  0.01),    # 2026-12-06: beta 0.8 or less
+    ("Stocks (Low beta)",      0.02,  0.04,  0.01),    # 2026-12-06: beta 0.8 or less; 2026-12-09 min 1.5% -> 2%
     ("Stocks (Call/RR only)",  0.005, 0.015, 0.005),   # a stock on Call or RR and NOT on Signal Strength: half strength
-    ("Exchange Traded Funds",  0.02,  0.06,  0.01),
-    ("Fixed Income",           0.03,  0.10,  0.015),
+    ("Exchange Traded Funds",  0.02,  0.06,  0.02),
+    ("Fixed Income",           0.04,  0.10,  0.03),
     ("Commodities",            0.01,  0.02,  0.005),
-    ("Foreign Currency",       0.04,  0.12,  0.02),
+    ("Foreign Currency",       0.04,  0.12,  0.04),
     ("Cash",                   0.0,   1.0,   0.0),
     ("Other",                  0.0,   0.0,   0.00125),
 ]

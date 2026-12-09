@@ -46,3 +46,14 @@ def test_suppressed_only_when_every_account_has_nothing_to_do():
     assert stock_suppression("ADD", True, _accts(5000, 4000)).startswith("ALREADY ESTABLISHED")
     assert stock_suppression("REDUCE", True, _accts(3000, 3000)).startswith("AT FLOOR")
     assert stock_suppression("REDUCE", True, _accts(3000, 9000)) is None
+
+
+def test_buy_codes_aim_for_total_positions():
+    # MIN 4000, MAX 12000 -> middle 8000
+    assert trade("BMN", "INCREASE", 0)[:2] == (4000, 0.0)
+    assert trade("BS", "INCREASE", 0)[:2] == (8000, 0.0)
+    assert trade("BM", "INCREASE", 0)[:2] == (12000, 0.0)
+    assert trade("BS", "INCREASE", 4000)[:2] == (4000, 0.0)       # top up to the middle
+    assert trade("BM", "INCREASE", 4000)[:2] == (8000, 0.0)       # top up to the max
+    assert trade("BS", "INCREASE", 9000) == (0.0, 0.0, "no amount")   # already above the middle
+    assert trade("BM", "INCREASE", 12000) == (0.0, 0.0, "at maximum")
