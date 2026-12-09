@@ -7013,6 +7013,53 @@ async function openConvictionPop(sym, anchorEl) {
   _wireConvictionPop(sym);
 }
 
+// ---- Long-term note for many stocks at once (2026-12-09) ---------------------
+// One shared note / direction / date for a pasted list of symbols. Stocks that already
+// have an active note, or are not on the grid, are skipped and listed -- never overwritten.
+function initLtBulk() {
+  const btn = $('ltBulkBtn'), pop = $('ltBulkPop');
+  if (!btn || !pop) return;
+  const close = () => { pop.style.display = 'none'; };
+  const names = a => a.length ? a.join(', ') : 'none';
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (pop.style.display === 'block') { close(); return; }
+    pop.innerHTML = `<div class="cp-title">&#128301; Add a long-term note to many stocks</div>
+      <textarea id="ltbSyms" placeholder="Stocks: DHI, RCL, HD ... (commas, spaces or one per line)"></textarea>
+      <div style="display:flex;gap:6px;margin:6px 0;">
+        <select id="ltbDir" title="Hold: don't sell on short-term noise. Avoid: don't chase a buy signal."><option value="HOLD">&#128301; Hold</option><option value="AVOID">&#128683; Avoid</option></select>
+        <input type="date" id="ltbDate" title="Target date (optional)">
+      </div>
+      <input type="text" id="ltbNote" placeholder="One note for all, e.g. 2027 favorite: rates falling" style="width:100%;box-sizing:border-box;">
+      <div class="cp-actions" style="margin-top:6px;"><button class="btn" id="ltbAdd">Add all</button></div>
+      <div class="cp-status" id="ltbStatus"></div>`;
+    pop.style.display = 'block';
+    const r = btn.getBoundingClientRect();
+    pop.style.top = (r.bottom + 4) + 'px';
+    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px';
+    $('ltbAdd').addEventListener('click', async () => {
+      const st = $('ltbStatus'), syms = $('ltbSyms').value.trim(), note = $('ltbNote').value.trim();
+      if (!syms || !note) { st.textContent = 'List the stocks and write a note.'; return; }
+      st.textContent = 'Adding\u2026';
+      try {
+        const res = await fetchJson('/api/actionable/conviction-holds/bulk', {
+          method: 'POST',
+          body: JSON.stringify({ symbols: syms, thesis_note: note, direction: $('ltbDir').value, target_date: $('ltbDate').value || null }),
+        });
+        st.innerHTML = 'Added ' + res.added.length + ': ' + escapeHtml(names(res.added)) +
+          '<br>Already had a note: ' + escapeHtml(names(res.already_has_note)) +
+          '<br>Not on the grid: ' + escapeHtml(names(res.not_found));
+        if (res.added.length) loadActionable();
+      } catch (err) {
+        st.textContent = 'Add failed: ' + err.message;
+      }
+    });
+  });
+  document.addEventListener('click', (e) => {
+    if (pop.style.display === 'block' && !pop.contains(e.target) && e.target !== btn) close();
+  });
+}
+
 function initConvictionQuickBtn() {
   const body = $('actBody');
   if (!body) return;
@@ -7485,6 +7532,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initSorting();
   initGridSymClick();
   initConvictionQuickBtn();
+  initLtBulk();
   initWatchQuickBtn();
   initMyPop();
   initEcoBarClick();

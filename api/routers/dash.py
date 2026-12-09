@@ -2896,6 +2896,46 @@ def post_conviction_hold(payload: dict):
     return {"ok": True, "id": row[0]}
 
 
+@router.post("/api/actionable/conviction-holds/bulk")
+def post_conviction_holds_bulk(payload: dict):
+    """2026-12-09: add the SAME long-term note to many symbols at once (the
+    Actionable toolbar's "Add many"). Symbols that already have an ACTIVE note,
+    or are not on the Actionable grid, are skipped and reported -- never
+    overwritten. Same table / rules as post_conviction_hold above."""
+    import re as _re
+    raw = payload.get("symbols") or ""
+    if isinstance(raw, list):
+        raw = " ".join(str(x) for x in raw)
+    syms = list(dict.fromkeys(x for x in _re.split(r"[\s,;]+", str(raw).upper()) if x))
+    thesis = str(payload.get("thesis_note") or "").strip()
+    if not syms or not thesis:
+        raise HTTPException(400, "symbols and thesis_note are required")
+    direction = str(payload.get("direction") or "HOLD").upper().strip()
+    if direction not in _CONVICTION_DIRECTIONS:
+        raise HTTPException(400, "invalid direction")
+    target_date = payload.get("target_date") or None
+    with session_scope() as s:
+        known = {r[0] for r in s.execute(text(
+            "SELECT DISTINCT tos_symbol FROM drv_actionable WHERE tos_symbol = ANY(:s) "
+            "AND as_of_date = (SELECT MAX(as_of_date) FROM drv_actionable)"), {"s": syms})}
+        active = {r[0] for r in s.execute(text(
+            "SELECT tos_symbol FROM ref_conviction_hold WHERE status = 'ACTIVE' AND tos_symbol = ANY(:s)"),
+            {"s": syms})}
+        added, has_note, not_found = [], [], []
+        for sym in syms:
+            if sym not in known:
+                not_found.append(sym)
+            elif sym in active:
+                has_note.append(sym)
+            else:
+                s.execute(text("""
+                    INSERT INTO ref_conviction_hold (tos_symbol, thesis_note, target_date, direction)
+                    VALUES (:sym, :thesis, :tgt, :dir)"""),
+                    {"sym": sym, "thesis": thesis, "tgt": target_date, "dir": direction})
+                added.append(sym)
+    return {"ok": True, "added": added, "already_has_note": has_note, "not_found": not_found}
+
+
 @router.patch("/api/actionable/conviction-holds/{hold_id}")
 def patch_conviction_hold(hold_id: int, payload: dict):
     """Edit an active note's thesis/target_date/direction, and/or close it
