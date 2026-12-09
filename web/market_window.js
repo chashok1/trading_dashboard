@@ -32,8 +32,8 @@
     var h = '<div class="mw-hdr"><span>How careful · ' + esc(day(r.date)) + '</span>' +
       '<button type="button" class="cal-btn" data-mw="review" title="What really happened on days like these">Check results</button></div>';
     h += '<div class="mw-level mw-' + r.level.toLowerCase() + '" title="' + esc(why(r)) + '">' + esc(r.level_label) + '<small>' + r.score + ' pts</small></div>';
-    if (r.major) h += '<div class="mw-major">' + esc(r.major) + '</div>';
-    if (r.tags.length) h += '<div class="mw-tags">' + r.tags.map(function (t) { return '<span>' + esc(t.label) + '</span>'; }).join('') + '</div>';
+    if (r.major || r.tags.length) h += '<div class="mw-events">' + (r.major ? '<b class="mw-major">' + esc(r.major) + '</b>' : '') +
+      r.tags.map(function (t) { return '<span>' + esc(t.label) + '</span>'; }).join('') + '</div>';
     if (r.waiting) h += '<div class="mw-warn">' + esc(r.waiting) + '</div>';
     h += line('Gamma + funds', r.reading, 'Dealer gamma and the report rating for fund flows, read together. No points. Negative + Bearish holds the Risk Dial at Defensive.');
     if (r.vix_today) h += line('VIX today', r.vix_today, 'Live price against the prior close. No points. Refresh the page for the latest loaded price.');

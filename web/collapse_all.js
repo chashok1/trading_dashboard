@@ -11,6 +11,7 @@
   if (window.location.pathname.replace(/\/+$/, '') !== '') return;
 
   var KEY = 'dashPanelCollapsed';
+  var DEFAULT_COLLAPSED = ['marketWindowBand'];   // collapsed on first load each day (2026-12-09, user-directed)
   var NAMES = {
     riskDialBand: 'Risk Dial', marketWindowBand: 'How careful', heMktSituationPanel: 'MKT SIT', earningsBand: 'Earnings', quadCardsPanel: 'Quads', quadSmallPanel: 'Quad windows',
     yieldCurveBand: 'Yield curve', moveVixBand: 'Volatility', creditBand: 'Credit', momentumBand: 'Momentum', retailBand: 'Retail sentiment', joblessBand: 'Jobless claims',crossAssetPanel: 'Cross-Asset', dashNotesBand: 'Notes', housekeepingBand: 'Housekeeping',
@@ -34,7 +35,7 @@
       var o = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (o && o.d === today() && Array.isArray(o.ids)) return o.ids;
     } catch (e) {}
-    return [];
+    return DEFAULT_COLLAPSED.slice();   // nothing saved yet today
   }
   function save() {
     var ids = [];

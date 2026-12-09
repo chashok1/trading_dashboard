@@ -4957,13 +4957,20 @@ body.portfolio-page .act-today { margin: 0 8px; }
 .cal-hdr-today .cal-heavy { font-size: 7px; line-height: 10px; padding: 0 3px; }
 
 /* 2026-12-05: "How careful today" box (web/market_window.js) + calendar window labels */
-.mw-hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--text-2); }
+.mw-hdr { padding-right: 24px; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--text-2); }
 .mw-level { display: flex; justify-content: space-between; align-items: baseline; margin: 5px 0; padding: 4px 8px; border-radius: 5px; font-size: 15px; font-weight: 700; }
 .mw-level small { font-size: 10px; font-weight: 500; }
 .mw-normal { background: #dcfce7; color: #166534; }
 .mw-careful { background: #fef3c7; color: #92400e; }
 .mw-very { background: #fee2e2; color: #991b1b; }
-.mw-major { font-size: 11.5px; font-weight: 700; margin-bottom: 3px; }
+.mw-major { font-size: 11.5px; font-weight: 700; }
+.mw-events { display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; margin-bottom: 4px; overflow: hidden; white-space: nowrap; }
+.mw-events span { font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 999px; border: 1px solid #4f46e5; color: #4f46e5; }
+/* collapsed: keep the level line and the event line, hide the rest */
+#marketWindowBand.pc-collapsed::before { display: none; }
+#marketWindowBand.pc-collapsed > #marketWindowBody { display: block !important; padding-right: 24px; }
+#marketWindowBand.pc-collapsed #marketWindowBody > *:not(.mw-level):not(.mw-events) { display: none !important; }
+#marketWindowBand.pc-collapsed .mw-level { margin: 2px 0; }
 .mw-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
 .mw-tags span { font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 999px; border: 1px solid #4f46e5; color: #4f46e5; }
 .mw-line { display: flex; gap: 6px; font-size: 11.5px; padding: 1px 0; }
