@@ -67,6 +67,7 @@ const state = {
     my_only: false,      // 2026-10-03: "My" toggle -- narrows to ref_my_stocks symbols on top of whatever
                          // the other buttons show See matchesBaseFilters.
     asset_class: '',     // '' = all; else exact match on r._assetClass (normalized real_asset_class)
+    analyst: '',         // 2026-12-09: '' = all; else the Signal Strength analyst (r.sss_analyst)
     symbols_multi: [],   // multi-symbol filter popup — exact-match list, empty = no filter
     etfchg_only: false,  // EC pill — recent ETF Pro Change event (etfchg_date), informational only
     iichg_only: false,   // IC pill — recent II Pro Change event (iichg_date), informational only
@@ -2108,6 +2109,7 @@ function applyClientFilter(opts) {
         && !(state.filters.symbols_multi && state.filters.symbols_multi.length)) return false;
     if (state.filters.sector && (r.sector || 'Unclassified') !== state.filters.sector) return false;
     if (state.filters.industry && r.industry !== state.filters.industry) return false;
+    if (state.filters.analyst && r.sss_analyst !== state.filters.analyst) return false;
     if (state.filters.style && !_rowStyleLabels(r).includes(state.filters.style)) return false;
     if (state.filters.stopOnly && !r.stop_breached) return false;
     if (state.filters.action) {
@@ -2144,7 +2146,7 @@ function _passesElseRules(r) {
 // Holdings with no row (mutual funds etc.) are listed only while no row filter is narrowing the grid.
 function _unratedShown() {
   const f = state.filters;
-  const narrowing = f.action || f.source || f.sector || f.industry || f.asset_class || f.style || f.stopOnly
+  const narrowing = f.action || f.source || f.sector || f.industry || f.analyst || f.asset_class || f.style || f.stopOnly
     || f.etfchg_only || f.iichg_only || f.headwind_only || f.act_only || f.plan_only || f.watch_only
     || f.watchlist_only || f.my_only || f.bull_prob_min > 0 || f.agreement_class || f.conviction !== 'any'
     || (f.rr_min || 0) > 0 || (f.rr_max != null && f.rr_max < 100) || (f.quads && f.quads.length)
@@ -2399,6 +2401,20 @@ function _availableIndustries() {
   return have;
 }
 
+function renderAnalystFilter() {
+  const sel = $('analystFilter');
+  if (!sel) return;
+  const have = new Set(state.allRows.map(r => r.sss_analyst).filter(Boolean));
+  const cur = state.filters.analyst;
+  sel.innerHTML = '<option value="">Analyst</option>';
+  for (const c of Array.from(have).sort()) {
+    const o = document.createElement('option');
+    o.value = c; o.textContent = c;
+    if (c === cur) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+
 function renderIndustryFilter() {
   const sel = $('industryFilter');
   if (!sel) return;
@@ -2605,7 +2621,9 @@ function syncFilterUi() {
   // held) -- same sync-on-load/refresh pattern as Agree above.
   const sf = $('sectorFilter');         if (sf) sf.value = f.sector || '';
   renderIndustryFilter();
+  renderAnalystFilter();
   const indf = $('industryFilter');     if (indf) indf.value = f.industry || '';
+  const anf = $('analystFilter');       if (anf) anf.value = f.analyst || '';
   const acf = $('assetClassFilter');    if (acf) acf.value = f.asset_class || '';
   const styf = $('styleFilter');        if (styf) styf.value = f.style || '';
   _syncRrSliderUi();
@@ -2658,7 +2676,7 @@ function clearAllFilters() {
   f.agreement_class = '';
   f.symbols_multi = [];
   f.etfchg_only = false; f.iichg_only = false; f.headwind_only = false; f.act_only = false; f.plan_only = false;
-  f.sector = ''; f.style = ''; f.asset_class = ''; f.industry = '';
+  f.sector = ''; f.style = ''; f.asset_class = ''; f.industry = ''; f.analyst = '';
   f.rr_min = 0; f.rr_max = 100;
   state.colFilters = {};
   _resetHoldToggles();
@@ -2666,6 +2684,7 @@ function clearAllFilters() {
   const agEl = $('agreementFilter'); if (agEl) agEl.value = '';
   const sfEl = $('sectorFilter'); if (sfEl) sfEl.value = '';
   const indfEl = $('industryFilter'); if (indfEl) indfEl.value = '';
+  const anfEl = $('analystFilter'); if (anfEl) anfEl.value = '';
   const acfEl = $('assetClassFilter'); if (acfEl) acfEl.value = '';
   const styfEl = $('styleFilter'); if (styfEl) styfEl.value = '';
   const rrMinEl = $('actRrMin'); if (rrMinEl) rrMinEl.value = '0';
@@ -7820,6 +7839,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Sector changed -- Industry's option list cascades off it, so drop
       // whatever Industry was selected before applying the new filter set.
       state.filters.industry = '';
+      applyClientFilter();
+    });
+  }
+  const analystFilterEl = $('analystFilter');
+  if (analystFilterEl) {
+    analystFilterEl.addEventListener('change', (e) => {
+      state.filters.analyst = e.target.value || '';
       applyClientFilter();
     });
   }
