@@ -3701,3 +3701,11 @@ def get_market_window_review(since: int = Query(1990, ge=1950, le=2025)):
     from etl.market_window import history_check, log_check
     with session_scope() as s:
         return {"history": history_check(s, since), "record": log_check(s)}
+
+
+@router.get("/api/cockpit/group-turns")
+def get_group_turns(date: Optional[str] = Query(None), weeks: int = Query(4, ge=1, le=26)):
+    from etl.group_turns import group_turns
+    d = _resolve_date(date)
+    with session_scope() as s:
+        return group_turns(s, d, weeks)

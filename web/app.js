@@ -73,6 +73,19 @@ function _wireCollapseToggle(btnId, bodyId, storageKey, title) {
   });
 }
 
+function _wireMixToggle() {
+  const btn = $('sideMixToggle'), body = $('dashPortfolioMixSection');
+  if (!btn || !body) return;
+  const apply = (c) => { body.classList.toggle('mix-off', c); btn.innerHTML = c ? '&#9652;' : '&#9662;'; };
+  apply(localStorage.getItem('sideMix_collapsed') === '1');
+  btn.addEventListener('click', () => {
+    const c = !body.classList.contains('mix-off');
+    localStorage.setItem('sideMix_collapsed', c ? '1' : '0');
+    apply(c);
+    if (!c) loadDashPortfolioMix();   // redraw: legends are measured while visible
+  });
+}
+
 function fmtNum(v, digits = 2) {
   if (v === null || v === undefined || v === '') return '';
   const n = Number(v);
@@ -3077,7 +3090,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // own trio below -- same self-contained show/hide-a-body-div pattern as
   // every other collapsible bar in this column (see web/market_read.js).
   _wireCollapseToggle('catScorecardToggle', 'catScorecardBody', 'catScorecard_collapsed', 'Asset Class / Sector / Style');
-  _wireCollapseToggle('sideGraphsToggle', 'dashPortfolioMixSection', 'sideGraphs_collapsed', 'Graphs');   // 2026-10-16: one arrow for all the right-column graphs
+  _wireCollapseToggle('sideGraphsToggle', 'sidePnlBody', 'sideGraphs_collapsed', 'P&L');
+  _wireMixToggle();   // 2026-12-08: the pies collapse separately from the P&L graph
   _wireCollapseToggle('marketViewToggle', 'marketViewBody', 'marketView_collapsed', 'Market View');
   // 2026-08-10 -- Returns chart period selector (Today/Yest/MTD/QTD/YTD),
   // shared across the 3 column-2 grids -- wired once here; each grid's own

@@ -4191,10 +4191,11 @@ body.oc-only #macroRailsWrap .msr-row:not(.has-oc) { display: none; }
 #catAccountFilter .cat-acct-chip, #sideAccountFilter .cat-acct-chip { gap: 2px; }
 #catAccountFilter .cat-acct-chip input, #sideAccountFilter .cat-acct-chip input { width: 13px; height: 13px; }
 /* 2026-12-01, user-directed: the right column's checkboxes sit in two lines, four per line, each with its day's P/L. */
-#sideAccountFilter { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 4px 10px; }
+#sideAccountFilter { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 4px 4px; padding: 5px 2px; }
 /* each chip = checkbox | name | figure; the chip fills its column, so names line up on the left and figures on the right */
-#sideAccountFilter .cat-acct-chip { display: grid; grid-template-columns: 13px 1fr auto; column-gap: 4px; align-items: center; }
+#sideAccountFilter .cat-acct-chip { display: grid; grid-template-columns: 13px auto auto; column-gap: 2px; align-items: center; }
 #sideAccountFilter [data-acct-pl] { text-align: right; }
+#sideAccountFilter .msr-acct-pl { margin-left: 0; }
 #catAccountFilter { gap: 14px; }
 /* 2026-10-20, user-directed: the four graphs sit two per line -- Asset Allocation | Sector, then Concentration | Macro Stance -- under the
    full-width P&L chart. Each card is half the column; its legend moves under the pie (a side-by-side legend would not fit in half the width). */
@@ -4982,3 +4983,27 @@ body.portfolio-page .act-today { margin: 0 8px; }
 .mw-tbl th, .mw-tbl td { padding: 3px 6px; border-bottom: 1px solid var(--border); text-align: right; }
 .mw-tbl th:first-child, .mw-tbl td:first-child { text-align: left; }
 .mw-tbl tr.mw-few td { color: var(--text-3); }
+
+/* Groups turning panel + the P&L / Portfolio Mix split above it (web/group_turns.js) */
+#dashPortfolioMixSection #sideMixHdr { flex: 0 0 100% !important; width: 100% !important; }
+#dashPortfolioMixSection.mix-off [id$="Card"] { display: none !important; }
+#groupTurnsBody { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 6px; padding: 4px 4px; font-size: 10px; align-items: start; }
+.gt-title { font-weight: 700; font-size: 9px; text-transform: uppercase; margin: 2px 0; }
+.gt-title.gt-up { color: #15803d; } .gt-title.gt-down { color: #b91c1c; } .gt-title.gt-mixed { color: #6b7280; }
+.gt-row { display: flex; align-items: center; gap: 6px; padding: 1px 4px; border-left: 3px solid #9ca3af; margin-bottom: 2px; cursor: pointer; border-radius: 2px; }
+.gt-row.gt-up { border-left-color: #16a34a; background: #f0fdf4; }
+.gt-row.gt-down { border-left-color: #dc2626; background: #fef2f2; }
+.gt-row.gt-unconf { background: transparent; border-left-style: dashed; }
+.gt-row.gt-unconf .gt-name { color: #6b7280; }
+.gt-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gt-held { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #2563eb; margin-left: 4px; }
+.gt-bar { flex: 0 0 44px; display: flex; height: 7px; background: #e5e7eb; border-radius: 4px; overflow: hidden; }
+.gt-u { background: #16a34a; } .gt-d { background: #dc2626; }
+.gt-n { flex: 0 0 66px; font-size: 9px; color: #6b7280; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gt-n b.up { color: #15803d; } .gt-n b.dn { color: #b91c1c; }
+.gt-detail { padding: 0 4px 4px 8px; font-size: 9px; overflow-wrap: anywhere; }
+.gt-stock b.up { color: #15803d; } .gt-stock b.dn { color: #b91c1c; }
+.gt-stock span { color: #4b5563; }
+.gt-foot, #groupTurnsBody > .msr-loading { grid-column: 1 / -1; }
+.gt-foot { display: flex; justify-content: space-between; color: #6b7280; font-size: 10px; }
+.gt-foot button { border: none; background: none; color: #2563eb; cursor: pointer; font-size: 10px; padding: 0; }
