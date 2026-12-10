@@ -98,22 +98,28 @@
 
     const sections = [];
     const section = (key, groups) => { if (groups.length) sections.push({ key: key, groups: groups }); };
-    section('act', Object.keys(top).sort().map(a => ({
-      key: 'act:' + a, title: a, unrated: [],
-      items: ['sell', 'buy'].filter(show).reduce((all, s) => {
-        const part = top[a].filter(i => i.side === s);
-        return all.concat(s === 'buy' ? prefFirst(part, i => String(o.codeOf(i.row) || '').toUpperCase(), isPref) : part);
-      }, []),
-    })).filter(g => g.items.length));
+    // 2026-12-10, user: account by account -- each account's sells and buys, then its own holds -- and New adds last.
+    // (Section keys repeat: one 'act' and one 'hold' section per account; every consumer goes by key, never by position.)
+    const actFor = a => {
+      const g = {
+        key: 'act:' + a, title: a, unrated: [],
+        items: ['sell', 'buy'].filter(show).reduce((all, s) => {
+          const part = (top[a] || []).filter(i => i.side === s);
+          return all.concat(s === 'buy' ? prefFirst(part, i => String(o.codeOf(i.row) || '').toUpperCase(), isPref) : part);
+        }, []),
+      };
+      return g.items.length ? [g] : [];
+    };
+    const names = Array.from(new Set(Object.keys(top).concat(Object.keys(holds), Object.keys(unrated)))).sort();
+    for (const a of names) {
+      section('act', actFor(a));
+      if (show('hold') && (holds[a] || unrated[a])) section('hold', [{ key: 'hold:' + a, title: a, items: holds[a] || [], unrated: unrated[a] || [] }]);
+    }
     if (show('neu')) {
       const rank = i => { const n = NEW_ORDER[String(o.codeOf(i.row) || '').toUpperCase()]; return n === undefined ? 9 : n; };
       const sorted = prefFirst(adds.slice().sort((a, b) => rank(a) - rank(b)), rank, isPref);     // stable: the column sort holds inside a call; Preferred first inside each call
       const items = sorted.concat(rest);                        // other unowned stocks follow the new adds
       section('new', items.length ? [{ key: 'new', title: 'New adds', items: items, unrated: [] }] : []);
-    }
-    if (show('hold')) {
-      const names = Array.from(new Set(Object.keys(holds).concat(Object.keys(unrated)))).sort();
-      section('hold', names.map(a => ({ key: 'hold:' + a, title: a, items: holds[a] || [], unrated: unrated[a] || [] })));
     }
     return sections;
   }

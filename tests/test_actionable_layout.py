@@ -1,5 +1,5 @@
-"""Order of the Actionable grid (web/actionable_layout.js): sells and buys by account, new adds followed by the other
-unowned stocks, holds by account. Runs the real JS with node; skipped when node is absent."""
+"""Order of the Actionable grid (web/actionable_layout.js): per account its sells and buys then its holds, then new adds
+followed by the other unowned stocks. Runs the real JS with node; skipped when node is absent."""
 import json
 import shutil
 import subprocess
@@ -32,7 +32,7 @@ ROWS = [
 ENTRIES = {"WRN": {"text": "TRIM WRN", "lines": [{"account": "B", "side": "sell", "signal": "TRIM"}]}}
 
 
-def _build(**opts):
+def _raw(**opts):
     script = f"""
 const L = require({json.dumps(str(LAYOUT))});
 const o = {json.dumps({"show": {}, "picked": "", "entries": ENTRIES,
@@ -43,15 +43,31 @@ const out = L.build({json.dumps(ROWS)}, o).map(s => [s.key, s.groups.map(g =>
 console.log(JSON.stringify(out));
 """
     run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
-    return {key: dict(groups) for key, groups in json.loads(run.stdout)}
+    return json.loads(run.stdout)
+
+
+def _build(**opts):
+    out = {}
+    for key, groups in _raw(**opts):          # one 'act' and one 'hold' section per account: merge by key
+        out.setdefault(key, {}).update(dict(groups))
+    return out
+
+
+def _group_order(**opts):
+    return [g[0] for _, groups in _raw(**opts) for g in groups]
 
 
 def test_sections_come_in_order_and_by_account():
     out = _build()
-    assert list(out) == ["act", "new", "hold"]
+    assert list(out) == ["act", "hold", "new"]
     assert out["act"] == {"act:A": ["SEL", "BUY"], "act:B": ["SEL", "WRN"]}
     assert out["new"] == {"new": ["MORE", "MIN", "/FUT", "NOPE"]}
     assert out["hold"] == {"hold:A": ["HLD", "CSH", "FUND"], "hold:B": ["HLD"]}
+
+
+def test_each_account_shows_its_actions_then_its_holds_and_new_adds_come_last():
+    assert _group_order() == ["act:A", "hold:A", "act:B", "hold:B", "new"]
+    assert _group_order(picked="B") == ["act:B", "hold:B", "new"]
 
 
 def _only(*ticked):
