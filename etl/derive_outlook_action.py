@@ -990,7 +990,12 @@ def _derive_outlook_action_impl(session: Session, as_of_date: date, run_id: int)
                         session.execute(text("RELEASE SAVEPOINT sp_source"))
                         continue
 
-                    curr_snap = curr_etf_built[0]["snapshot_date"]
+                    # 2026-12-10, user-directed: the period key is the published list's own date (base snapshot <= ceiling), not the
+                    # effective date of whichever row the builder happened to return first (a patched symbol made the key and the
+                    # "previous list" jump around between derives).
+                    curr_snap = session.execute(text(
+                        f"SELECT MAX(snapshot_date) FROM {table} WHERE snapshot_date <= :c"
+                    ), {"c": ceil}).scalar() or curr_etf_built[0]["snapshot_date"]
                     today_w = {r["tos_symbol"]: r["weight"] for r in curr_etf_built}
 
                     # Previous period: latest hist_etf/hist_ii snapshot before
@@ -1007,6 +1012,14 @@ def _derive_outlook_action_impl(session: Session, as_of_date: date, run_id: int)
                         prev_w = _state_etf_ii_tos(
                             session, table, _ETF_II_CHG[sc],
                             prev_date, wt_map)
+                    # A symbol on THIS week's published list but dropped by a same-week change (ETF Pro "remove") was
+                    # bullish until that email: it must count as "previously listed" or a held stock dropped today is
+                    # compared with last week's list, never sees its own drop, and stays silent (ITB, 2026-12-10).
+                    # Only symbols no longer on the list are added, so prev_weight/weight_delta of the others are unchanged.
+                    for _s, _w in _state_etf_ii_tos(
+                            session, table, _ETF_II_CHG[sc], curr_snap, wt_map).items():
+                        if _s not in today_w:
+                            prev_w[_s] = _w
                     suppress = False
                 elif sc == "CALL":
                     # CALL: recompute current state (30-day window, tos_symbol

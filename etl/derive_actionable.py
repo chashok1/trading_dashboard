@@ -1264,12 +1264,18 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
             if (src == "SSS" and a.get("action") == "REMOVE"
                     and (a.get("action_reason") or "").startswith("dropped from SSS list")):
                 src = "PS"
+            # 2026-12-10, user: an ETF Pro REMOVE (dropped from the list, or listed short) drives the call like a PS drop. It takes
+            # PS's place, half a step ahead so it also beats a PS ADD/INCREASE on the same stock (ITB, IAK); RTA/TOP5/SSSCHG still outrank it.
+            _etf_remove = (src == "ETF" and a.get("action") == "REMOVE")
+            if _etf_remove:
+                src = "PS"
+            _adj = -0.5 if _etf_remove else 0
             if source_order_mode == "measured" and src in source_precedence:
                 p = source_precedence[src]
                 if p.get("measured_rank") is not None:
-                    return p["measured_rank"]
-                return p.get("static_rank", SOURCE_ORDER.get(src, 99))
-            return SOURCE_ORDER.get(src, 99)
+                    return p["measured_rank"] + _adj
+                return p.get("static_rank", SOURCE_ORDER.get(src, 99)) + _adj
+            return SOURCE_ORDER.get(src, 99) + _adj
 
         def _upd_ord(a):                       # higher = more recent
             d = a.get("_update_date") or a.get("source_snapshot_date") or a.get("as_of_date")
