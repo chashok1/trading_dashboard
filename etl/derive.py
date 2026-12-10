@@ -1578,6 +1578,12 @@ def _derive_rr_impl(session: Session, as_of_date: date, run_id: int) -> int:
             SELECT buy_trade, sell_trade, outlook
             FROM hist_rr
             WHERE tos_symbol = s.tos_symbol AND snapshot_date <= :d
+              -- 2026-12-09, user-directed: a symbol Hedgeye dropped from the RR list stops using its old row (XOP showed a June
+              -- range + "Bullish" in December). The latest COMPLETE list (30+ symbols, so a partial file cannot blank the rest) is
+              -- the cut-off; a symbol with no row on or after it falls back to the price bands below.
+              AND snapshot_date >= COALESCE((SELECT MAX(c.snapshot_date) FROM (
+                      SELECT snapshot_date FROM hist_rr WHERE snapshot_date <= :d
+                      GROUP BY snapshot_date HAVING COUNT(*) >= 30) c), DATE '1900-01-01')
             ORDER BY snapshot_date DESC LIMIT 1
         ) rr ON TRUE
         LEFT JOIN LATERAL (

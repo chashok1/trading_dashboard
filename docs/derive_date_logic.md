@@ -180,3 +180,6 @@ A Schwab (CS) or Fidelity (F) positions file downloaded before 9:30 AM ET on a t
 Replace rule (latest market day only): a newer file for the same date deletes and replaces that date's rows for the accounts it contains (previously Schwab CS skipped existing symbols via the PK conflict). Older dates stay append-only.
 
 Warning: if the file NAME date differs from the date INSIDE the file, or the loader had to shift the date, `meta_warning` (screen `ingest`, code `file_date_CS` / `file_date_F`) raises a status-bar warning; the next clean load of that feed clears it.
+
+## 2026-12-09 - Hedgeye RR list: a dropped symbol stops carrying forward (user)
+`drv_rr` used the latest `hist_rr` row per symbol with no age limit, so a symbol Hedgeye removed from the RR list (XOP, June 8) kept its old range and "Bullish" label. Now the cut-off is the latest COMPLETE RR list (a snapshot date with 30+ symbols); a symbol with no row on or after it falls back to the price-band range (source BB) and the Technical-rule outlook. A partial file (under 30 symbols) is never the cut-off. Code: `etl/derive.py::_derive_rr_impl` (lateral join on `hist_rr`).

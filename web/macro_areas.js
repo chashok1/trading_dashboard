@@ -138,7 +138,7 @@
   // persist in memory. Color logic is untouched by any of this -- still
   // driven by pct's up/down/flat sign regardless of which text is printed.
   var _CHG_MODE_KEY = 'macroRailChgMode';
-  var _CHG_MODES = { pct: 1, price: 1, dollar: 1, macro: 1, held: 1, perf: 1, vol: 1, rng: 1, ext: 1 };   // rng (2026-11-10): every rail row shows Pos / Lo / Hi (where the price sits in its risk range)   // vol (2026-10-19): every rail row shows Prem / vs / Wk / M / Rk (options vol vs actual vol) instead of the usual cluster   // perf (2026-10-19): every rail row shows Day / 1WK / 3W / 3M pills instead of candle + chg + Td/Tn + range bar   // held (2026-10-17, Accounts): the chip shows the $K held in the stock   // macro (2026-10-16): chips stay %, the marker slot shows the macro stance
+  var _CHG_MODES = { pct: 1, price: 1, dollar: 1, macro: 1, held: 1, perf: 1, vol: 1, rng: 1, pk: 1, ext: 1 };   // rng (2026-11-10): every rail row shows Pos / Lo / Hi (where the price sits in its risk range)   // vol (2026-10-19): every rail row shows Prem / vs / Wk / M / Rk (options vol vs actual vol) instead of the usual cluster   // perf (2026-10-19): every rail row shows Day / 1WK / 3W / 3M pills instead of candle + chg + Td/Tn + range bar   // held (2026-10-17, Accounts): the chip shows the $K held in the stock   // macro (2026-10-16): chips stay %, the marker slot shows the macro stance
   // 2026-09-30, user-directed: "radio buttons should control its own
   // panels" -- one independent mode per radio group: 'rail' (Macro Rail
   // header -> every rail panel), 'accounts', 'sss' (Signal Strength rows).
@@ -162,6 +162,7 @@
   var _volOn = false;     // true while rendering with the 'Vol' radio selected
   var _rngOn = false;     // true while rendering with the 'Rng' radio selected
   var _extOn = false;     // true while rendering with the 'Ext' radio selected
+  var _pkOn = false;      // true while rendering with the 'Peak' radio selected (2026-12-09)
   function _useMode() {
     var m = _modes.rail;
     _macroOn = (m === 'macro');
@@ -169,7 +170,8 @@
     _volOn = (m === 'vol');
     _rngOn = (m === 'rng');
     _extOn = (m === 'ext');
-    _chgMode = (m === 'macro' || m === 'perf' || m === 'vol' || m === 'rng' || m === 'ext') ? 'pct' : (m || 'pct');
+    _pkOn = (m === 'pk');
+    _chgMode = (m === 'macro' || m === 'perf' || m === 'vol' || m === 'rng' || m === 'pk' || m === 'ext') ? 'pct' : (m || 'pct');
   }
   // Radio group picks the view too: Accounts shows rows unless 'cards';
   // Signal Strength shows cards only when 'cards', rows otherwise.
@@ -725,7 +727,7 @@
 
   function _accountGroupSepHtml(shortName, areaKey) {
     var mode = _rs(areaKey + ':' + shortName);
-    var cols = _perfOn || _volOn || _rngOn || _extOn;   // clickable column headers shown: they do the sorting (2026-11-30, user)
+    var cols = _perfOn || _volOn || _rngOn || _pkOn || _extOn;   // clickable column headers shown: they do the sorting (2026-11-30, user)
     // 2026-10-20, user-directed: each group (each account / each Signal Strength sector ...) gets its own copy button for just ITS symbols.
     return '<div class="msr-group-sep">' + esc(shortName) +
       '<button type="button" class="msr-copy-btn" data-area="' + esc(areaKey) + '" data-group="' + esc(shortName) +
@@ -747,7 +749,7 @@
   }
   function _flatSepHtml(areaKey) {
     var mode = _rs(areaKey);
-    var cols = _perfOn || _volOn || _rngOn || _extOn;
+    var cols = _perfOn || _volOn || _rngOn || _pkOn || _extOn;
     return '<div class="msr-group-sep msr-flat-sep">' +
       (cols ? '<span class="msr-colhdr">' + _periodHeader({ area_key: areaKey }, true) + '</span>'
             : '<button class="msr-sort-btn" data-area="' + esc(areaKey) + '" title="' + esc(_SORT_TITLE[mode]) + '">' +
@@ -816,10 +818,10 @@
                    ['e_pct', '%', 'Move of the pre-market / after-hours price from the last regular close, in %'],
                    ['e_ses', 'Ses', 'Session: Pre = before the open, Post = after the close. Hover a number for the time of the price']];
   function _periodHeader(area, force, group) {
-    if (!force && !_volOn && !_rngOn && !_extOn && !_PERIOD_AREAS[area.area_key]) return '';
-    var alt = _volOn || _rngOn || _extOn;
+    if (!force && !_volOn && !_rngOn && !_pkOn && !_extOn && !_PERIOD_AREAS[area.area_key]) return '';
+    var alt = _volOn || _rngOn || _pkOn || _extOn;
     var key = area.area_key, mode = _rs(group ? key + ':' + group : key), f = _sortFieldOf(key);
-    return (_extOn ? _EXT_COLS : _rngOn ? _RNG_COLS : _volOn ? _VOL_COLS : _PERIOD_COLS).map(function (c) {
+    return (_extOn ? _EXT_COLS : _pkOn ? _PK_COLS : _rngOn ? _RNG_COLS : _volOn ? _VOL_COLS : _PERIOD_COLS).map(function (c) {
       var on = mode && f === c[0];
       return '<button type="button" class="msr-colhdr-btn' + (alt ? ' vol' : '') + (on ? ' on' : '') + '" data-area="' + esc(key) +
         '"' + (group ? ' data-group="' + esc(group) + '"' : '') + ' data-field="' + c[0] + '" title="' + (alt ? esc(c[2]) + ' (click to sort; again to reverse; third click resets)' : 'Sort by ' + c[1] + ' % (click again to reverse, third click resets)') + '">' + c[1] +
@@ -853,6 +855,47 @@
     var r = v.r, tri = r.w1 == null ? '' : (r.prem > r.w1 + 0.02 ? '<i class="msr-vtri up">&#9650;</i>' : r.prem < r.w1 - 0.02 ? '<i class="msr-vtri dn">&#9660;</i>' : '');
     return cell(f(m.v_prem) + tri) + cell(f(m.v_vs), v.band === 'Rich' ? 'rich' : v.band === 'Cheap' ? 'cheap' : '') +
            cell(f(m.v_w1)) + cell(f(m.v_m1)) + cell(f(m.v_rk));
+  }
+  // 2026-12-09, user-directed: 'Hi-Lo' radio -- how far each row's price is below its highest price of the last 6 months and above its
+  // lowest, with the trading sessions since each. Data: GET /api/cockpit/peaks (hist_td daily prices), keyed by symbol. Display only.
+  var _PK_COLS = [['k_off', 'Off', 'How far the price is below its highest price of the last 6 months, in % (0 = at the high)'],
+                  ['k_days', 'Dys', 'Trading sessions since that highest price'],
+                  ['k_up', 'Up', 'How far the price is above its lowest price of the last 6 months, in % (0 = at the low)'],
+                  ['k_udays', 'Dys', 'Trading sessions since that lowest price']];
+  var _peakMap = null;
+  function _pkAttach(m) {
+    var k = _peakMap && _peakMap[m.symbol], ok = k && m.last != null && m.last > 0;
+    m.k_off = ok ? Math.min(0, Math.round((m.last / k.hi - 1) * 1000) / 10) : null;
+    m.k_days = ok ? (m.last >= k.hi ? 0 : k.days) : null;
+    m.k_up = ok ? Math.max(0, Math.round((m.last / k.lo - 1) * 1000) / 10) : null;
+    m.k_udays = ok ? (m.last <= k.lo ? 0 : k.lo_days) : null;
+  }
+  function _pkCells(m) {
+    var k = _peakMap && _peakMap[m.symbol];
+    var tip = k && m.k_off != null ? ' title="' + esc([(m.label || m.symbol) + ' (' + m.symbol + ')',
+      '• Price: ' + _fmtPrice(m.last),
+      '• 6-month high: ' + _fmtPrice(k.hi) + ' on ' + k.date + ' (' + m.k_days + ' sessions ago)',
+      '• Below the high: ' + (m.k_off === 0 ? 'at the high' : Math.abs(m.k_off) + '%'),
+      '• 6-month low: ' + _fmtPrice(k.lo) + ' on ' + k.lo_date + ' (' + m.k_udays + ' sessions ago)',
+      '• Above the low: ' + (m.k_up === 0 ? 'at the low' : m.k_up + '%'),
+      '• Direction: ' + (m.k_udays === m.k_days ? 'no clear direction' : m.k_udays < m.k_days ? 'rising (the low is more recent than the high)' : 'falling (the high is more recent than the low)')].join(String.fromCharCode(10))).split(String.fromCharCode(10)).join('&#10;') + '"' : '';
+    var cell = function (txt, cls) { return '<span class="msr-volc' + (cls ? ' ' + cls : '') + '"' + tip + '>' + txt + '</span>'; };
+    if (m.k_off == null) return cell('–', 'na') + cell('', 'na') + cell('', 'na') + cell('', 'na');
+    var f = function (x) { return x === 0 ? '0' : x.toFixed(1); };
+    // Direction = whichever extreme is MORE RECENT: low more recent -> rising off the low (up arrow); high more recent -> falling from the high.
+    var rising = m.k_udays < m.k_days, flat = m.k_udays === m.k_days;
+    var arrow = flat ? '' : rising ? '<i class="msr-vtri pk-up">&#9650;</i>' : '<i class="msr-vtri pk-dn">&#9660;</i>';
+    var offTxt = f(m.k_off), upTxt = f(m.k_up), c1 = m.k_off <= -20 ? 'hot' : m.k_off > -3 ? 'cold' : '', c2 = m.k_up <= 3 ? 'hot' : m.k_up >= 20 ? 'cold' : '';
+    return cell(offTxt, c1) + cell(String(m.k_days) + (!flat && !rising ? arrow : '')) +
+           cell(upTxt, c2) + cell(String(m.k_udays) + (!flat && rising ? arrow : ''));
+  }
+  async function _loadPeakMap() {
+    try {
+      var res = await fetch('/api/cockpit/peaks' + ((window._dateQS ? window._dateQS() : '') || ''));
+      if (!res.ok) throw new Error(res.status);
+      _peakMap = (await res.json()).rows || {};
+      if (_lastAreasData && _modes.rail === 'pk') renderRail(_lastAreasData);
+    } catch (e) { _peakMap = {}; }
   }
   function _rngAttach(m) {
     var ok = m.last != null && m.lrr != null && m.trr != null && m.lrr > 0 && m.last > 0;
@@ -919,7 +962,7 @@
       if (_lastAreasData && (switched || _modes.rail === 'ext')) renderRail(_lastAreasData);
     } catch (e) { _extMap = {}; }
   }
-  function _altCells(m, dispName) { return _extOn ? _extCells(m) : _rngOn ? _rngCells(m) : _volCells(m, dispName); }
+  function _altCells(m, dispName) { return _extOn ? _extCells(m) : _pkOn ? _pkCells(m) : _rngOn ? _rngCells(m) : _volCells(m, dispName); }
   // Hover text for the symbol: name plus every value, one bullet each.
   // Hover on the Investable/Chop/Elevated badge: the bucket ranges for this symbol (same edges as api/_helpers.py::vol_zone:
   // investable <= low, chop <= high, elevated above high) with the current bucket marked.
@@ -1012,7 +1055,7 @@
     _useMode(_MODE_OF_AREA[area.area_key] || 'rail');
     // Perf mode does not apply to Major Markets / Sectors: they already carry the Day / 1WK / 3W / 3M columns, always on (2026-10-19, user-directed).
     var perf = _perfOn && !_PERIOD_AREAS[area.area_key];
-    var vol = _volOn || _rngOn || _extOn;   // Vol mode applies to every panel, Major Markets and Sectors included (2026-10-19)
+    var vol = _volOn || _rngOn || _pkOn || _extOn;   // Vol mode applies to every panel, Major Markets and Sectors included (2026-10-19)
     var members = _sortedMembers(area);
     var noCarets = !!_MACRO6_EXCLUDED_AREAS[area.area_key];
     var prevGroup;
@@ -1553,6 +1596,7 @@
   function _sortedMembers(area) {
     var members = area.members || [];
     if (_modes.rail === 'rng') members.forEach(_rngAttach);
+    if (_modes.rail === 'pk') members.forEach(_pkAttach);
     if (_modes.rail === 'ext') members.forEach(_extAttach);
     if (_modes.rail === 'vol') members.forEach(_volAttach);   // Vol mode: numbers on the members so the column headers can sort by them
     if (_GROUPED_AREAS[area.area_key] && !area.flat) {
@@ -1634,7 +1678,7 @@
         var rows = railAreaRow({ area_key: 'ai_bubble', label: 'AI Bubble', hot_pct: area.hot_pct, cold_pct: area.cold_pct, members: take });
         pcols[pcols.length - 1].push('<div class="ab-colhdr"><span>' + esc(g) + (first ? '' : ' (cont.)') + '</span>' +
           (first ? '<span class="ab-cnt"><b class="up">' + nb + '</b> | <b class="dn">' + nr + '</b></span>' : '') +
-          ((_modes.rail === 'perf' || _modes.rail === 'vol' || _modes.rail === 'rng' || _modes.rail === 'ext') ?'<span class="msr-colhdr">' + _periodHeader({ area_key: 'ai_bubble' }, true) + '</span>' : '') + '</div>' + rows);
+          ((_modes.rail === 'perf' || _modes.rail === 'vol' || _modes.rail === 'rng' || _modes.rail === 'pk' || _modes.rail === 'ext') ?'<span class="msr-colhdr">' + _periodHeader({ area_key: 'ai_bubble' }, true) + '</span>' : '') + '</div>' + rows);
         first = false;
       }
     });
@@ -1760,7 +1804,7 @@
       if (!hh || _PERIOD_AREAS[k] || _GROUPED_AREAS[k]) return;   // grouped panels (Accounts, PS & ETF, ...) carry the header on each group row instead
       var ex = hh.querySelector(':scope > .msr-colhdr[data-perf]');
       var ar2 = areas.filter(function (a) { return a.area_key === k; })[0];
-      if ((_modes.rail === 'perf' || _modes.rail === 'vol' || _modes.rail === 'rng' || _modes.rail === 'ext') && ar2) {
+      if ((_modes.rail === 'perf' || _modes.rail === 'vol' || _modes.rail === 'rng' || _modes.rail === 'pk' || _modes.rail === 'ext') && ar2) {
         if (!ex) { ex = document.createElement('span'); ex.className = 'msr-colhdr'; ex.setAttribute('data-perf', '1'); hh.appendChild(ex); }
         ex.innerHTML = _periodHeader(ar2, true);
       } else if (ex) { ex.remove(); }
@@ -1769,6 +1813,20 @@
       var hdr = document.getElementById('colhdr_' + k);
       var ar = areas.filter(function (a) { return a.area_key === k; })[0];
       if (hdr && ar) hdr.innerHTML = _periodHeader(ar);
+    });
+    // 2026-12-09, user-directed: when a panel's rows scroll (a scroll bar), the rows end one scroll-bar width to the left of the column
+    // header, which sits outside the scroller. Push the header in by the same width so the columns line up.
+    Object.keys(_AREA_CONTAINER_ID).forEach(function (k) {
+      var c = document.getElementById(_AREA_CONTAINER_ID[k]), band = c && c.closest ? c.closest('section.rail-band') : null;
+      var hdr = (_PERIOD_AREAS[k] && document.getElementById('colhdr_' + k)) || (band && band.querySelector('.msr-section-hdr > .msr-colhdr'));
+      if (!hdr || !c) return;
+      var w = 0;
+      for (var e = c; e && e !== document.body; e = e.parentElement) {
+        var o = getComputedStyle(e).overflowY;
+        if ((o === 'auto' || o === 'scroll') && e.offsetWidth - e.clientWidth > 0) { w = e.offsetWidth - e.clientWidth; break; }
+        if (e.classList && e.classList.contains('rail-band')) break;
+      }
+      hdr.style.marginRight = w ? 'calc(-6.8px + ' + w + 'px)' : '';
     });
     renderAccountsCards(areas);
     _addCopyButtons(areas);
@@ -1955,6 +2013,7 @@
     var dateParam = dateEl && dateEl.value ? '?date=' + dateEl.value : '';
     try {
       _loadExtMap();   // pre-market / after-hours prices for the 'Ext' radio (display only)
+      _loadPeakMap();   // 6-month highs and lows for the 'Hi-Lo' radio (display only)
       _loadVolMap();   // options-vol numbers for the 'Vol' radio (re-renders the rails itself when they land and Vol is on)
       _loadAcctPl(dateEl);   // today's profit / loss on each account header (re-renders the rails when it lands)
       var resp = await fetch('/api/macro-areas' + dateParam);

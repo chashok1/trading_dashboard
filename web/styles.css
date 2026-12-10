@@ -2246,6 +2246,8 @@ details[open].msr-all-sectors .msr-all-summary::before { content: "▾ "; }
 .msr-volc.na { color: var(--text-3, #a8a29e); }
 .msr-vtri { font-style: normal; font-size: 7px; margin-left: 1px; vertical-align: 1px; }
 .msr-vtri.up { color: #c0392b; } .msr-vtri.dn { color: #1d7a4d; }
+/* Hi-Lo radio: price direction, so up = green, down = red (the Vol view's triangle is the reverse: pricier options = red) */
+.msr-vtri.pk-up { color: #1d7a4d; } .msr-vtri.pk-dn { color: #c0392b; }
 .msr-volc.rich { background: rgba(229, 72, 77, .26); font-weight: 700; }
 .msr-volc.cheap { background: rgba(15, 157, 88, .26); font-weight: 700; }
 .msr-volc.hot { background: rgba(229, 72, 77, .26); font-weight: 700; }

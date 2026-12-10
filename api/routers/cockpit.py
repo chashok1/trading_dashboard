@@ -1192,6 +1192,35 @@ def get_iv_rv(date: Optional[str] = Query(None)):
     return {"as_of": d.isoformat(), "rows": out}
 
 
+@router.get("/api/cockpit/peaks")
+def get_peaks(date: Optional[str] = Query(None)):
+    """2026-12-09, user-directed: 'Hi-Lo' radio on the Macro Rail. For every symbol the highest AND lowest daily price in the last
+    6 months (183 days, up to the anchor date), the date of each, and how many trading sessions have passed since each. The panel
+    works out '% below the high' and '% above the low' from the row's live price. Display only. Symbols with under 20 days of history
+    are left out."""
+    from datetime import timedelta
+    d = _resolve_date(date)
+    with session_scope() as s:
+        rows = s.execute(text("""
+            WITH x AS (
+                SELECT DISTINCT ON (export_date, tos_symbol) export_date AS d, tos_symbol AS s, last_price AS p
+                FROM hist_td
+                WHERE export_date > :lo AND export_date <= :d AND last_price > 0
+                ORDER BY export_date, tos_symbol, sequence DESC
+            ), pk AS (
+                SELECT DISTINCT ON (s) s, p AS hi, d AS hd FROM x ORDER BY s, p DESC, d DESC
+            ), bt AS (
+                SELECT DISTINCT ON (s) s, p AS lo, d AS ld FROM x ORDER BY s, p ASC, d DESC
+            )
+            SELECT pk.s, pk.hi, pk.hd, bt.lo, bt.ld,
+                   COUNT(*) FILTER (WHERE x.d > pk.hd) AS hs, COUNT(*) FILTER (WHERE x.d > bt.ld) AS ls, COUNT(*) AS n
+            FROM pk JOIN bt ON bt.s = pk.s JOIN x ON x.s = pk.s GROUP BY pk.s, pk.hi, pk.hd, bt.lo, bt.ld
+        """), {"d": d, "lo": d - timedelta(days=183)}).all()
+    return {"as_of": d.isoformat(), "rows": {r[0]: {"hi": float(r[1]), "date": r[2].isoformat(), "days": int(r[5]),
+                                                     "lo": float(r[3]), "lo_date": r[4].isoformat(), "lo_days": int(r[6])}
+                                              for r in rows if r[7] >= 20}}
+
+
 # ---------------------------------------------------------------------------
 # 6.2 GET /api/cockpit/events
 # ---------------------------------------------------------------------------
