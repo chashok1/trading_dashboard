@@ -1363,7 +1363,7 @@
       const zeroTgt = mixSet && BUCKETS.includes(b) && !((fin[b] || 0) > 0);
       const overCls = sumPct > 100.5 || ((fin[b] || 0) > 0 && mTot / amt * 100 > fin[b] + 0.5) || (zeroTgt && mTot > Math.min(500, 0.005 * amt));
       if (overCls) overs.push(`${CLS_ABBR[b] || b}: picks ${usd(mTot)}${clsShare != null ? ' = ' + clsShare.toFixed(1) + '% of the class' : ''}${(fin[b] || 0) > 0 ? ' (class target ' + usd(amt * fin[b] / 100) + ')' : (zeroTgt ? ' (class target $0)' : '')}${sumPct > 100.5 ? ', your % boxes add to ' + sumPct.toFixed(1) + '%' : ''}`);
-      t += `<tr class="sec"><td title="${esc(b)}">${esc(CLS_ABBR[b] || b)} ${mine.length ? copyBtn('list', mine.map(r => r.sym), 'Copy the ' + mine.length + ' ' + b + ' symbols') : ''}</td><td class="n">${usd(hTot)}</td><td class="n">${hTot > 0 && (fin[b] || 0) > 0 && amt ? pct(hTot / (amt * fin[b] / 100), 1) : (acctVal ? pct(hTot / acctVal, 1) : '')}</td><td class="n ${hdrCls || (overCls ? 'bld-over' : '')}" title="${(sumShown > 0 ? 'The Target % shown in this class (typed, or gray where blank) add to ' + sumShown.toFixed(1) + '% (green = 100, amber = short, red = over). ' : '') + 'Picks in this class: ' + (clsShare != null ? clsShare.toFixed(1) + '% of the class, ' : '') + pct(mTot / amt, 1) + ' of the whole account'}"><span style="display:inline-block;width:36px;text-align:right;box-sizing:border-box;padding-right:3px" title="Class share: the picks' % boxes (blank ones as shown) add to this">${hdrShare != null ? hdrShare.toFixed(1) : ''}</span><span style="display:inline-block;width:52px;padding-left:6px;box-sizing:border-box;font-size:9px"><b>${usd(mTot)}</b></span></td><td>${(fin[b] || 0) > 0 ? `<span class="bld-muted bld-tsum" title="Class target: ${(fin[b]).toFixed(1)}% of the account = ${usd(amt * fin[b] / 100)}. Picks minus held: ${sgnUsd(mTot - hTot)}">Tgt ${(fin[b]).toFixed(1)}%${amt ? ' ' + usd(amt * fin[b] / 100) : ''}</span>` : ''}</td><td></td><td></td><td></td><td></td><td></td></tr>`;
+      t += `<tr class="sec"><td title="${esc(b)}">${esc(CLS_ABBR[b] || b)} ${mine.length ? copyBtn('list', mine.map(r => r.sym), 'Copy the ' + mine.length + ' ' + b + ' symbols') : ''}${hTot > 0 ? `<button type="button" class="bld-clr" style="float:none;margin-left:4px" data-byholdcls="${esc(b)}" title="Set every Target box in this class to what you hold now (a % of the class target), and tick the ${esc(b)} stocks you hold. Other grids are not touched. Nothing is saved until you press Save.">Hlds</button>` : ''}</td><td class="n">${usd(hTot)}<span class="bld-hold1"></span></td><td class="n">${hTot > 0 && (fin[b] || 0) > 0 && amt ? pct(hTot / (amt * fin[b] / 100), 1) : (acctVal ? pct(hTot / acctVal, 1) : '')}</td><td class="n ${hdrCls || (overCls ? 'bld-over' : '')}" title="${(sumShown > 0 ? 'The Target % shown in this class (typed, or gray where blank) add to ' + sumShown.toFixed(1) + '% (green = 100, amber = short, red = over). ' : '') + 'Picks in this class: ' + (clsShare != null ? clsShare.toFixed(1) + '% of the class, ' : '') + pct(mTot / amt, 1) + ' of the whole account'}"><span style="display:inline-block;width:36px;text-align:right;box-sizing:border-box;padding-right:3px" title="Class share: the picks' % boxes (blank ones as shown) add to this">${hdrShare != null ? hdrShare.toFixed(1) : ''}</span><span style="display:inline-block;width:52px;padding-left:6px;box-sizing:border-box;font-size:9px"><b>${usd(mTot)}</b></span></td><td>${(fin[b] || 0) > 0 ? `<span class="bld-muted bld-tsum" title="Class target: ${(fin[b]).toFixed(1)}% of the account = ${usd(amt * fin[b] / 100)}. Picks minus held: ${sgnUsd(mTot - hTot)}">Tgt ${(fin[b]).toFixed(1)}%${amt ? ' ' + usd(amt * fin[b] / 100) : ''}</span>` : ''}</td><td></td><td></td><td></td><td></td><td></td></tr>`;
       mine.forEach(r => {
         // 2026-11-18, user: the Picks box is typed as a % of the WHOLE account; to its right: the class % and the dollars (same total width as before)
         const fb = fin[b] || 0, cb0 = fb > 0 && amt ? amt * fb / 100 : hTot;
@@ -1377,7 +1377,7 @@
           : dash;
         const clsBase = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : hTot;   // same base as the Target % box: a share of the class
         const hPct = r.h ? (clsBase > 0 ? pct(r.hold / clsBase, 1) : '') : dash;
-        const hCell = r.h ? `${usd(r.hold)}${r.kept ? ' <span class="bld-badge sell">Kept</span>' : ''}` : dash;
+        const hCell = r.h ? `${usd(r.hold)}${r.hold > 0 && (fin[b] || 0) > 0 ? `<button type="button" class="bld-hold1" data-hold1="${esc(r.sym)}" data-b="${esc(b)}" title="Set this stock's Target to what you hold now (a % of the ${esc(b)} class target). Nothing is saved until you press Save.">&#8658;</button>` : '<span class="bld-hold1"></span>'}${r.kept ? ' <span class="bld-badge sell">Kept</span>' : ''}` : dash;
         const gap = (r.pk || r.h) ? sgnUsd(r.model - r.hold) : '';
         const gl = r.pk && r.pk.grp ? r.pk.grp : '', gcol = gl ? GRP_COL[gl.charCodeAt(0) - 65] : '';
         const rm = (S.room || {})[r.sym];
@@ -1536,6 +1536,32 @@
         c.blank.forEach(x => { const p = picked(x.sym); if (p && tot > 0) p.pct = Math.max(0, x.v - cut * x.v / tot) / c.base * 100; });
       }
       planDirty(); schedule(0);
+    });
+    // 2026-12-09, user: a small arrow next to a stock's Held amount fills that one Target from the holding (same maths as the class Hlds button).
+    $('symTable').querySelectorAll('[data-hold1]').forEach(btn => btn.onclick = e => {
+      e.stopPropagation();
+      const sym = btn.dataset.hold1, b = btn.dataset.b, res = S.preview || {}, cb0 = (res.amount || 0) * (((res.mix_final || {})[b]) || 0) / 100;
+      const h = ((res.account && res.account.holdings) || []).filter(x => x.sym === sym && x.value > 0 && x.bucket === b).reduce((a, x) => a + x.value, 0);
+      if (!(cb0 > 0) || !(h > 0)) return;
+      let p = picked(sym);
+      if (!p) { p = { sym, bucket: b, pct: null, amt: null, grp: '' }; S.picks.push(p); }
+      p.pct = Math.min(100, exactPct(h / cb0 * 100));
+      planDirty(); renderSourceNames(); schedule(0);
+    });
+    // 2026-12-09, user: a Hlds button on each class heading -- this class's stocks take what the account holds. Ticks held stocks of the class,
+    // sets each one's Target (the % of the class) to its holding, leaves every other grid alone. Needs the class target to be set.
+    $('symTable').querySelectorAll('[data-byholdcls]').forEach(btn => btn.onclick = e => {
+      e.stopPropagation();
+      const b = btn.dataset.byholdcls, res = S.preview || {}, fb = (res.mix_final || {})[b] || 0, cb0 = (res.amount || 0) * fb / 100;
+      const held = ((res.account && res.account.holdings) || []).filter(h => h.value > 0 && h.bucket === b);
+      if (!(cb0 > 0)) { $('srcNamesHint').textContent = 'Set the ' + b + ' class target first: the Targets here are a % of it.'; return; }
+      held.forEach(h => {
+        let p = picked(h.sym);
+        if (!p) { p = { sym: h.sym, bucket: b, pct: null, amt: null, grp: '' }; S.picks.push(p); }
+        p.pct = Math.min(100, exactPct(h.value / cb0 * 100));
+      });
+      $('srcNamesHint').textContent = 'Hlds: ' + held.length + ' ' + b + ' stocks set to what you hold.';
+      planDirty(); renderSourceNames(); schedule(0);
     });
     $('symTable').querySelectorAll('[data-ceilall]').forEach(btn => btn.onclick = e => {
       e.stopPropagation();
