@@ -5016,3 +5016,11 @@ body.portfolio-page .act-today { margin: 0 8px; }
 .gt-foot, #groupTurnsBody > .msr-loading { grid-column: 1 / -1; }
 .gt-foot { display: flex; justify-content: space-between; color: #6b7280; font-size: 10px; }
 .gt-foot button { border: none; background: none; color: #2563eb; cursor: pointer; font-size: 10px; padding: 0; }
+
+/* 2026-12-09, user-directed: Asset Class / Sector / Style grids and the Market View grids side by side (index.html .cat-pair). Each half is
+   narrower, so the pie shrinks and the table keeps the rest. */
+.cat-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; align-items: start; }
+.cat-pair-col { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cat-pair .cat-body { gap: 6px; }
+.cat-pair .cat-chart { flex: 0 0 150px; width: 150px; }
+.cat-pair .cat-chart .chart { max-width: 150px; }

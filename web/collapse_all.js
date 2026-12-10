@@ -20,7 +20,7 @@
   };
   var GROUPS = [
     { key: 'left', label: 'Left', sel: '.dial-changed-col', chevrons: true, tip: 'Left column' },
-    { key: 'midl', label: 'Mid L', sel: '.rail-split-main', chevrons: false, tip: 'Middle column, left part (Hedgeye, Macro Rail, Themes, scorecards)' },
+    { key: 'midl', label: 'Mid L', sel: '.rail-split-main, .cat-wide', chevrons: false, tip: 'Middle column, left part (Hedgeye, Macro Rail, Themes, scorecards)' },
     { key: 'midr', label: 'Mid R', sel: '.rail-split-side', chevrons: false, tip: 'Middle column, right part (graphs, Accounts)' },
     { key: 'right', label: 'Right', sel: '.right-rail', chevrons: true, tip: 'Right column' }
   ];
