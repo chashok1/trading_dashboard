@@ -1029,7 +1029,8 @@ _QUOTE_FIELDS = (
 
 def _latest_per_symbol(session: Session, table: str, as_of_date: date,
                        column_map: dict, window_days: int | None = None,
-                       ceiling_date: date | None = None) -> dict:
+                       ceiling_date: date | None = None,
+                       floor_date: date | None = None) -> dict:
     """Return {tos_symbol: {drv_field: value, ..., 'loaded_at': ts, 'snapshot_date': d, 'export_date': d, 'export_time': t}} for the latest
     snapshot ≤ as_of_date in `table`. Per source PK is (snapshot_date, tos_symbol,
     sequence); within the latest snapshot_date we order by loaded_at DESC,
@@ -1042,6 +1043,10 @@ def _latest_per_symbol(session: Session, table: str, as_of_date: date,
     considered. Use 7 for daily TOS exports (hist_td, hist_tl) so symbols
     removed from the watchlist stop appearing in drv_quote after a week.
     Leave None for hist_y (Yahoo Finance) which is the fallback for non-TOS symbols.
+
+    `floor_date`: if set, rows older than this are ignored -- NO carry-forward
+    (2026-12-10: a stock with no row at the derive date gets no quote, so screens
+    show blank instead of an old price relabelled as today's).
 
     `ceiling_date`: upper bound for the latest-snapshot search. Defaults to
     as_of_date (no look-ahead — correct for historical re-derives). On the
@@ -1062,6 +1067,9 @@ def _latest_per_symbol(session: Session, table: str, as_of_date: date,
     params: dict = {"d": as_of_date, "ceil": ceil}
     if window_days is not None:
         where += f" AND snapshot_date >= :ceil - INTERVAL '{window_days} days'"
+    if floor_date is not None:
+        where += " AND snapshot_date >= :floor"
+        params["floor"] = floor_date
 
     sql = text(f"""
         SELECT DISTINCT ON (tos_symbol) {sel}
@@ -1075,7 +1083,7 @@ def _latest_per_symbol(session: Session, table: str, as_of_date: date,
     return out
 
 
-def _cache_yahoo_rows(session: Session) -> dict:
+def _cache_yahoo_rows(session: Session, min_date: date | None = None) -> dict:
     """Read cache_yahoo_quote → same {tos_symbol: fields} format as _latest_per_symbol.
     Used as fourth (lowest) source in _derive_quote_impl."""
     rows = session.execute(text("""
@@ -1092,7 +1100,8 @@ def _cache_yahoo_rows(session: Session) -> dict:
                TO_CHAR(fetched_at AT TIME ZONE 'UTC', 'HH24:MI:SS')  AS export_time
           FROM cache_yahoo_quote
          WHERE last_price IS NOT NULL
-    """)).mappings()
+           AND (CAST(:mind AS date) IS NULL OR fetched_at::date >= CAST(:mind AS date))
+    """), {"mind": min_date}).mappings()
     out = {}
     for r in rows:
         out[r['tos_symbol']] = {
@@ -1216,16 +1225,19 @@ def _derive_quote_impl(session: Session, as_of_date: date, run_id: int) -> int:
     anchor = get_anchor_date(session)
     ceil = date.today() if (anchor is not None and as_of_date == anchor) else as_of_date
 
-    rows_y     = _latest_per_symbol(session, 'hist_y',  as_of_date, cmap_y,  ceiling_date=ceil)                  # no window — Yahoo is fallback for non-TOS symbols
-    rows_tl    = _latest_per_symbol(session, 'hist_tl', as_of_date, cmap_tl, window_days=7, ceiling_date=ceil)  # daily TOS Level: 7-day freshness gate
-    rows_td    = _latest_per_symbol(session, 'hist_td', as_of_date, cmap_td, window_days=7, ceiling_date=ceil)  # daily TOS Daily: 7-day freshness gate
+    # 2026-12-10, user-directed: NO carry-forward on any quote feed. A symbol with no row at D (up to today's intraday on the anchor)
+    # gets no quote, so screens show blank rather than an old price tagged as today. A whole missing load is caught by the
+    # missing-EOD-source warning; per-symbol gaps by etl/feed_match.py.
+    rows_y     = _latest_per_symbol(session, 'hist_y',  as_of_date, cmap_y,  ceiling_date=ceil, floor_date=as_of_date)
+    rows_tl    = _latest_per_symbol(session, 'hist_tl', as_of_date, cmap_tl, ceiling_date=ceil, floor_date=as_of_date)
+    rows_td    = _latest_per_symbol(session, 'hist_td', as_of_date, cmap_td, ceiling_date=ceil, floor_date=as_of_date)
     # CACHE (batch Yahoo intraday) is only valid on the live anchor date.
     # For historical re-derives (as_of_date < anchor) it must NOT participate —
     # its fetched_at timestamp is always newer than any historical TOS EOD row,
     # so it would silently win the loaded_at sort and freeze stale prices across
     # multiple prior dates (the CACHE-wins bug, TASK_82 Part 2).
     is_anchor = (anchor is not None and as_of_date == anchor)
-    rows_cache = _cache_yahoo_rows(session) if is_anchor else {}                # batch Yahoo cache — anchor-date only
+    rows_cache = _cache_yahoo_rows(session, as_of_date) if is_anchor else {}                # batch Yahoo cache — anchor-date only
 
     # Tag each candidate with the feed it came from, for drv_quote.source.
     for _r in rows_tl.values():    _r['_src'] = 'TL'
@@ -3855,6 +3867,12 @@ def _derive_all_impl(session: Session, as_of_date: date,
         counts["missing_eod_sources"] = len(missing_eod)
     except BaseException:
         log.exception("warn_missing_eod_sources failed (continuing)")
+    # Per-symbol match across TOSD / TOSL / TOSW / Yahoo at D (a symbol present in one feed but not the others).
+    try:
+        from etl.feed_match import check_feed_symbol_match
+        counts["feed_mismatch"] = check_feed_symbol_match(session, as_of_date)
+    except BaseException:
+        log.exception("check_feed_symbol_match failed (continuing)")
     # 2026-10-19: Quad market check (growth + inflation meters from market factors -> which Quad the DATA points to; see
     # etl/derive_quad_check.py, DESIGN_SPEC_8.md). Needs hist_td / hist_macro / drv_rr / drv_technicals. Advisory, non-critical.
     try:

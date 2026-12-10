@@ -243,7 +243,7 @@ class TestCacheWinsCodeFix:
         fn_body = src[fn_start:fn_start + 5000]
         # Look for the conditional assignment pattern
         pattern = re.compile(
-            r"rows_cache\s*=\s*_cache_yahoo_rows\(session\)\s+if\s+is_anchor\s+else\s+\{\}"
+            r"rows_cache\s*=\s*_cache_yahoo_rows\(session(?:,\s*as_of_date)?\)\s+if\s+is_anchor\s+else\s+\{\}"
         )
         assert pattern.search(fn_body), (
             "rows_cache = _cache_yahoo_rows(session) if is_anchor else {} "
