@@ -91,3 +91,6 @@ No row for a day = no report before the close, or the scheduler was not running.
 
 ## Not built
 Event forecasts (spec marks them optional). Gamma history starts 2026-06-29, so gamma splits are thin.
+
+## Nowhere to hide (2026-12-11, live)
+All 11 sector ETFs down on the day, defensives (XLU/XLP/XLV) included -> "wait and watch, don't buy". Live during market hours only (9:30-16:00 ET, latest data date, prices loaded after the open; needs all 11 fresh). `etl/market_window.py::sectors_live` -> Risk Dial gauge `nowhere_to_hide` (weight 0, holds at Caution, recomputed live in `api/routers/cockpit.py::_live_window_gauge`) + red warning / "Sectors today" line in the box (`web/market_window.js`).

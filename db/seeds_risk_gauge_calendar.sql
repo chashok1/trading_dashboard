@@ -68,6 +68,16 @@ UPDATE ref_risk_gauge SET
     how_helps = 'Holds the dial at Defensive or lower. It takes no points.'
 WHERE gauge_key = 'gamma_flow_danger';
 
+-- 2026-12-11: all 11 sectors down today, defensives included (live, market hours only). Weight 0, holds the dial at Caution.
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+    ('nowhere_to_hide', 'All sectors down, defensives too', 0, TRUE, 'vol', 'Weight 0; holds the dial at Caution while on. Live, market hours only.')
+ON CONFLICT (gauge_key) DO NOTHING;
+
+UPDATE ref_risk_gauge SET
+    help = E'Every sector is falling today, even the safe ones.\n- Fires when: all 11 sector ETFs are down on the day, including Utilities, Staples and Health care. Only during market hours, from prices loaded after the open.\n- Why it matters: When the defensive sectors fall too, money is leaving everything and there is nowhere to hide.',
+    how_helps = 'Wait and watch. Do not buy. Holds the dial at Caution or lower; it takes no points.'
+WHERE gauge_key = 'nowhere_to_hide';
+
 UPDATE ref_risk_gauge SET
     help = E'VIX is dropping hard during the day.\n- Fires when: VIX is down 7% or more from the prior close (setting mw_vix_fast_fall_pct), or has dropped below 30 today.\n- Why it matters: Funds that size stock holdings on volatility can start buying.\n- Evidence: Since 1991 most of the S&P gain came the same day. Dropping out of the F bucket also did better than normal over 1-2 weeks.',
     how_helps = 'Good news only. It does not change the risk score or any recommendation.'

@@ -4,6 +4,7 @@
  * The Builder never trades and never changes the Actionable Final Call. */
 (function () {
   'use strict';
+  if (window.busyCursor) window.busyCursor.watch({});   // busy cursor on dropdown / checkbox changes + slow loads (web/_common.js)
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tipAttr = lines => esc(lines.filter(Boolean).map(l => '• ' + l).join('\n')).replace(/\n/g, '&#10;');

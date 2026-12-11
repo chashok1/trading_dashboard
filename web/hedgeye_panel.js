@@ -1103,7 +1103,7 @@
           'minmax(29px, 1fr) minmax(103px, 144px) minmax(85px, calc(11ch + 23px)) minmax(85px, calc(11ch + 23px)) minmax(83px, calc(10.6ch + 22px)); ' +
           'gap:3px; align-items:stretch;';
         var _tiles = function (gridCss, cls, top5DateOnly) { return '<div' + (cls ? ' class="' + cls + '"' : '') + ' style="' + gridCss + '">' +
-          _card(linked('Top-5', 'top5'),                 top5Html(data.top5),              td(top5DateOnly ? null : data.top5_received_at, data.top5_date)) +
+          _card(linked('Top-5', 'top5'),                 top5Html(data.top5),              td(top5DateOnly ? null : data.top5_received_at, data.top5_date), NO_SCROLL) +
           _card(linked('Macro Show', 'macro_show'),      stanceHtml(data.stance, data.stance_date), td(data.stance_received_at, data.stance_date)) +
           _card(linked('RTA', 'alerts'),                 alertsHtml(data.alerts),          td(data.rta_received_at, data.rta_date)) +
           _card(linked(etfTitle, 'etf_pro'),             etfChangesHtml(data.etf_changes), td(data.etf_changes && data.etf_changes.received_at, data.etf_changes && data.etf_changes.date)) +

@@ -303,6 +303,8 @@ def _spx_cap_note(gauges: list, risk_label: Optional[str]) -> tuple:
         m = re.search(r"S&P ([\d,]+) is .*\(([\d,]+)\)", on["spx_below_20d"])
         nums = f"{m[1]} vs {m[2]}. " if m else ""
         parts.append(("S&P below its 20-day average", f"{nums}{holds} until it's back above."))
+    if "nowhere_to_hide" in on:
+        parts.insert(0, ("All sectors down, defensives too", f"Wait and watch, don't buy. {holds} while it lasts."))
     if "very_careful_day" in on:
         parts.append(("Be very careful day", f"{holds} today."))
     if not parts:
@@ -311,20 +313,21 @@ def _spx_cap_note(gauges: list, risk_label: Optional[str]) -> tuple:
     title, note = parts[0]
     if len(parts) > 1:
         note += f" Also: {parts[1][0]}."
-    return title, note, sorted(on, key=["gamma_flow_danger", "spx_below_20d", "very_careful_day", "futures_down"].index)
+    return title, note, sorted(on, key=["nowhere_to_hide", "gamma_flow_danger", "spx_below_20d", "very_careful_day", "futures_down"].index)
 
 
 def _live_window_gauge(s, d, gauges: list) -> Optional[dict]:
     """On the latest data date the "Be very careful", gamma x fund-flow and VIX-today gauges follow TODAY, even before the
     next load re-derives the dial. Updates them in `gauges` and returns the recomputed budget; None on older dates."""
     from etl.derive import get_anchor_date
-    from etl.derive_risk_dial import (_g_gamma_flow_danger, _g_vix_falling_fast, compute_budget, load_vix_live,
-                                      load_window_view, window_gauge)
+    from etl.derive_risk_dial import (_g_gamma_flow_danger, _g_nowhere_to_hide, _g_vix_falling_fast, compute_budget,
+                                      load_sectors_live, load_vix_live, load_window_view, window_gauge)
     if d < (get_anchor_date(s) or d):
         return None
     view = load_window_view(s, d)
-    ctx = {"window_view": view, "vix_live": load_vix_live(s, d)}
+    ctx = {"window_view": view, "vix_live": load_vix_live(s, d), "sectors_live": load_sectors_live(s, d)}
     live = {"very_careful_day": lambda: window_gauge(view), "gamma_flow_danger": lambda: _g_gamma_flow_danger(ctx),
+            "nowhere_to_hide": lambda: _g_nowhere_to_hide(ctx),
             "vix_falling_fast": lambda: _g_vix_falling_fast(ctx)}
     regs = s.execute(text("SELECT gauge_key, label, weight, is_active FROM ref_risk_gauge WHERE gauge_key = ANY(:k)"),
                      {"k": list(live)}).all()

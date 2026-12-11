@@ -1787,8 +1787,30 @@ def _g_vix_falling_fast(ctx):
 
 GAUGES.append(("vix_falling_fast", _g_vix_falling_fast))
 
+
+def load_sectors_live(session: Session, as_of_date: date) -> Optional[dict]:
+    try:
+        from etl.market_window import sectors_live
+        with session.begin_nested():
+            return sectors_live(session, as_of_date)
+    except Exception:
+        log.exception("live sectors failed (non-fatal)")
+        return None
+
+
+def _g_nowhere_to_hide(ctx):
+    """2026-12-11, user: all 11 sectors down today, defensives too -> wait and watch, don't buy. Weight 0, holds at Caution.
+    Market hours only (None outside them or without fresh prices)."""
+    v = ctx.get("sectors_live")
+    if not v:
+        return None, None, "no sector prices from today's session"
+    return v["fired"], v["n_down"], v["text"]
+
+
+GAUGES.append(("nowhere_to_hide", _g_nowhere_to_hide))
+
 # While one of these is on, the dial reads no better than Caution (79 is the top of that band).
-CAUTION_CAP_GAUGES = {"spx_below_20d", "futures_down", "very_careful_day", "gamma_flow_danger"}
+CAUTION_CAP_GAUGES = {"spx_below_20d", "futures_down", "very_careful_day", "gamma_flow_danger", "nowhere_to_hide"}
 CAUTION_CAP = 79
 # The stronger hold (also listed above so it shows with the other holds): no better than Defensive (54 = top of that band).
 DEFENSIVE_CAP_GAUGES = {"gamma_flow_danger"}
@@ -1853,6 +1875,7 @@ def evaluate_gauges(session: Session, as_of_date: date, extra_ctx: dict) -> tupl
     ctx["futures"] = futures_state(session, as_of_date)
     ctx["window_view"] = load_window_view(session, as_of_date)
     ctx["vix_live"] = load_vix_live(session, as_of_date)
+    ctx["sectors_live"] = load_sectors_live(session, as_of_date)
 
     gauges_fired: list[dict] = []
 

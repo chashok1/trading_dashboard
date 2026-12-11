@@ -514,6 +514,35 @@ def vix_live(session, d: date, now_et: Optional[datetime] = None) -> Optional[di
     return {"price": price, "chg_pct": (price / prev - 1) * 100, "fast": fast, "text": f"{txt}. Price as of {r[2]:%H:%M}"}
 
 
+SECTOR_ETFS = ["XLK", "XLF", "XLE", "XLV", "XLY", "XLP", "XLU", "XLI", "XLB", "XLRE", "XLC"]
+DEFENSIVE_ETFS = ["XLU", "XLP", "XLV"]
+
+
+def sectors_live(session, d: date, now_et: Optional[datetime] = None) -> Optional[dict]:
+    """2026-12-11, user: all 11 sectors down today, defensives included = nowhere to hide: wait and watch, do not buy.
+    Market hours only (9:30-16:00 ET) on the latest data date, from prices loaded after today's open. None otherwise
+    (also when any of the 11 has no fresh price)."""
+    from etl.derive import get_anchor_date
+    now_et = now_et or datetime.now(ZoneInfo("America/New_York"))
+    hm = (now_et.hour, now_et.minute)
+    if d < (get_anchor_date(session) or d) or not _open_fn()(now_et.date()) or hm < (9, 30) or hm >= (16, 0):
+        return None
+    rows = session.execute(text(
+        "SELECT tos_symbol, pct_change, loaded_at FROM drv_quote WHERE as_of_date = :d AND tos_symbol = ANY(:s) "
+        "AND loaded_at >= :since AND pct_change IS NOT NULL"),
+        {"d": d, "s": SECTOR_ETFS, "since": datetime.combine(now_et.date(), time(9, 30))}).all()
+    pct = {r[0]: float(r[1]) for r in rows}
+    if len(pct) < len(SECTOR_ETFS):
+        return None
+    down = [k for k in SECTOR_ETFS if pct[k] < 0]
+    fired = len(down) == len(SECTOR_ETFS)
+    at = max(r[2] for r in rows)
+    dfn = ", ".join(f"{k} {pct[k]:+.1f}%" for k in DEFENSIVE_ETFS)
+    txt = (f"All 11 sectors are down, even the defensives ({dfn}): nowhere to hide. Wait and watch, don't buy"
+           if fired else f"{len(down)} of 11 sectors down (defensives {dfn})")
+    return {"fired": fired, "n_down": len(down), "text": f"{txt}. Price as of {at:%H:%M}"}
+
+
 def day_view(session, d: date) -> dict:
     """Tags, inputs and verdict for trading day d (no notes)."""
     is_open = _open_fn()
@@ -576,7 +605,9 @@ def card(session, d: date, today: Optional[date] = None, now_et: Optional[dateti
     events = load_events(session, t + timedelta(days=1), t + timedelta(days=60))
     nxt = next(((k, major_names(events[k])) for k in sorted(events) if is_open(k) and is_major(events[k])), None)
     live = vix_live(session, d, now_et)
+    sec = sectors_live(session, d, now_et)
     return {
+        "sectors_today": sec["text"] if sec else None, "sectors_all_down": bool(sec and sec["fired"]),
         "reading": reading(inp["gamma"], inp["flow"]), "waiting": waiting_note(t, inp["report_date"], today),
         "vix_today": live["text"] if live else None,
         "vol_funds": vol_funds(session, t, is_open),

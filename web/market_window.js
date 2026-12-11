@@ -36,6 +36,8 @@
       r.tags.map(function (t) { return '<span>' + esc(t.label) + '</span>'; }).join('') + '</div>';
     if (r.waiting) h += '<div class="mw-warn">' + esc(r.waiting) + '</div>';
     h += line('Gamma + funds', r.reading, 'Dealer gamma and the report rating for fund flows, read together. No points. Negative + Bearish holds the Risk Dial at Defensive.');
+    if (r.sectors_today) h += r.sectors_all_down ? '<div class="mw-warn" title="All 11 sector ETFs down today, defensives included. Live, market hours only. Holds the Risk Dial at Caution.">' + esc(r.sectors_today) + '</div>'
+      : line('Sectors today', r.sectors_today, 'Live sector ETF moves against the prior close, market hours only. Warns when all 11 are down.');
     if (r.vix_today) h += line('VIX today', r.vix_today, 'Live price against the prior close. No points. Refresh the page for the latest loaded price.');
     h += line('Swings', r.swing, r.report_date ? 'From the market report dated ' + r.report_date : '');
     h += line('Jumpy lately', r.jumpy == null ? 'Unknown' : r.jumpy ? 'Yes' : 'No', jumpyTip(r));

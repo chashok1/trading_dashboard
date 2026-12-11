@@ -4068,9 +4068,34 @@ function _roomAccountShort() {
 async function _fetchAcctHeader() {
   try { state.acctHeader = await fetchJson('/api/builder/header' + (state.date ? '?date=' + encodeURIComponent(state.date) : '')); }
   catch (e) { console.warn('account header unavailable:', e); state.acctHeader = {}; }
+  // 2026-12-10, user: Today = the dashboard's figure beside the account checkboxes: live prices, plus the pre-market /
+  // after-hours move of the shares held (same rule as web/macro_areas.js::_acctExtMove).
+  state.acctChangeExt = {};
   try {
-    const d = await fetchJson('/api/portfolio/summary' + (state.date ? '?date=' + encodeURIComponent(state.date) : ''));
-    state.acctChange = Object.fromEntries((d.by_account || []).map(a => [a.account_tag || a.account, a.value_change_dollar]));
+    const dq = state.date ? '&date=' + encodeURIComponent(state.date) : '';
+    const d = await fetchJson('/api/portfolio/summary?latest_prices=true' + dq);
+    const sum = {}, missing = {};
+    (d.by_account || []).forEach(a => {
+      const tag = a.account_tag || a.account;
+      if (a.value_change_dollar == null) missing[tag] = true; else sum[tag] = (sum[tag] || 0) + Number(a.value_change_dollar);
+    });
+    Object.keys(missing).forEach(t => { delete sum[t]; });
+    state.acctChange = sum;
+    const day = (d.pricing === 'live' && d.live_date) || d.snapshot_date || null;
+    try {
+      const [ext, ma] = await Promise.all([fetchJson('/api/cockpit/ext-quotes'), fetchJson('/api/macro-areas' + (state.date ? '?date=' + encodeURIComponent(state.date) : ''))]);
+      const em = ext.rows || {};
+      const area = ((ma && ma.areas) || []).find(a => a.area_key === 'accounts');
+      const acc = {};
+      ((area && area.members) || []).forEach(m => {
+        const e = em[m.symbol];
+        if (!e || m.qty == null || e.ref == null || !e.d || !day || !m.account_group) return;
+        if (e.sess === 'PRE' ? !(e.d > day) : e.d !== day) return;
+        const o = acc[m.account_group] || (acc[m.account_group] = { move: 0, sess: {} });
+        o.move += Number(m.qty) * (e.px - e.ref); o.sess[e.sess] = true;
+      });
+      state.acctChangeExt = acc;
+    } catch (e) { /* no extended-hours figure: the day's change shows alone */ }
   } catch (e) { console.warn('account change unavailable:', e); state.acctChange = {}; }
 }
 // Is there a planned buy of this stock in `acct` (default: the picked account, else any account)?
@@ -4092,7 +4117,14 @@ function _acctHeaderParts(account) {
   if (!h) return [];
   const parts = [], active = h.state === 'active';
   const change = (state.acctChange || {})[account];
-  if (change != null) parts.push({ text: 'Today ' + (change >= 0 ? '+' : '') + _hdrUsd(change), red: change < 0, green: change > 0 });
+  if (change != null) {
+    const x = (state.acctChangeExt || {})[account], tot = change + (x ? x.move : 0);
+    const kinds = x ? Object.keys(x.sess) : [];
+    const lbl = kinds.length > 1 ? 'Extended-hours' : kinds[0] === 'PRE' ? 'Pre-market' : 'After-hours';
+    parts.push({ text: 'Today ' + (tot >= 0 ? '+' : '') + _hdrUsd(tot), red: tot < 0, green: tot > 0,
+      tip: x ? _hdrTip(["Today's change + " + lbl.toLowerCase(), "Day's change " + _hdrUsd(change), lbl + ' move ' + _hdrUsd(x.move),
+        'Deposits and withdrawals left out']) : undefined });
+  }
   if (h.held != null) parts.push({ text: 'Held ' + _hdrUsd(h.held) });
   parts.push({ text: 'Cash ' + _hdrUsd(h.cash) });
   // PLAN group: everything that comes from the account's active Builder plan
@@ -5503,10 +5535,22 @@ function _groupRowEl(g, section, open, summary) {
     `<div style="display:flex;align-items:center;width:0;min-width:100%;"><span style="flex:none;">`
     + `<span style="display:inline-block;width:14px;">${open ? '&#9660;' : '&#9654;'}</span>`
     + `${escapeHtml(g.title)}${section === 'hold' ? ' holds' : ''} <span style="font-weight:400;color:#64748b;">(${counts})</span></span>`
-    + (summary || '') + '</div>',
+    + (summary || '')
+    + `<button type="button" class="grp-copy-btn" style="flex:none;margin-left:auto;cursor:pointer;border:1px solid #cbd5e1;`
+    + `background:#fff;border-radius:3px;font-size:11px;padding:0 5px;" title="Copy the symbols in this section">&#10697;</button></div>`,
     'padding:5px 10px;font-size:11px;font-weight:700;color:#1e293b;cursor:pointer;background:#f1f5f9;'
     + 'border-bottom:1px solid #e2e8f0;');
   tr.dataset.group = g.key;
+  const cbtn = tr.querySelector('.grp-copy-btn');
+  if (cbtn) cbtn.addEventListener('click', ev => {
+    ev.stopPropagation();
+    const syms = [...new Set([...g.items.map(i => i.row && i.row.tos_symbol), ...(g.unrated || []).map(u => u.symbol)].filter(Boolean))];
+    const done = () => { cbtn.textContent = '✓'; setTimeout(() => { cbtn.innerHTML = '&#10697;'; }, 1200); };
+    const text = syms.join(', ');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => {});
+    else { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); }
+  });
   tr.addEventListener('click', () => { state.secOpen[g.key] = !open; renderGrid(); });
   return tr;
 }
@@ -7643,6 +7687,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     loadActionable();
   }
 
+  // busy cursor for date / dropdown / checkbox changes and the filter buttons (web/_common.js)
+  if (window.busyCursor) window.busyCursor.watch({ buttons: ['showHidden', 'watchOnlyBtn', 'actionableOnlyBtn', 'watchlistOnlyBtn',
+    'myOnlyBtn', 'quadClearBtn', 'quadQ1Btn', 'quadQ2Btn', 'quadQ3Btn', 'quadQ4Btn', 'clearFiltersBtn'] });
   $('datePicker').addEventListener('change', (e) => {
     state.date = e.target.value;
     loadActionable();
@@ -7723,8 +7770,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 2026-10-22, user: account is applied on top of the existing filters (no toggle reset).
     state.filters.account = e.target.value;
     _resetHoldToggles();
-    await _fetchAcctRoom();           // 2026-11-20: the account's Held / Max / Bucket / Planned columns
-    applyClientFilter();
+    // busy cursor: web/_common.js busyCursor (the change is deferred one paint; the fetch below shows it too)
+    if (window.busyCursor) window.busyCursor.inc();
+    try {
+      await _fetchAcctRoom();           // 2026-11-20: the account's Held / Max / Bucket / Planned columns
+      applyClientFilter();
+      await new Promise(r => setTimeout(r, 0));
+    } finally { if (window.busyCursor) window.busyCursor.dec(); }
   });
   for (const [id, key] of Object.entries(_VIEW_CHECKS)) {
     const c = $(id);

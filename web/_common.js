@@ -1241,3 +1241,65 @@ window.TD_STYLE_TAG_ABBR = {
   'High Beta': 'Hi-B', 'Low Beta': 'Lo-B', 'Mid Caps': 'Mid',
   'Momentum': 'Mom', 'Secular': 'Sec', 'Small Caps': 'Small', 'Value': 'Val',
 };
+
+// 2026-12-10, user: busy cursor while the app works (Actionable, Builder).
+//  - window.busyCursor.inc()/dec(): counted; the progress cursor shows on the whole page (html.app-busy).
+//  - Every fetch() that starts right after a click / key press / change (or while already busy) also shows it, after
+//    250 ms so quick calls never flash it. Background polling is left alone.
+//  - busyCursor.watch({buttons: [ids]}): a change on a select / checkbox / radio / date box (and a click on the listed
+//    buttons) waits for one paint before its handlers run, so the cursor really shows during a long redraw.
+(function () {
+  if (window.busyCursor) return;
+  var st = document.createElement('style');
+  st.textContent = 'html.app-busy, html.app-busy * { cursor: progress !important; }';
+  document.head.appendChild(st);
+  var n = 0, timers = 0, lastUser = 0;
+  function paint() { document.documentElement.classList.toggle('app-busy', n > 0); }
+  function inc() { n++; paint(); }
+  function dec() { if (n > 0) n--; paint(); }
+  ['click', 'keydown', 'change'].forEach(function (t) {
+    document.addEventListener(t, function () { lastUser = Date.now(); }, true);
+  });
+  var origFetch = window.fetch;
+  if (origFetch) window.fetch = function () {
+    var p = origFetch.apply(this, arguments);
+    if (Date.now() - lastUser > 1500 && n === 0) return p;     // background call: no cursor
+    var shown = false, t = setTimeout(function () { shown = true; inc(); }, 250);
+    var done = function () { clearTimeout(t); if (shown) dec(); };
+    p.then(done, done);
+    return p;
+  };
+  var redispatching = false;
+  function watch(opts) {
+    var buttons = new Set((opts && opts.buttons) || []);
+    function defer(e) {
+      if (redispatching) return;
+      var el = e.target;
+      if (!el || !el.tagName || el.hasAttribute('data-nobusy')) return;
+      if (e.type === 'change') {
+        var tag = el.tagName, ty = (el.type || '').toLowerCase();
+        if (!(tag === 'SELECT' || (tag === 'INPUT' && (ty === 'checkbox' || ty === 'radio' || ty === 'date')))) return;
+      } else {
+        var b = el.closest && el.closest('button');
+        if (!b || !buttons.has(b.id)) return;
+        el = b;
+      }
+      e.stopImmediatePropagation();
+      var type = e.type;
+      inc();
+      requestAnimationFrame(function () {
+        setTimeout(function () {
+          redispatching = true;
+          try {
+            el.dispatchEvent(type === 'change' ? new Event('change', { bubbles: true })
+              : new MouseEvent('click', { bubbles: true, cancelable: true }));
+          } finally { redispatching = false; }
+          setTimeout(dec, 0);      // handlers ran synchronously; the cursor clears after the redraw is painted
+        }, 0);
+      });
+    }
+    document.addEventListener('change', defer, true);
+    document.addEventListener('click', defer, true);
+  }
+  window.busyCursor = { inc: inc, dec: dec, watch: watch };
+})();
