@@ -326,6 +326,18 @@ def build_plan(session: Session, anchor: date, plan_date: Optional[date] = None,
     earn = {r[0]: r[1] for r in session.execute(text(
         "SELECT tos_symbol, earnings_days FROM drv_technicals WHERE as_of_date = :d AND tos_symbol = ANY(:s)"),
         {"d": anchor, "s": symbols}).fetchall()}
+    # 2026-12-10: a stock a kept list (ETF, PS, ...) dropped in the last 7 days is not a dip / buy-back idea.
+    _kl = sorted(set(st["_kept"]) | {"ETF"})   # ETF removal counts like PS (2026-12-10)
+    _was = {(r[0], r[1]) for r in session.execute(text("""
+        SELECT DISTINCT tos_symbol, source_code FROM drv_source_standing
+        WHERE source_code = ANY(:k) AND on_list AND as_of_date >= :d0 AND as_of_date < :d
+          AND tos_symbol = ANY(:s)
+    """), {"k": _kl, "d0": anchor - timedelta(days=7), "d": anchor, "s": symbols}).fetchall()}
+    _now_on = {(r[0], r[1]) for r in session.execute(text("""
+        SELECT DISTINCT tos_symbol, source_code FROM drv_source_standing
+        WHERE source_code = ANY(:k) AND on_list AND as_of_date = :d AND tos_symbol = ANY(:s)
+    """), {"k": _kl, "d": anchor, "s": symbols}).fetchall()}
+    recent_drop = {t for t, _src in (_was - _now_on)}   # dropped from ANY one list
     closes = _closes(session, symbols, anchor)
     acct_short = {r[0]: r[1] for r in session.execute(text(
         "SELECT account_number, short_name FROM ref_accounts WHERE short_name IS NOT NULL")).fetchall()}
@@ -386,6 +398,10 @@ def build_plan(session: Session, anchor: date, plan_date: Optional[date] = None,
         sold_any = [(s["account_short"], trades.get((s["account_short"], sym))) for s in srows]
         sold_recent = any(t and t["sold_qty"] > t["bought_qty"] for _, t in sold_any)
         dip_eligible = (bullish and not is_cash and not is_macro and not stop) or sold_recent
+        dropped = sym in recent_drop or code in _SELL_FAMILY
+        if dropped:
+            dip_eligible = False
+            flags["kept_remove"] = True   # also blocks the buy-back line
         buy_side = code in _BUY_CODES
         dip_tier = ("Strong" if buy_side else "Light") if dip_eligible else None
         dip_mult = st["dip_strong_sd"] if dip_tier == "Strong" else st["dip_light_sd"]
@@ -1000,8 +1016,16 @@ def _write_rows(session: Session, plan_date: date, checked_at: datetime, rows: l
 
 
 def run_live_check_safe() -> dict:
-    """Hook for price pulls (yahoo_fetch, TOSL loads). Never raises."""
+    """Hook for price pulls (yahoo_fetch, TOSL loads). Never raises.
+
+    2026-12-10 (user): live checks run only while the market is open (9:30 to
+    the close, 1 PM on early-close days, trading days only). A pre-market or
+    after-hours price is not a real dip / trim touch."""
     try:
+        from etl.market_date import is_market_open
+        if not is_market_open():
+            log.info("live advice check skipped: market closed")
+            return {"skipped": "market_closed"}
         from etl.db import session_scope
         with session_scope() as s:
             res = run_live_check(s)
@@ -1122,6 +1146,12 @@ def build_live_payload(session: Session, plan_date: Optional[date] = None,
                            {"p": plan_date}).mappings().all()
     checked_at = session.execute(text(
         "SELECT MAX(checked_at) FROM hist_advice_live WHERE plan_date = :p"), {"p": plan_date}).scalar()
+    # 2026-12-10 (user): outside market hours (pre-open, after the close, weekends, holidays) show no live flags
+    # and no Today's actions list; they return with the first check of the next session.
+    from etl.market_date import is_market_open
+    _closed = not is_market_open(now.astimezone(_et_tz()))
+    if _closed:
+        checked_at = None
     rows = []
     if checked_at:
         rows = session.execute(text(
@@ -1334,6 +1364,9 @@ def build_live_payload(session: Session, plan_date: Optional[date] = None,
             why = ("Nothing to consider either — no trims (nothing up 1.5 normal moves), no dip-buys, "
                    "no buy-backs." + (f" Checked {_plain_time(price_time)}." if price_time else ""))
     act = sorted(listed)
+    if _closed:
+        must, cons, ideas_e, n_cons, n_ideas, act, msgs, not_listed = [], [], [], 0, 0, [], [], []
+        quiet, why = "Market closed. Today's actions come back at the open.", ""
     out["today"] = {
         "must": [entry(s) for s in must], "consider": [entry(s) for s in cons], "buyideas": ideas_e,
         "more_count": max(0, n_cons - len(cons)),

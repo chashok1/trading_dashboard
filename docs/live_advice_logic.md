@@ -115,3 +115,20 @@ Sell Some and trim sizes stop at the account's minimum (trim-to-max still goes t
 everything). Texts and buy ideas list each account's own amount; amounts are never added across accounts (ordering
 uses the largest single account). A night plan frozen before this change keeps its old sizes until the next plan.
 \n
+## 2026-12-10: live checks only in market hours
+
+`run_live_check_safe` now returns `{"skipped": "market_closed"}` unless `etl/market_date.py::is_market_open()` is true
+(trading days, 9:30 ET to the close; 1 PM on early-close days). Pre-market and after-hours price pulls no longer save a
+check. The last in-session check stays on screen, and the night plan is rebuilt by the end-of-day derive as before.
+
+## 2026-12-10: no dip-buy / buy-back after a list removal
+
+In the night plan, a stock is NOT dip-eligible and gets no buy-back line when (a) it was on a list in the last 7 days and
+has dropped off that same list (any kept source, plus ETF; read from `drv_source_standing`), or (b) its Final Call is a
+sell (SA/SS/STM). It is also recorded as `kept_remove`. Takes effect at the next night plan (the next derive).
+
+## 2026-12-10: nothing shown outside market hours
+
+`build_live_payload` ignores saved checks and returns an empty Today's actions list ("Market closed. Today's actions
+come back at the open.") whenever `is_market_open()` is false (pre-open, after the close, weekends, holidays). Saved
+checks stay in `hist_advice_live`; the screen shows them again only in session. No JS change.
