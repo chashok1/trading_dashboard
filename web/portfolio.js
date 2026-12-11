@@ -2066,8 +2066,36 @@ async function loadActivity() {
     body.innerHTML = `<tr><td colspan="10" style="padding:20px;text-align:center;color:#b21f1f;">Error: ${escapeHtml(e.message)}</td></tr>`;
     return;
   }
-  $('actRowCount').textContent = `${(rows||[]).length} rows`;
-  if (!rows || rows.length === 0) {
+  _actRows = rows || [];
+  _renderActivity();
+}
+
+// Activity grid: click a header to sort (again to reverse); All / Buys / Sells buttons drive the Kind dropdown.
+let _actRows = [];
+let _actSort = { col: 'trade_date', dir: -1 };
+function _renderActivity() {
+  const body = $('actBody');
+  const empty = $('actEmpty');
+  const rows = _actRows.slice();
+  const { col, dir } = _actSort;
+  const num = ['quantity', 'price', 'amount', 'fees'].includes(col);
+  rows.sort((a, b) => {
+    let x = a[col], y = b[col];
+    if (num) { x = x == null ? -Infinity : Number(x); y = y == null ? -Infinity : Number(y); return (x - y) * dir; }
+    return String(x ?? '').localeCompare(String(y ?? '')) * dir;
+  });
+  document.querySelectorAll('#actGrid [data-act-sort]').forEach(th => {
+    const s = th.querySelector('.sort-indicator');
+    if (s) s.textContent = th.getAttribute('data-act-sort') === col ? (dir > 0 ? '▲' : '▼') : '';
+  });
+  const kind = $('actKindFilter')?.value || '';
+  document.querySelectorAll('#actKindBtns [data-actkind]').forEach(b => {
+    const on = b.getAttribute('data-actkind') === kind;
+    b.style.fontWeight = on ? '700' : '400';
+    b.style.outline = on ? '2px solid #2563eb' : '';
+  });
+  $('actRowCount').textContent = `${rows.length} rows`;
+  if (rows.length === 0) {
     body.innerHTML = '';
     empty.style.display = 'block';
     return;
@@ -2092,6 +2120,17 @@ async function loadActivity() {
     </tr>`;
   }).join('');
 }
+document.addEventListener('click', ev => {
+  const th = ev.target.closest('#actGrid [data-act-sort]');
+  if (th) {
+    const c = th.getAttribute('data-act-sort');
+    _actSort = { col: c, dir: _actSort.col === c ? -_actSort.dir : (['trade_date', 'quantity', 'price', 'amount', 'fees'].includes(c) ? -1 : 1) };
+    _renderActivity();
+    return;
+  }
+  const b = ev.target.closest('#actKindBtns [data-actkind]');
+  if (b && $('actKindFilter')) { $('actKindFilter').value = b.getAttribute('data-actkind'); loadActivity(); }
+});
 
 // ---- Realized tab ----
 // Compute YYYY-MM-DD from a preset key.  Returns {from, to} (each may be null).

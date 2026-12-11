@@ -576,22 +576,27 @@
           <option value="CASH">CASH</option>
           <option value="OTHER">OTHER</option>
         </select>
+        <span id="actKindBtns" style="margin-left:8px;display:inline-flex;gap:4px;">
+          <button type="button" class="cal-btn" data-actkind="">All</button>
+          <button type="button" class="cal-btn" data-actkind="BUY">Buys</button>
+          <button type="button" class="cal-btn" data-actkind="SELL">Sells</button>
+        </span>
         <span style="margin-left:auto;font-size:11px;color:var(--text-2,#666);" id="actRowCount"></span>
       </div>
       <div style="border: 1px solid var(--border,#ececec); border-radius: 6px; overflow:auto; max-height: 40vh;">
         <table class="pf-grid" id="actGrid">
           <thead>
             <tr>
-              <th style="width:40px;">Src</th>
-              <th>Trade Date</th>
-              <th>Account</th>
-              <th>Symbol</th>
-              <th style="width:60px;">Kind</th>
-              <th>Action</th>
-              <th class="num">Qty</th>
-              <th class="num">Price</th>
-              <th class="num">Amount</th>
-              <th class="num">Fees</th>
+              <th data-act-sort="source" style="cursor:pointer; width:40px;">Src <span class="sort-indicator"></span></th>
+              <th data-act-sort="trade_date" style="cursor:pointer;">Trade Date <span class="sort-indicator"></span></th>
+              <th data-act-sort="account" style="cursor:pointer;">Account <span class="sort-indicator"></span></th>
+              <th data-act-sort="symbol" style="cursor:pointer;">Symbol <span class="sort-indicator"></span></th>
+              <th data-act-sort="action_kind" style="cursor:pointer; width:60px;">Kind <span class="sort-indicator"></span></th>
+              <th data-act-sort="action" style="cursor:pointer;">Action <span class="sort-indicator"></span></th>
+              <th class="num" data-act-sort="quantity" style="cursor:pointer;">Qty <span class="sort-indicator"></span></th>
+              <th class="num" data-act-sort="price" style="cursor:pointer;">Price <span class="sort-indicator"></span></th>
+              <th class="num" data-act-sort="amount" style="cursor:pointer;">Amount <span class="sort-indicator"></span></th>
+              <th class="num" data-act-sort="fees" style="cursor:pointer;">Fees <span class="sort-indicator"></span></th>
             </tr>
           </thead>
           <tbody id="actBody"></tbody>
@@ -776,7 +781,7 @@
   <script src="/static/_common.js"></script>
   <script src="/static/chart_modal.js?v=20261112c"></script>
   <script src="/static/portfolio_mix.js?v=20261020h5"></script>
-  <script src="/static/portfolio.js?v=20261205a"></script>
+  <script src="/static/portfolio.js?v=20261211a"></script>
   <script src="/static/portfolio_lifetime.js?v=20261201m"></script>
   <script src="/static/portfolio-modal.js"></script>
   <script src="/static/rebuild_modal.js"></script>
