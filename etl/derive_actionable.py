@@ -225,13 +225,10 @@ def _compute_final_call(
     # ── RTA bypass: a live trigger resolves the buy on its own, no Technical
     # confirmation required. Only reached when src_is_buy (sells are exempt).
     if bypass_technical and src_is_buy:
-        if not is_held and src_is_add:
-            fc_lbl, fc_code, fc_side = _action_display("BMN")
-            fc_strength = _FC_SCALE.get("BMN", 2)
-        else:
-            buy_code = "BM" if ca in ("BM", "INCREASE", "BS") else "BS"
-            fc_lbl, fc_code, fc_side = _action_display(buy_code)
-            fc_strength = _FC_SCALE.get(buy_code, 2)
+        # 2026-12-13, user: not held starts at the minimum; a held stock goes up one step (BUY SOME).
+        buy_code = "BS" if is_held else "BMN"
+        fc_lbl, fc_code, fc_side = _action_display(buy_code)
+        fc_strength = _FC_SCALE.get(buy_code, 2)
         return {
             "final_action": fc_lbl, "final_code": fc_code, "final_side": fc_side,
             "fc_strength": fc_strength, "fc_confidence": "high", "fc_feasible": True,
@@ -271,14 +268,20 @@ def _compute_final_call(
             fc_lbl, fc_code, fc_side = _action_display("HOLD")
             fc_strength = 0
             confidence = "mixed"
-        elif not is_held and src_is_add:
-            reason = "tech_buy_new_add"
+        elif not is_held:
+            # 2026-12-13, user: not held starts at the minimum, whatever the Technical step says.
+            reason = "tech_buy_new_add" if src_is_add else "tech_buy_new"
             fc_lbl, fc_code, fc_side = _action_display("BMN")
             fc_strength = _FC_SCALE.get("BMN", 2)
             confidence = "high"
         else:
+            # 2026-12-13, user: a held stock follows the Technical step (To Min / Some / More); a source INCREASE no
+            # longer raises it to BUY MORE. ADD and HOLD sources are handled as before.
             reason = "tech_buy"
-            buy_code = "BM" if (rra in ("BM",) or ca in ("BM", "INCREASE", "BS")) else "BS"
+            if src_is_add or not src_is_buy:
+                buy_code = "BM" if rra == "BM" else "BS"
+            else:
+                buy_code = {"BMN": "BMN", "ADD": "BMN", "BS": "BS"}.get(rra, "BM")
             fc_lbl, fc_code, fc_side = _action_display(buy_code)
             fc_strength = _FC_SCALE.get(buy_code, 2)
             confidence = "high" if src_is_buy else "mixed"
@@ -1501,9 +1504,10 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
         # 2026-10-21: a reclaim buy is low confidence -- never "high"; tagged on the row (drv_actionable.reclaim_buy) for the grid.
         is_reclaim = sym in reclaim_syms and fc["final_side"] == "buy"
         if is_reclaim:
-            # ...and never bigger than BUY SOME, whatever the source says (an INCREASE source would otherwise show BUY MORE).
-            _bl, _bc, _bs = _action_display("BS")
-            fc.update({"final_action": _bl, "final_code": _bc, "final_side": _bs, "fc_strength": _FC_SCALE.get("BS", 2)})
+            # ...and never bigger than BUY SOME (a BUY TO MIN, e.g. a stock not held, stays as it is).
+            if fc["final_code"] == "BM":
+                _bl, _bc, _bs = _action_display("BS")
+                fc.update({"final_action": _bl, "final_code": _bc, "final_side": _bs, "fc_strength": _FC_SCALE.get("BS", 2)})
             if fc["fc_confidence"] == "high":
                 fc["fc_confidence"] = "mixed"
         # User decision 2026-09-15: suppressed (ALREADY ESTABLISHED/AT

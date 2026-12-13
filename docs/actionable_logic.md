@@ -1115,3 +1115,12 @@ An ETF REMOVE (dropped from the ETF Pro list, or listed short) now takes PS's pl
 
 ## 2026-12-10 - Grid order: each account's actions then its holds, New adds last (user)
 Replaces the order in the 2026-11-29 table above (all accounts' actions, then New adds, then all holds). Now, per account (alphabetical): its sells and buys (open), then its own Holds (closed, open when an account is picked or the Hold-only / search filters apply), and finally New adds. Picking an account shows that one account's actions, its holds, then New adds. Code: `web/actionable_layout.js::build` (one `act` and one `hold` section per account; consumers go by key, not position). The daily brief email keeps its own order (`etl/daily_brief.py`).
+
+## 2026-12-13 - Not held starts at Min, held goes up in steps (user)
+1. Not held anywhere: a confirmed buy is BUY TO MIN, whatever the Technical step says.
+2. Held, source INCREASE: the Final Call follows the Technical step (BUY TO MIN / BUY SOME / BUY MORE); INCREASE no longer raises it to BUY MORE. Held + ADD and held + HOLD are unchanged.
+3. Technical rule 3f (still near LRR, above both lines, bands not falling) is Buy Some (was Buy To Min). Rule 3h stays Buy Min.
+4. Amounts: an account that does not hold the stock only fills to Min, whatever the code (`etl/account_sizing.py`).
+5. RTA bypass: BUY TO MIN if not held, BUY SOME if held. A reclaim buy caps BUY MORE at BUY SOME and leaves BUY TO MIN alone.
+
+Selling and the Min / Max percentages are unchanged. A held account below the middle that gets BUY MORE still fills to Max in one go.

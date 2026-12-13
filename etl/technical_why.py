@@ -57,7 +57,7 @@ RULE_HELP = {
     "3x": {"name": "Bounce at LRR", "when": "The day's low reached the LRR zone today or in the last 3 days, and price is 25% to 60% of the way up the range.",
            "above": "Buy More (falling bands: Buy Some)", "below": "Buy To Min (falling bands: Do nothing)"},
     "3f": {"name": "Fresh touch of LRR", "when": "The day's low reached the LRR zone today, and price is above LRR but under 25% of the range.",
-           "above": "Buy Min", "below": "Do nothing"},
+           "above": "Buy Some", "below": "Do nothing"},
     "3h": {"name": "Up day, lower half", "when": "Up day and price is 25% to 60% of the range (rising bands: TRR also up 2% or more over 5 days).",
            "above": "Buy Min", "below": "Do nothing"},
     "3k": {"name": "Near the top of the range", "when": "Price or the day's high reached 90% of the range.", "above": "Sell Some", "below": "n/a"},
@@ -114,7 +114,7 @@ def _label(code, sid: Optional[str] = None) -> Optional[str]:
     c = _n(code)
     if c is None:
         return None
-    if int(c) == 8 and sid in ("3f", "3h"):
+    if int(c) == 8 and sid == "3h":
         return "Buy Min"
     return _CODE_LABEL.get(int(c))
 
@@ -411,7 +411,7 @@ def _flip_candidates(d: dict) -> list:
         cand.append((lab_x, "bounce at LRR", [(zone_any, "the day's low to reach the LRR zone (today or in the last 3 days)"),
                                                  (mid, f"price 25% to 60% of the range (now {round(pos)}%)")]))
     if qj >= 0 and lab_m:
-        cand.append((lab_m, "fresh touch of LRR", [(zone_today, "the day's low to reach the LRR zone today"),
+        cand.append(("BUY SOME", "fresh touch of LRR",[(zone_today, "the day's low to reach the LRR zone today"),
                                                        (last > lrr and pos < 25, f"price above LRR but under 25% of the range (now {round(pos)}%)")]))
         t5 = _n(d.get("trr_5d_ago"))
         extra = [(t5 is not None and trr >= 1.02 * t5, "TRR up 2% or more over 5 days")]

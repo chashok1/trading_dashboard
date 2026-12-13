@@ -176,7 +176,8 @@ _RESULT = {
     "tech_sell_reduce": "Technical says sell and sets the sell (its call, e.g. SELL TO MIN); the sources' REDUCE confirms it - the sell goes through.",
     "tech_sell_other": "Technical says sell and overrides the sources' buy, so the call is a sell (lower confidence because they disagree).",
     "tech_buy_reduce": "The sources say reduce but Technical says buy - they conflict, so HOLD.",
-    "tech_buy_new_add": "The sources say add and Technical confirms - a new position is allowed (BUY TO MIN).",    "tech_buy": "The sources lean buy and Technical confirms - the buy goes through.",
+    "tech_buy_new_add": "The sources say add and Technical confirms - a new position is allowed (BUY TO MIN).",
+    "tech_buy_new": "The sources lean buy and Technical confirms. You do not hold it, so the first buy is BUY TO MIN.",    "tech_buy": "The sources lean buy and Technical confirms - the buy goes through.",
     "tech_neutral_reduce": "The sources say reduce but Technical has no sell signal - not enough to sell, so HOLD.",
 }
 

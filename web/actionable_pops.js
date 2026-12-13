@@ -632,15 +632,16 @@ function finalCall(row) {
       fcDisp     = actionDisplay('HOLD');
       fcStrength = 0;
       confidence = 'mixed';
-    } else if (!isHeld && srcIsAdd) {
-      // Not yet held, Sources says ADD (buy-to-min intent) → BUY TO MIN (establish)
+    } else if (!isHeld) {
+      // Not held → BUY TO MIN (establish), 2026-12-13
       fcDisp     = actionDisplay('BMN');
       fcStrength = _FC_SCALE['BMN'];
       confidence = 'high';
     } else {
       // Sources owns/buys (or held), Technical says buy — add.
       // Prefer BM (buy-more) if either lens calls for it strongly.
-      var buyCode = (rra === 'BM' || ca === 'BM' || ca === 'INCREASE' || ca === 'BS') ? 'BM' : 'BS';
+      var buyCode = (srcIsAdd || !srcIsBuy) ? (rra === 'BM' ? 'BM' : 'BS')
+        : ((rra === 'BMN' || rra === 'ADD') ? 'BMN' : (rra === 'BS' ? 'BS' : 'BM'));
       fcDisp     = actionDisplay(buyCode);
       fcStrength = _FC_SCALE[buyCode] || _FC_SCALE['BS'];
       confidence = (srcIsBuy) ? 'high' : 'mixed';

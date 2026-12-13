@@ -3693,9 +3693,9 @@
     } else if (techIsBuy || techIsBuyMin) {
       if (srcIsReduce) { fcDisp = actionDisplay('HOLD'); fcStrength = 0; confidence = 'mixed'; }
       else if (atMax) { fcDisp = actionDisplay('HOLD'); fcStrength = 0; confidence = 'gate'; gateReason = 'At/over category Max — cannot add more'; }
-      else if (!isHeld && srcIsAdd) { fcDisp = actionDisplay('BMN'); fcStrength = _FC_SCALE['BMN']; confidence = 'high'; }
+      else if (!isHeld) { fcDisp = actionDisplay('BMN'); fcStrength = _FC_SCALE['BMN']; confidence = 'high'; }
       else {
-        var buyCode = (rra === 'BM' || ca === 'BM' || ca === 'INCREASE' || ca === 'BS') ? 'BM' : 'BS';
+        var buyCode = (srcIsAdd || !srcIsBuy) ? (rra === 'BM' ? 'BM' : 'BS') : ((rra === 'BMN' || rra === 'ADD') ? 'BMN' : (rra === 'BS' ? 'BS' : 'BM'));
         fcDisp = actionDisplay(buyCode); fcStrength = _FC_SCALE[buyCode] || _FC_SCALE['BS']; confidence = (srcIsBuy) ? 'high' : 'mixed';
       }
     } else {

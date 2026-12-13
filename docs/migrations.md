@@ -867,3 +867,6 @@ On the latest day (anchor) the periodic Hedgeye lists (SSS, PS, ETF, II, CALL, G
 
 ## 2026-11-19 — ref_asset_allocation rewritten by asset class
 8 rows (Stocks, Stocks (Call/RR only), Exchange Traded Funds, Fixed Income, Commodities, Foreign Currency, Cash, Other). Run `python -m scripts.migrate_asset_alloc_by_class`. See `docs/actionable_logic.md` (2026-11-19 section). Do not reload the Parm tab over this table.
+
+## 2026-12-13 - Buy ladder: not held starts at Min, held follows the Technical step
+No schema change. Re-derive the latest date and restart the scheduler and API. See `docs/actionable_logic.md` (2026-12-13).

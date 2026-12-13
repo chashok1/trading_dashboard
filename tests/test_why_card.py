@@ -144,3 +144,25 @@ def test_position_step_only_shows_when_it_adds_something():
     assert "position" not in [s["key"] for s in plain["steps"]]
     flagged = build_why_card(_ctx(held_today=True, held_dollar=5000, suppressed="ALREADY ESTABLISHED"))
     assert "position" in [s["key"] for s in flagged["steps"]]
+
+
+def test_not_held_buy_starts_at_the_minimum():
+    for rr in ("BMN", "BS", "BM"):
+        for ca in ("INCREASE", "ADD"):
+            assert _compute_final_call(ca, rr, False, 0, 1000)["final_code"] == "BMN", (ca, rr)
+    assert _compute_final_call("INCREASE", None, False, 0, 1000, bypass_technical=True)["final_code"] == "BMN"
+
+
+def test_held_increase_follows_the_technical_step():
+    for rr in ("BMN", "BS", "BM"):
+        assert _compute_final_call("INCREASE", rr, True, 5000, 1000)["final_code"] == rr
+    assert _compute_final_call("INCREASE", None, True, 5000, 1000, bypass_technical=True)["final_code"] == "BS"
+
+
+def test_held_add_is_unchanged():
+    assert _compute_final_call("ADD", "BMN", True, 5000, 1000)["final_code"] == "BS"
+    assert _compute_final_call("ADD", "BM", True, 5000, 1000)["final_code"] == "BM"
+
+
+def test_held_hold_source_is_unchanged():
+    assert _compute_final_call("HOLD", "BMN", True, 5000, 1000)["final_code"] == "BS"

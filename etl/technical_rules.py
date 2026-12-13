@@ -112,12 +112,13 @@ def classify(df: pd.DataFrame, lrr_zone: float = LRR_ZONE) -> pd.DataFrame:
     run3 = run3_all & ~inv
     buy_x = pd.Series(np.where(above, np.where(fall, BS, BM), np.where(fall, np.nan, BMN)), index=ix)
     buy_min = pd.Series(np.where(above, BMN, np.nan), index=ix)
+    buy_touch = pd.Series(np.where(above, BS, np.nan), index=ix)   # 2026-12-13, user: still near LRR = Buy Some (was Buy To Min)
     sell_a = pd.Series(np.where(above, STM, SA), index=ix)
     rules = [
         (run3_all & inv & top, "3t", SS),
         (run3 & brk, "3a", sell_a),
         (run3 & zone_any & mid_band, "3x", buy_x),
-        (run3 & ~fall & zone_today & _b(px > lrr) & _b(pos < POS_LO), "3f", buy_min),
+        (run3 & ~fall & zone_today & _b(px > lrr) & _b(pos < POS_LO), "3f", buy_touch),
         (run3 & ~fall & up & mid_band & (~rising | trr_up5), "3h", buy_min),
         (run3 & flat & above & top, "3k", SS),
         (run3 & fall & above & top, "3p", SS),

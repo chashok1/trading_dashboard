@@ -67,7 +67,7 @@ def test_3x_needs_price_25_to_60_percent_up_the_range():
 def test_3f_fresh_touch_of_lrr_under_25_percent():
     above = run(px=92.0, hi=93.0, lo=91.0)
     below = run(px=92.0, hi=93.0, lo=91.0, qe=2)
-    assert above.s3_id == "3f" and above.code == 8
+    assert above.s3_id == "3f" and above.code == 9       # still near LRR: Buy Some
     assert below.s3_id == "3f" and is_nan(below.code)    # below flag: do nothing
 
 

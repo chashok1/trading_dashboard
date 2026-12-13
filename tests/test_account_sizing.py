@@ -24,7 +24,7 @@ def test_sell_all_and_sell_to_minimum():
 
 
 def test_buys_follow_the_account_limits():
-    assert trade("BS", "INCREASE", 0)[:2] == (8000, 0.0)          # new position: minimum + one unit
+    assert trade("BS", "INCREASE", 0)[:2] == (4000, 0.0)          # not held in this account: minimum only
     assert trade("BM", "INCREASE", 10000)[:2] == (2000, 0.0)      # never past the maximum
     assert trade("BM", "INCREASE", 13000) == (0.0, 0.0, "at maximum")
     assert trade("BMN", "ADD", 1000)[:2] == (3000, 0.0)           # fill to minimum
@@ -51,8 +51,8 @@ def test_suppressed_only_when_every_account_has_nothing_to_do():
 def test_buy_codes_aim_for_total_positions():
     # MIN 4000, MAX 12000 -> middle 8000
     assert trade("BMN", "INCREASE", 0)[:2] == (4000, 0.0)
-    assert trade("BS", "INCREASE", 0)[:2] == (8000, 0.0)
-    assert trade("BM", "INCREASE", 0)[:2] == (12000, 0.0)
+    assert trade("BS", "INCREASE", 0)[:2] == (4000, 0.0)          # not held: every buy code stops at the minimum
+    assert trade("BM", "INCREASE", 0)[:2] == (4000, 0.0)
     assert trade("BS", "INCREASE", 4000)[:2] == (4000, 0.0)       # top up to the middle
     assert trade("BM", "INCREASE", 4000)[:2] == (8000, 0.0)       # top up to the max
     assert trade("BS", "INCREASE", 9000) == (0.0, 0.0, "no amount")   # already above the middle

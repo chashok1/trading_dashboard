@@ -62,8 +62,10 @@ def test_step1_sell_with_step3_do_nothing_says_so():
     assert verdict.startswith("Below the lowest of the last 5 Trade lines") and "do nothing" in verdict
 
 
-def test_3f_buy_min_label_differs_from_buy_to_min():
-    d = base(step3_id="3f", rr_zone_score=8, td_tn_bb_rr_action=8, low=329.0, last=330.0)
+def test_3f_is_buy_some_and_3h_stays_buy_min():
+    d = base(step3_id="3f", rr_zone_score=9, td_tn_bb_rr_action=9, low=329.0, last=330.0)
+    assert "Buy Some" in explain_technical(d)
+    d = base(step3_id="3h", rr_zone_score=8, td_tn_bb_rr_action=8, trr=340.0, trr_5d_ago=330.0)
     assert "Buy Min" in explain_technical(d)
 
 

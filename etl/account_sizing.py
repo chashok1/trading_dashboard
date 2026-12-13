@@ -6,7 +6,8 @@ Holdings may be added only in summaries. docs/actionable_logic.md (2026-11-25).
   Buy      follows the sources' action for that account: ADD fills up to the account minimum. INCREASE aims for a
            TOTAL position by the Final Call's buy code (2026-12-09, user): Buy Min = the minimum, Buy Some = the middle
            (minimum + half the min-to-max gap = minimum + one unit), Buy More = the maximum. Never sells, never past the
-           maximum; an account already at or above the target buys nothing.
+           maximum; an account already at or above the target buys nothing. An account that does not hold the stock only
+           fills to the minimum, whatever the buy code (2026-12-13, user).
   Sell     SELL ALL sells everything the account holds. SELL SOME sells one unit and stops at the minimum.
            SELL TO MIN sells down to the minimum.
 
@@ -37,7 +38,11 @@ def target_holding(consolidated: Optional[str], held: float, mn: float, mx: floa
     if ca == "ADD":
         return held if (mn > 0 and held >= mn) else max(held, mn)
     if ca == "INCREASE":
-        level = buy_level(code, mn, mx, unit)
+        # 2026-12-13, user: each account on its own -- an account that does not hold the stock only fills to the minimum.
+        if held <= 0:
+            level = mn if mn > 0 else unit
+        else:
+            level = buy_level(code, mn, mx, unit)
         return max(held, min(level, mx) if mx > 0 else level)
     if ca == "REDUCE":
         return held if held <= mn else max(mn, held - unit)
