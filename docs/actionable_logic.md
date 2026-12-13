@@ -1124,3 +1124,9 @@ Replaces the order in the 2026-11-29 table above (all accounts' actions, then Ne
 5. RTA bypass: BUY TO MIN if not held, BUY SOME if held. A reclaim buy caps BUY MORE at BUY SOME and leaves BUY TO MIN alone.
 
 Selling and the Min / Max percentages are unchanged. A held account below the middle that gets BUY MORE still fills to Max in one go.
+
+## 2026-12-13 - Two equal buy steps; Foreign Currency max 8% (user)
+Min and unit are rounded to the nearest $1,000; max = min + 2 steps (where the category has a minimum and a unit). Max NEVER exceeds Max % of the account: the step is the unit, made smaller when two of them would pass it; where there are no steps max is rounded down. Foreign Currency is Min 4% / unit 2% / Max 8% (was 4 / 4 / 12). A holding above the new max is not sold: it is flagged over max and gets no buy. Replaces TASK_156 (round up), which was not built.
+
+### Sizing amount (2026-12-13, same day, user chose "B") -- replaces the rounding sentence above
+For categories with buy steps the percentages apply to the **sizing amount** = account value x size_mult, rounded down to the nearest $100,000 (under $100,000: the value itself). Amounts are then exact (in $500s); max = min + 2 steps. Cash / Other keep the exact value. There is no cushion: an account crossing a $100,000 line moves all its limits at once.

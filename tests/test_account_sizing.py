@@ -57,3 +57,32 @@ def test_buy_codes_aim_for_total_positions():
     assert trade("BM", "INCREASE", 4000)[:2] == (8000, 0.0)       # top up to the max
     assert trade("BS", "INCREASE", 9000) == (0.0, 0.0, "no amount")   # already above the middle
     assert trade("BM", "INCREASE", 12000) == (0.0, 0.0, "at maximum")
+
+
+def test_sizing_base_rounds_down_to_100k():
+    from decimal import Decimal as D
+    from etl.derive_account_size import sizing_base
+    assert sizing_base(D("416067")) == sizing_base(D("444568")) == 400000
+    assert sizing_base(D("341351")) == 300000
+    assert sizing_base(D("400000")) == 400000 and sizing_base(D("399999")) == 300000
+    assert sizing_base(D("57000")) == 57000            # below 100k: the value itself
+
+
+def test_max_is_min_plus_two_steps():
+    from decimal import Decimal as D
+    from etl.derive_account_size import limits
+    assert limits(D("4000"), D("12000"), D("4000")) == (4000, 12000, 4000)
+    assert limits(D("1500"), D("4500"), D("1500")) == (1500, 4500, 1500)     # $500 amounts are kept
+    assert limits(D("0"), D("444568"), D("0")) == (0, 444000, 0)             # Cash: no steps
+    assert limits(D("0"), D("0"), D("556")) == (0, 0, 1000)                  # Other: no steps
+
+
+def test_max_never_exceeds_the_max_percent():
+    from decimal import Decimal as D
+    from etl.derive_account_size import limits, sizing_base
+    assert limits(D("4000"), D("12000"), D("9000")) == (4000, 12000, 4000)   # a bigger unit cannot push max over
+    for value in (900, 3000, 57000, 171000, 444568, 1000000):
+        b = sizing_base(D(value))
+        for lo, hi, unit in (("0.01", "0.03", "0.01"), ("0.005", "0.015", "0.05"), ("0.04", "0.08", "0.02")):
+            mn, mx, _ = limits(b * D(lo), b * D(hi), b * D(unit))
+            assert mn <= mx <= D(value) * D(hi)

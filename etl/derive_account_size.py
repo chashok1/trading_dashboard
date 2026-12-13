@@ -5,8 +5,11 @@ symbol with a sizing category in drv_actionable:
 
     account min/max/unit = category pct x account value x size_mult
 
-rounded to the nearest $1,000 (exactly $500 rounds up; anything above $0
-never goes below $1,000). Raw and rounded amounts are both stored, plus the
+For categories with buy steps (2026-12-13) the percentages apply to the sizing
+amount (value x size_mult rounded down to $100,000, see sizing_base()), giving
+min, step and max = min + 2 steps (see limits()). Other categories are rounded to
+the nearest $1,000, max down. Raw (from the exact value) and final amounts are
+both stored, plus the
 account's own held dollars in the symbol and an over-max flag.
 
 2026-11-25: each row also carries the account's own suggested buy / sell under the Final Call
@@ -40,6 +43,8 @@ log = logging.getLogger(__name__)
 _UNIT_PCT_BASE = Decimal("400000")    # the old fixed base behind units_pct
 _STALE_TRADING_DAYS = 5
 _ONE_K = Decimal("1000")
+_HALF_K = Decimal("500")
+_BASE_STEP = Decimal("100000")
 
 
 def round_to_k(x: Decimal) -> Decimal:
@@ -48,6 +53,48 @@ def round_to_k(x: Decimal) -> Decimal:
         return Decimal(0)
     r = ((x / _ONE_K) + Decimal("0.5")).to_integral_value(rounding=ROUND_FLOOR) * _ONE_K
     return r if r >= _ONE_K else _ONE_K
+
+
+def floor_to_k(x: Decimal) -> Decimal:
+    """Down to the whole $1,000."""
+    if x is None or x <= 0:
+        return Decimal(0)
+    return (x / _ONE_K).to_integral_value(rounding=ROUND_FLOOR) * _ONE_K
+
+
+def floor_to_half_k(x: Decimal) -> Decimal:
+    """Down to the whole $500."""
+    if x is None or x <= 0:
+        return Decimal(0)
+    return (x / _HALF_K).to_integral_value(rounding=ROUND_FLOOR) * _HALF_K
+
+
+def sizing_base(value: Decimal) -> Decimal:
+    """2026-12-13, user: the amount the percentages apply to for stepped categories = account value x multiplier, rounded
+    DOWN to the nearest $100,000 (below $100,000: the value itself). Easy numbers, and never above the real value."""
+    if value < _BASE_STEP:
+        return value
+    return (value / _BASE_STEP).to_integral_value(rounding=ROUND_FLOOR) * _BASE_STEP
+
+
+def is_stepped(mn: Decimal, mx: Decimal, un: Decimal) -> bool:
+    """A category with a minimum, a unit and room between min and max (not Cash / Other)."""
+    return mn > 0 and un > 0 and mx > mn
+
+
+def limits(mn: Decimal, mx: Decimal, un: Decimal) -> tuple[Decimal, Decimal, Decimal]:
+    """(min, max, unit) from the amounts before rounding. 2026-12-13, user: max NEVER exceeds the max %. Stepped
+    categories: max is min + 2 equal steps (Buy Some, Buy More), in $500s; the step is the unit, made smaller when two of
+    them would pass the max. Otherwise (Cash, Other): nearest $1,000, max rounded down."""
+    if not is_stepped(mn, mx, un):
+        cap = floor_to_k(mx)
+        return min(round_to_k(mn), cap), cap, round_to_k(un)
+    cap = floor_to_half_k(mx)
+    rmn = min(floor_to_half_k(mn), cap)
+    step = min(floor_to_half_k(un), floor_to_half_k((mx - rmn) / 2))
+    if step <= 0:          # no room for two steps
+        return rmn, cap, floor_to_half_k(un)
+    return rmn, rmn + 2 * step, step
 
 
 def _dec(v) -> Decimal:
@@ -132,10 +179,14 @@ def account_sizer(session: Session, as_of_date: date):
             base = total * mult
             mn, mx, un = base * pct[0], base * pct[1], base * pct[2]
             h = held.get(sym, Decimal(0))
-            rmx = round_to_k(mx)
+            if is_stepped(mn, mx, un):
+                b = sizing_base(base)
+                rmn, rmx, run = limits(b * pct[0], b * pct[1], b * pct[2])
+            else:
+                rmn, rmx, run = limits(mn, mx, un)
             out.append({
                 "acct": short, "val": total, "mult": mult, "vd": vdate, "mnr": mn, "mxr": mx, "unr": un,
-                "mn": round_to_k(mn), "mx": rmx, "un": round_to_k(un), "held": h,
+                "mn": rmn, "mx": rmx, "un": run, "held": h,
                 "over": bool(rmx > 0 and h > rmx),
             })
         return out

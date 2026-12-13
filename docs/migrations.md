@@ -870,3 +870,6 @@ On the latest day (anchor) the periodic Hedgeye lists (SSS, PS, ETF, II, CALL, G
 
 ## 2026-12-13 - Buy ladder: not held starts at Min, held follows the Technical step
 No schema change. Re-derive the latest date and restart the scheduler and API. See `docs/actionable_logic.md` (2026-12-13).
+
+## 2026-12-13 - Foreign Currency max 8%, max = min + 2 units
+`ref_asset_allocation` Foreign Currency row changed to max 8%, unit 2% (updated in place; `scripts/migrate_asset_alloc_by_class.py` matches). Re-derive the latest date.

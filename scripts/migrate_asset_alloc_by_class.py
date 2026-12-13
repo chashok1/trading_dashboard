@@ -25,7 +25,7 @@ ROWS = [
     ("Exchange Traded Funds",  0.02,  0.06,  0.02),
     ("Fixed Income",           0.04,  0.10,  0.03),
     ("Commodities",            0.01,  0.02,  0.005),
-    ("Foreign Currency",       0.04,  0.12,  0.04),
+    ("Foreign Currency",       0.04,  0.08,  0.02),    # 2026-12-13: max 12% -> 8%
     ("Cash",                   0.0,   1.0,   0.0),
     ("Other",                  0.0,   0.0,   0.00125),
 ]
