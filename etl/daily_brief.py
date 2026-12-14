@@ -216,6 +216,9 @@ def held_line(pos: dict, row: Optional[dict], entry: Optional[dict], anchor: dat
     top = group if group != "hold" else (warned or {}).get("side", "")
     if row.get("is_cash_like"):
         top = ""
+    # 2026-12-13, user: a sell / buy with $0 for this account is listed apart ("Nothing to do"), as on the grid
+    if top in ("sell", "buy") and not warned and size and size.get("computed") is not False and not _num(size.get(top)):
+        top = "zero"
     return {"symbol": sym, "group": group, "top": top, "code": code, "action": action_label(row),
             "held": _money(held), "act": act, "row": row, "notes": [n for n in notes if n]}
 
@@ -236,7 +239,7 @@ def account_blocks(positions: list, rows: dict, today: dict, anchor: date, holid
     """[(account, [line, ...])] -- each account: sells, buys, then holds and unrated, symbols A-Z inside each.
     2026-12-02, user: buys are grouped by action (Buy More, Buy Some, Buy To Min) with Preferred buys first inside each."""
     prefs = prefs or set()
-    order = {"sell": 0, "buy": 1, "": 2}
+    order = {"sell": 0, "buy": 1, "zero": 2, "": 3}
 
     def key(x):
         buy = x["top"] == "buy"
@@ -489,9 +492,13 @@ def build(mode: str, today: Optional[date] = None) -> dict:
     n_sell = len({x["symbol"] for x in held_lines if x["top"] == "sell"})
     n_add = len({x["symbol"] for x in held_lines if x["act"].startswith("Buy ") and x["top"] == "buy"})
     for account, lines in blocks:                                   # 1. each account's sells and buys
-        upper = [x for x in lines if x["top"]]
+        upper = [x for x in lines if x["top"] in ("sell", "buy")]
         if upper:
             sections.append((f"Sells and buys: {account}", "held", upper))
+        idle = [x for x in lines if x["top"] == "zero"]
+        if idle:
+            sections.append((f"Nothing to do: {account} ({len(idle)})", "grey",
+                             [", ".join(f"{x['symbol']} ({x['action']})" for x in idle)]))
     sections.append((f"New adds ({len(buys)})", "new", buys))      # 2. new adds
     extra = extra_today_buys(today_acts, rows)
     if extra:

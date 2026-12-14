@@ -38,6 +38,7 @@ const L = require({json.dumps(str(LAYOUT))});
 const o = {json.dumps({"show": {}, "picked": "", "entries": ENTRIES,
                        "unrated": [{"account": "A", "symbol": "FUND", "value": 5}], **opts})};
 o.codeOf = r => r.code; o.qualifies = r => r.ok;
+if (o.full) o.noRoom = (r, a) => o.full.includes(a + ":" + r.tos_symbol);
 const out = L.build({json.dumps(ROWS)}, o).map(s => [s.key, s.groups.map(g =>
   [g.key, g.items.map(i => i.row.tos_symbol).concat(g.unrated.map(u => u.symbol))])]);
 console.log(JSON.stringify(out));
@@ -89,3 +90,10 @@ def test_picked_account_limits_the_account_sections_but_not_new_adds():
     assert list(out["act"]) == ["act:B"]
     assert list(out["hold"]) == ["hold:B"]
     assert out["new"] == {"new": ["MORE", "MIN", "/FUT", "NOPE"]}
+
+
+def test_zero_amount_rows_get_their_own_section_per_account_unless_todays_actions_differs():
+    out = _build(full=["A:SEL", "B:WRN"])
+    assert out["act"] == {"act:A": ["BUY"], "act:B": ["SEL", "WRN"]}       # WRN has a warning, so it stays
+    assert out["zero"] == {"zero:A": ["SEL"]}                             # SEL is full in A only
+    assert _group_order(full=["A:SEL"]) == ["act:A", "zero:A", "hold:A", "act:B", "hold:B", "new"]

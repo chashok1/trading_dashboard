@@ -1130,3 +1130,18 @@ Min and unit are rounded to the nearest $1,000; max = min + 2 steps (where the c
 
 ### Sizing amount (2026-12-13, same day, user chose "B") -- replaces the rounding sentence above
 For categories with buy steps the percentages apply to the **sizing amount** = account value x size_mult, rounded down to the nearest $100,000 (under $100,000: the value itself). Amounts are then exact (in $500s); max = min + 2 steps. Cash / Other keep the exact value. There is no cushion: an account crossing a $100,000 line moves all its limits at once.
+
+## 2026-12-13 - "Nothing to do" section per account (user)
+A sell or buy with $0 for that account goes in a closed section under that account's sells and buys, each row showing why. Rows that Today's actions disagrees with, unknown amounts and accounts without limits stay in the main list. The daily brief lists them in one grey line per account.
+
+## 2026-12-14: Held/Act$ column, level with the Action button
+
+- Column `POS$ / AMT$` renamed `Held/Act$`: Act $ on top, then held $ (by account), then Min / Max / Unit for the row's account (blank when no account applies).
+- Room / Plan lines are ordered: This stock, sector, asset class (or cash), any other tighter limit.
+- Without an active plan the Min / Max line moved from Room / Plan to Held/Act$.
+- `_alignAnchorBoxes` gives each row's anchor boxes one height, so the first lines stay level.
+- Done popup: call line (call, amount or why $0, holding, Min / Max / Unit), then one dropdown: the six actions with their amounts for the chosen account, plus Custom buy / Custom sell. Opens on the call (no call: held = Custom sell, else Custom buy); typing an amount switches to Custom on the same side. The chosen action is what gets logged (custom logs the Final Call). Focus mode shows the same fields inside its card (no second popup); its Done / Skip / Snooze buttons and keys use them, and an x at the top closes it.
+
+## 2026-12-14: stock sizes raised
+
+- Min / Max / Unit: Stocks 2/4/1%, Stocks (Low beta) 2/6/2%, Stocks (Call/RR only) 1/3/1%. Other types unchanged. Previous rows: `data/ref_asset_allocation_backup_2026-12-14.csv`.

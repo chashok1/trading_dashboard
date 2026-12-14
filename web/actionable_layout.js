@@ -1,4 +1,4 @@
-/* Actionable grid order (2026-11-29): each account's sells and buys, then new adds (followed by the other stocks
+/* Actionable grid order (2026-11-29): each account's sells and buys, its "nothing to do" ($0) rows, then new adds (followed by the other stocks
  * nobody holds, marked other), then each account's holds. Pure functions (no DOM) so they can be tested with node. The daily brief email uses the
  * same order (etl/daily_brief.py) -- keep the two in step. See docs/actionable_logic.md. */
 (function (root) {
@@ -60,6 +60,7 @@
   }
 
   /* rows: already filtered and sorted. o: {codeOf(r), qualifies(r), picked: account short name or '',
+   * noRoom(r, account, side): true when this account's amount is $0 (optional; such rows go in a closed 'zero' section),
    * planned: {account: [symbols with a planned buy]}, show: {sell, buy, neu, hold} (a part shows unless false), entries: todaysEntries(), unrated: [{account, symbol, value}]}.
    * Returns [{key, groups: [{key, title, items: [{row, account, warn, side, other}], unrated: []}]}]. */
   function build(rows, o) {
@@ -100,11 +101,14 @@
     const section = (key, groups) => { if (groups.length) sections.push({ key: key, groups: groups }); };
     // 2026-12-10, user: account by account -- each account's sells and buys, then its own holds -- and New adds last.
     // (Section keys repeat: one 'act' and one 'hold' section per account; every consumer goes by key, never by position.)
-    const actFor = a => {
+    // 2026-12-13, user: a sell or buy this account has $0 to do on goes in its own closed section. A row that Today's
+    // actions disagrees with stays in the main list.
+    const idle = (a, i) => !!o.noRoom && !i.warn && o.noRoom(i.row, a, i.side);
+    const actFor = (a, wantIdle) => {
       const g = {
-        key: 'act:' + a, title: a, unrated: [],
+        key: (wantIdle ? 'zero:' : 'act:') + a, title: a, unrated: [],
         items: ['sell', 'buy'].filter(show).reduce((all, s) => {
-          const part = (top[a] || []).filter(i => i.side === s);
+          const part = (top[a] || []).filter(i => i.side === s && idle(a, i) === wantIdle);
           return all.concat(s === 'buy' ? prefFirst(part, i => String(o.codeOf(i.row) || '').toUpperCase(), isPref) : part);
         }, []),
       };
@@ -112,7 +116,8 @@
     };
     const names = Array.from(new Set(Object.keys(top).concat(Object.keys(holds), Object.keys(unrated)))).sort();
     for (const a of names) {
-      section('act', actFor(a));
+      section('act', actFor(a, false));
+      section('zero', actFor(a, true));
       if (show('hold') && (holds[a] || unrated[a])) section('hold', [{ key: 'hold:' + a, title: a, items: holds[a] || [], unrated: unrated[a] || [] }]);
     }
     if (show('neu')) {

@@ -2173,6 +2173,10 @@ function _layoutSections(rows) {
     show: { sell: f.chk_sell, buy: f.chk_buy, neu: f.chk_new, hold: f.chk_hold },
     entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: unrated, planned: planned,
     pref: state.prefBuys,       // 2026-12-02: Builder's Preferred buys go first inside each action
+    noRoom: (r, account, side) => {        // 2026-12-13: $0 for this account; unknown amounts and accounts without limits stay
+      const a = (r.account_sizes || []).find(x => x.name === account);
+      return !!a && a.computed !== false && !_acctTradeAmt(a, side);
+    },
   });
 }
 
@@ -3896,6 +3900,12 @@ function initSourcePopover() {
       }
       return;
     }
+    const sizeEl = e.target.closest('[data-sizepop]');
+    if (sizeEl) {
+      const r = state.rows.find(x => x.tos_symbol === sizeEl.dataset.sizepop);
+      if (r) _showDataPop(sizeEl, _buildSizePopHtml(r, sizeEl.dataset.sizeacct, sizeEl.dataset.sizenote));
+      return;
+    }
     const signalEl = e.target.closest('[data-signalpop]');
     if (signalEl) {
       const r = state.rows.find(x => x.tos_symbol === signalEl.dataset.signalpop);
@@ -3908,7 +3918,7 @@ function initSourcePopover() {
     }
   };
   const _onOut = (e) => {
-    if (e.relatedTarget && e.relatedTarget.closest('[data-srcpop],[data-volpop],[data-ivpop],[data-macropop],[data-scorespop],[data-notespop],[data-pvvpop],[data-livepop],[data-signalpop],[data-actionpop]')) return;
+    if (e.relatedTarget && e.relatedTarget.closest('[data-srcpop],[data-volpop],[data-ivpop],[data-macropop],[data-scorespop],[data-notespop],[data-pvvpop],[data-livepop],[data-signalpop],[data-actionpop],[data-sizepop]')) return;
     // 2026-10-22, user: an Action popup stays open while the mouse is on it.
     if (_popInteractive()) {
       if (e.relatedTarget && e.relatedTarget.closest('#sourcePop')) return;
@@ -4348,6 +4358,24 @@ function _gridActHtml(r) {
   }
   return `<span class="amt-primary" ${col}>${act(r._amt)}</span>`;
 }
+// 2026-12-14, user: this stock's Min / Max / Unit for the row's account (blank when no account applies).
+function _sizeLineHtml(r) {
+  const sn = r._ctxAcct || _pickedAccountShort();
+  const a = sn ? (r.account_sizes || []).find(x => x.name === sn) : null;
+  if (!a || a.computed === false || !(a.max > 0)) return '';
+  const v = [a.min, a.max, a.unit].map(n => _amtK(Number(n) || 0));
+  return `<div style="font-size:9px;color:#64748b;white-space:nowrap;" >${escapeHtml(v.join(' / '))}</div>`;
+}
+// The Held/Act$ hover (_buildSizePopHtml): only when one account applies and the stock has a maximum there.
+function _sizePopAttrs(r) {
+  if (!_sizeLineHtml(r)) return '';
+  const sn = r._ctxAcct || _pickedAccountShort();
+  const a = (r.account_sizes || []).find(x => x.name === sn);
+  const side = finalCall(r).side;
+  const note = r._amt_noroom || r._amt_acct != null ? 'Plan limit: ' + r._amt_acct_why
+    : ((side === 'buy' || side === 'sell') && !_acctTradeAmt(a, side) ? '$0 now: ' + _zeroWhy(a, side) : '');
+  return ` data-sizepop="${escapeHtml(r.tos_symbol)}" data-sizeacct="${escapeHtml(sn)}" data-sizenote="${escapeHtml(note)}"`;
+}
 function _applyAcctColsVisibility() {
   let st = document.getElementById('acctColsStyle');
   if (!st) { st = document.createElement('style'); st.id = 'acctColsStyle'; document.head.appendChild(st); }
@@ -4450,6 +4478,12 @@ function _ownPlanHtmlBase(x, tol) {
   const head = none ? main('No buy', bad ? '#b45309' : '#64748b') : main((planned ? 'Buy ' : 'Can buy ') + _planUsd(buy), bad ? '#b45309' : '#15803d');
   return wrap(head + side(note, bad || x.not_in_plan ? '#b45309' : (x.in_plan ? '#2563eb' : '')), tip);
 }
+// 2026-12-14, user: labels line up down the rows -- every row uses the same fixed label and room widths, from the left
+// (long group names are shortened in _groupName to fit). Centring each row's own grid made the labels wander.
+function _roomGrid(body, tip) {
+  return `<div${tip ? ' title="' + tip + '"' : ''} style="display:grid;width:100%;grid-template-columns:58px 70px max-content;column-gap:6px;justify-content:start;`
+    + `text-align:left;align-items:baseline;justify-items:start;font-size:11px;line-height:1.35;white-space:nowrap;">${body}</div>`;
+}
 // 2026-12-03, user: words with the room figure. tol = a miss this small counts as nothing left / at the limit.
 function _roomWords(left, cash, tol) {
   if (cash) return left <= tol ? 'no cash' : _planUsd(left) + ' left';
@@ -4459,7 +4493,7 @@ function _roomWords(left, cash, tol) {
 function _roomPlanHtml(x, doneHtml, value) {
   const tol = Math.min(500, 0.005 * (value || 0)) || 500;
   const own = _ownPlanHtml(x, tol) + (doneHtml || '');
-  if (_canBuy(x) == null) return own || '<span style="color:#9ca3af">-</span>';
+  if (_canBuy(x) == null) return own ? _roomGrid('<span style="color:#9ca3af;">This stock</span><span></span><span>' + own + '</span>') : '<span style="color:#9ca3af">-</span>';
   const levels = _chainLevels(x), tight = _tightLine(x);
   const row = (label, num, bold, third, tip) => `<span style="color:#9ca3af;">${escapeHtml(label)}</span>`
     + `<span style="color:${num.startsWith('over') ? '#b91c1c' : '#1f2937'};${bold ? 'font-weight:700;font-size:12px;' : ''}" title="${tip}">${escapeHtml(num)}</span>`
@@ -4467,33 +4501,31 @@ function _roomPlanHtml(x, doneHtml, value) {
   // 2026-12-03, user: these lines show only the room (planned totals are in the hover). An asset class over its target is
   // still said, on the top line; it is not assigned to any stock.
   const co = x.cls_over ? `<span style="color:#b45309;" title="${_hoverAttr([_groupName(x.cls_over.cls) + ' is over its target by ' + _planUsd(x.cls_over.by), 'No stock is chosen to be sold: set a lower Target in the Builder'])}">${escapeHtml(_groupName(x.cls_over.cls))} over ${_planUsd(x.cls_over.by)}</span>` : '';
-  const body = levels.map((l, i) => row(_levelName(l), _roomWords(_remaining(l), l.kind === 'cash', tol), l === tight, i === 0 ? co : '', _hoverAttr([_levelTip(l)]))).join('')
-    + (x.over_max > 0
+  // 2026-12-14, user: this stock first (level with the Action button), then its sector, then the asset class (or cash)
+  const rank = l => l.kind === 'sector' ? 0 : (l.kind === 'cls' || l.kind === 'cash' ? 1 : 2);
+  const groups = levels.slice().sort((a, b) => rank(a) - rank(b))
+    .map(l => row(_levelName(l), _roomWords(_remaining(l), l.kind === 'cash', tol), l === tight, l === levels[0] ? co : '', _hoverAttr([_levelTip(l)]))).join('');
+  const body = (x.over_max > 0
       ? row('This stock', 'over ' + _planUsd(x.over_max), tight === 'own', own, _hoverAttr(['You hold ' + _planUsd(x.over_max) + " more than this stock's maximum"]))
       : row('This stock', x.stock == null ? 'no limit' : (x.stock <= tol ? 'at max' : _planUsd(x.stock) + ' left'), tight === 'own', own,
-        _hoverAttr([x.stock == null ? 'No per-stock limit' : _planUsd(x.stock) + ' to its own maximum'])));
-  // 2026-12-03, user: no wrapping -- label, room and instruction stay on one line, close together and centred in the column
-  // (fixed minimums keep them lined up down the rows); the column is as wide as its longest line.
-  return `<div style="display:grid;width:100%;grid-template-columns:62px minmax(84px,max-content) minmax(140px,max-content);column-gap:8px;justify-content:center;text-align:left;align-items:baseline;justify-items:start;`
-    + `font-size:11px;line-height:1.35;white-space:nowrap;">${body}</div>`;
+        _hoverAttr([x.stock == null ? 'No per-stock limit' : _planUsd(x.stock) + ' to its own maximum']))) + groups;
+  return _roomGrid(body);
 }
 // 2026-12-03, user: an account with no active plan shows this stock's own Min / Max (drv_account_size) and says "no plan".
 // Cash and the class / sector limits are not checked, so there is no Buy / Sell instruction here.
 function _noPlanHtml(a, value) {
   const note = '<span style="color:#64748b;font-size:10px;">no plan</span>';
-  if (!a || !(a.max > 0)) return note;
+  const label = t => `<span style="color:#9ca3af;">${t}</span>`;
+  if (!a || !(a.max > 0)) return _roomGrid(label('This stock') + '<span></span>' + note);
   const tol = Math.min(500, 0.005 * (value || 0)) || 500;
   const left = a.max - (a.held || 0);
   const words = left < -tol ? 'over ' + _planUsd(-left) : (left <= tol ? 'at max' : _planUsd(left) + ' left');
   const tip = _hoverAttr(['This account has no active plan', 'You hold ' + _planUsd(a.held || 0) + '; the room is up to this stock\'s own maximum only', 'Cash and stock-type / sector limits are not checked']);
-  const label = t => `<span style="color:#9ca3af;">${t}</span>`;
-  return `<div title="${tip}" style="display:grid;width:100%;grid-template-columns:62px minmax(84px,max-content) minmax(140px,max-content);column-gap:8px;justify-content:center;text-align:left;align-items:baseline;justify-items:start;font-size:11px;line-height:1.35;white-space:nowrap;">`
-    + label('This stock') + `<span style="color:${left < -tol ? '#b91c1c' : '#1f2937'};">${escapeHtml(words)}</span>` + note
-    + label('Min / Max') + `<span style="color:#1f2937;">${escapeHtml(_planUsd(a.min || 0) + ' / ' + _planUsd(a.max))}</span><span></span></div>`;
+  return _roomGrid(label('This stock') + `<span style="color:${left < -tol ? '#b91c1c' : '#1f2937'};">${escapeHtml(words)}</span>` + note, tip);
 }
 // The short name of a stock's tightest group limit.
 function _groupName(b) {
-  const short = { Equities: 'Stocks', 'Fixed Income': 'Bonds', 'Cash to spend': 'Cash' };
+  const short = { Equities: 'Stocks', 'Fixed Income': 'Bonds', 'Cash to spend': 'Cash', Commodities: 'Commod', 'Foreign Currency': 'FX', 'Digital Assets': 'Crypto' };
   return short[b] || String(b || '').replace(/ favored \(Bull\)/, '') || 'Group';
 }
 function _acctWhy(b) { return b === 'Cash to spend' ? 'no cash' : (b === "The stock's own Max" ? 'own max' : String(b || '').replace(/ favored \(Bull\)/, '') + ' full'); }
@@ -5467,6 +5499,15 @@ function renderGrid() {
   }
   state.visibleRows = Array.from(visible);
   _fitSourcesCol();
+  _alignAnchorBoxes(tb);
+}
+
+// 2026-12-14, user: the Action button, Act $ and the This stock line sit level. Cells are middle-aligned, so every
+// .hdr-anchor-box of a row gets the row's tallest height. All heights are read first, then written (one reflow).
+function _alignAnchorBoxes(tb) {
+  const rows = Array.from(tb.rows, tr => Array.from(tr.querySelectorAll('.hdr-anchor-box')));
+  const tallest = rows.map(boxes => boxes.reduce((m, b) => Math.max(m, b.offsetHeight), 0));
+  rows.forEach((boxes, i) => { if (tallest[i]) boxes.forEach(b => { b.style.minHeight = tallest[i] + 'px'; }); });
 }
 
 // 2026-12-03, user: Sources narrowed to 60% of its natural width; the room it frees is shared by the first five columns and
@@ -5502,6 +5543,9 @@ function _groupOpen(key, section) {
   if (state.secOpen[key] !== undefined) return state.secOpen[key];
   if (section === 'act' || section === 'new') return true;
   const f = state.filters;
+  if (section === 'zero') {                 // $0 rows stay closed unless the user is looking for particular stocks
+    return !!(f.symbol_search || (f.symbols_multi && f.symbols_multi.length) || f.watch_only || f.act_only || f.plan_only);
+  }
   const holdOnly = f.chk_hold && !f.chk_sell && !f.chk_buy && !f.chk_new;
   if (f.account || holdOnly || f.symbol_search || (f.symbols_multi && f.symbols_multi.length) || f.watch_only) return true;
   return !!(f.act_only || f.plan_only);
@@ -5522,7 +5566,7 @@ function _bandRowEl(html, cssText) {
 function _groupRowEl(g, section, open, summary) {
   const count = side => g.items.filter(i => i.side === side).length;
   let counts;
-  if (section === 'act') {
+  if (section === 'act' || section === 'zero') {
     counts = [['sell', 'sell'], ['buy', 'buy']].filter(([s]) => count(s)).map(([s, w]) => `${count(s)} ${w}`).join(' · ');
   } else if (section === 'new') {
     const others = g.items.filter(i => i.other).length;
@@ -5534,7 +5578,7 @@ function _groupRowEl(g, section, open, summary) {
     // width:0 + min-width:100% keeps a long header line from widening the table
     `<div style="display:flex;align-items:center;width:0;min-width:100%;"><span style="flex:none;">`
     + `<span style="display:inline-block;width:14px;">${open ? '&#9660;' : '&#9654;'}</span>`
-    + `${escapeHtml(g.title)}${section === 'hold' ? ' holds' : ''} <span style="font-weight:400;color:#64748b;">(${counts})</span></span>`
+    + `${escapeHtml(g.title)}${section === 'hold' ? ' holds' : section === 'zero' ? ' &ndash; nothing to do' : ''} <span style="font-weight:400;color:#64748b;">(${counts})</span></span>`
     + (summary || '')
     + `<button type="button" class="grp-copy-btn" style="flex:none;margin-left:auto;cursor:pointer;border:1px solid #cbd5e1;`
     + `background:#fff;border-radius:3px;font-size:11px;padding:0 5px;" title="Copy the symbols in this section">&#10697;</button></div>`,
@@ -5635,6 +5679,10 @@ function _rowEl(r, ctx) {
       ? `<div style="font-size:9px;font-weight:700;color:#b45309;cursor:help;white-space:nowrap;" title="${escapeHtml(
           '• Today\'s actions' + (warn.listedOn ? ' (' + warn.listedOn + ' list)' : '') + ' says something else\n• ' + warn.text)}">`
         + `⚠ Today: ${warn.side === 'sell' ? 'sell' : 'buy'}</div>`
+      : '';
+    const idleHtml = ctx && ctx.section === 'zero'
+      ? `<div style="font-size:9px;color:#64748b;white-space:nowrap;">${escapeHtml(_zeroWhy(
+          (r.account_sizes || []).find(a => a.name === ctx.account), finalCall(r).side))}</div>`
       : '';
 
     // TrTnBBRskRng cell: run action through actionDisplay; attach rr-action-cell for hover tooltip
@@ -5737,7 +5785,7 @@ function _rowEl(r, ctx) {
     const _hReason = _hiddenReason(r);
     tr.innerHTML = `
       <td data-col="bulk" style="padding:4px 4px; text-align:center; line-height:1.5;">
-        <button type="button" class="row-act-btn${r._actionInfo ? ' row-act-done' : ''}" data-sym="${escapeHtml(r.tos_symbol)}" title="Done / Skip / Snooze this stock, with an amount if it is part of a planned buy or sell">&#10003;</button>
+        <button type="button" class="row-act-btn${r._actionInfo ? ' row-act-done' : ''}" data-sym="${escapeHtml(r.tos_symbol)}" data-acct="${escapeHtml(r._ctxAcct || '')}" title="Done / Skip / Snooze this stock, with an amount if it is part of a planned buy or sell">&#10003;</button>
         <div>${r.conviction_hold
           ? `<span class="lt-quick-btn lt-scope-btn lt-scope-active" data-sym="${escapeHtml(r.tos_symbol)}" title="Long-term conviction ${r.conviction_direction === 'AVOID' ? 'avoid' : r.conviction_direction === 'PIPELINE' ? 'pipeline (plan to buy)' : 'hold'} — ${escapeHtml(r.conviction_note || '')}\n\nClick to view/close.">${_convictionDirIcon(r.conviction_direction)}</span>`
           : `<span class="lt-quick-btn lt-scope-btn" data-sym="${escapeHtml(r.tos_symbol)}" title="Add a long-term conviction note (analyst call note) — a reminder only. Hold badges this row so a SELL/REDUCE signal doesn't get mistaken for a reason to abandon the thesis; Avoid badges it so a BUY/ADD/INCREASE signal doesn't get mistaken for a reason to chase it. Doesn't suppress or change the signal itself.">🔭</span>`}</div>
@@ -5782,15 +5830,17 @@ function _rowEl(r, ctx) {
             : ''}
           ${hitRateBadge ? '<div style="margin-top:1px;">' + hitRateBadge + '</div>' : ''}
           ${_actionTagHtml(r)}
-          ${warnHtml}
+          ${warnHtml}${idleHtml}
           ${otherHtml}
           ${ctx && ctx.planned ? '<div style="font-size:9px;color:#2f6b45;white-space:nowrap;" title="The Builder plan buys this; the account does not own it yet">planned buy</div>' : ''}
         </div>
       </td>
       <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}</div>${_holdReasonHtml(r)}</td>
       <td data-col="amt" class="num">
+        <div class="hdr-anchor-box"${_sizePopAttrs(r)}>
+        <div class="amt-act">${_sizePopAttrs(r) ? _gridActHtml(r).replace(/ title="[^"]*"/g, '') : _gridActHtml(r)}</div>
         <div style="font-size:11px; color:#475569;" ${r.held_accounts ? `title="${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).title : 'Held in: ' + _heldAccountsDisplay(r.held_accounts))}"` : ''}>${posStr || '<span style="color:#cbd5e1;">—</span>'}${r.held_accounts && !r._ctxAcct ? `<div style="font-size:8px;line-height:1.2;color:#94a3b8;white-space:normal;">${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).line : _heldAccountsDisplay(r.held_accounts))}</div>` : ''}</div>
-        ${_gridActHtml(r)}
+        ${_sizeLineHtml(r)}
         ${r.stop_signal ? (
           // 2026-08-12: color by the SIGN of stop_signal itself (TD STM/TN SA
           // = sell = red, TD BM/TD BMN = buy = green), not r.stop_breached --
@@ -5801,8 +5851,9 @@ function _rowEl(r, ctx) {
             ? `<div style="font-size:9px;color:#dc2626;font-weight:700;white-space:nowrap;" title="Price just crossed below its ${r.stop_signal === 'TN SA' ? 'Trend' : 'Trade'} line (prior 3 days above, today below)">${escapeHtml(r.stop_signal)}</div>`
             : `<div style="font-size:9px;color:#16a34a;white-space:nowrap;" title="Price just crossed above its Trade line (prior 3 days below, today above)${r.stop_signal === 'TD BM' ? ', and is also above its Trend line today' : ' (still at/below its Trend line today)'}">${escapeHtml(r.stop_signal)}</div>`
         ) : ''}
+        </div>
       </td>
-      <td data-col="apl" class="num" style="padding:4px 6px; white-space:nowrap;">${_acctCellHtml(r, 'apl')}</td>
+      <td data-col="apl" class="num" style="padding:4px 6px; white-space:nowrap;"><div class="hdr-anchor-box">${_acctCellHtml(r, 'apl')}</div></td>
       <td data-col="macro" style="padding:4px 6px; text-align:center;"><div class="hdr-anchor-box">${macroCellHtml(r)}</div></td>
       <td data-col="pvv" style="padding:4px 6px; text-align:center; white-space:nowrap;">${_pvvCellHtml(r)}</td>
       <td data-col="live" style="padding:4px 6px; text-align:center; white-space:nowrap;">${_liveCellHtml(r)}</td>
@@ -5888,52 +5939,125 @@ async function _recordPlanDone(sym, ask, amtOverride) {
   return true;
 }
 // 2026-11-20, user: one button per row (replaces the checkbox) opens a popup for THAT stock: Done (with the amount, if the plan buys or sells it), Skip or Snooze.
-function _openRowActPopup(sym) {
+// host: Focus mode shows the same fields inside its own card (its buttons call the returned done / skip / snooze);
+// without a host they open as the popup with its own buttons. onDone runs after Done / Skip / Snooze.
+function _openRowActPopup(sym, rowAcct, onDone, host) {
   const row = state.allRows.find(r => r.tos_symbol === sym);
   if (!row) return;
   const old = document.getElementById('rowActPop'); if (old) old.remove();
   const picked = _roomAccountShort();
   const accts = Array.from(new Set((state.allAccounts || []).map(a => a.short_name).filter(Boolean)));
-  const defAcct = picked || ((state.plan && state.plan.accounts && state.plan.accounts[0] && state.plan.accounts[0].account) || accts[0] || '');
+  const defAcct = picked || rowAcct || ((state.plan && state.plan.accounts && state.plan.accounts[0] && state.plan.accounts[0].account) || accts[0] || '');
   const x = picked && state.acctRoom && state.acctRoom.data && (state.acctRoom.data.rows || {})[sym];
   const planned = x ? (x.planned > 0 ? 'BUY' : (x.planned_sell > 0 ? 'SELL' : '')) : '';
-  const sellish = ['REMOVE', 'REDUCE'].includes(String(row.consolidated_action || '').toUpperCase());
-  const side0 = planned || (sellish ? 'SELL' : 'BUY');
-  // 2026-11-20, user: the Done amount starts at the Actionable suggested trade (AMT$ from the Min / Unit sizing rules), held down to what the plan still allows
-  // (the planned amount left, and the room the plan's Max / limits leave). It is only a starting point: type what you really did. The suggestion is saved with it.
-  const _fcc = String(row.final_code || '').toUpperCase(), _ca = String(row.consolidated_action || '').toUpperCase();
-  const sug = (['BM', 'BS', 'BMN', 'SS', 'STM', 'SA'].includes(_fcc) || ['ADD', 'INCREASE', 'REDUCE', 'REMOVE'].includes(_ca)) ? (Number(row._amt) || 0) : 0;
-  const planLeft = planned ? (planned === 'BUY' ? x.planned : x.planned_sell) : null;
-  let amt0 = sug > 0 ? sug : (planLeft != null ? planLeft : 0);
-  let capWhy = '';
-  if (sug > 0 && planLeft != null && planLeft < amt0) { amt0 = planLeft; capWhy = 'the plan has only ' + _planUsd(planLeft) + ' left'; }
-  if (sug > 0 && side0 === 'BUY' && x && x.max != null && x.max < amt0) { amt0 = Math.max(0, x.max); capWhy = 'room is ' + _planUsd(x.max) + (x.binding ? ' (' + x.binding + ')' : ''); }
-  const sugLine = sug > 0 ? '<div style="margin:2px 0;font-size:11px;color:#6b7280;">Suggested trade ' + _planUsd(sug) + (capWhy ? ' - filled with ' + _planUsd(amt0) + ' because ' + escapeHtml(capWhy) : '') + '.</div>' : '';
-  const ov = document.createElement('div');
-  ov.id = 'rowActPop';
-  ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:9999;display:flex;align-items:center;justify-content:center;';
+  // 2026-12-14, user: Bought / Sold follows the Final Call. With no buy or sell call: held stocks open on Sold, stocks not held
+  // (new adds) on Bought. "Held" = in the row's (or picked) account.
+  const heldIn = rowAcct || picked;
+  const held = (Array.isArray(row.held_by_account) ? row.held_by_account : []).some(h => Number(h.qty) > 0 && (!heldIn || h.name === heldIn));
+  const fc = finalCall(row);
+  const side0 = fc.side === 'buy' ? 'BUY' : fc.side === 'sell' ? 'SELL' : (held ? 'SELL' : 'BUY');
+  // The call line: the call, its amount in the chosen account (or why there is none), then that account's holding and sizes.
+  const callLine = acct => {
+    const trading = fc.side === 'buy' || fc.side === 'sell';
+    const a = (row.account_sizes || []).find(z => z.name === acct);
+    const name = !fc.feasible || fc.confidence === 'none' ? '—' : (fc.label || actionText(fc));
+    let head = 'Call: <b style="color:' + _rowActColor(row) + '">' + escapeHtml(name), tail = '', sizes = '';
+    if (a && a.computed !== false) {
+      if (trading) {
+        const amt = _acctTradeAmt(a, fc.side);
+        head += ' · ' + _planUsd(amt);
+        if (!amt) tail = ', ' + escapeHtml(_zeroWhy(a, fc.side));
+      }
+      sizes = '<div style="font-size:11px;color:#6b7280;">Holds ' + _planUsd(Number(a.held) || 0)
+        + (a.max > 0 ? ' · Min ' + _planUsd(a.min) + ' / Max ' + _planUsd(a.max) + ' / Unit ' + _planUsd(a.unit) : '') + '</div>';
+    }
+    return head + '</b>' + (acct ? ' in ' + escapeHtml(acct) : '') + tail + sizes;
+  };
+  // 2026-12-14, user: one dropdown with every action and its amount for the chosen account, plus custom buy / sell.
+  const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['CBUY', 'Custom buy'], ['CSELL', 'Custom sell']];
+  const sideOf = act => ['BMN', 'BS', 'BM', 'CBUY'].includes(act) ? 'BUY' : 'SELL';
+  const callCode = String(fc.code || '').toUpperCase();
+  const act0 = (fc.side === 'buy' || fc.side === 'sell') && ACTS.some(o => o[0] === callCode) ? callCode : (side0 === 'BUY' ? 'CBUY' : 'CSELL');
+  const sizeOf = acct => (row.account_sizes || []).find(a => a.name === acct);
+  // The amount of one action in one account; null = not known. The call's own amount is the screen's (etl/account_sizing.py).
+  const actAmt = (act, acct) => {
+    const size = sizeOf(acct);
+    if (!size || size.computed === false || act.startsWith('C')) return null;
+    if (act === callCode && (fc.side === 'buy' || fc.side === 'sell')) return _acctTradeAmt(size, fc.side);
+    const sells = act === 'SS' || act === 'STM' || act === 'SA';
+    if (!sells && !(size.max > 0)) return null;
+    return _callAmounts(size, row.consolidated_action, Number(size.held) || 0)[act];
+  };
+  const actOptions = (acct, chosen) => ACTS.map(([code, label]) => {
+    const v = actAmt(code, acct);
+    return '<option value="' + code + '"' + (code === chosen ? ' selected' : '') + '>' + label + (v == null ? '' : ' · ' + _planUsd(v)) + '</option>';
+  }).join('');
+  // The amount box is only a starting point: type what you really did. It is held down to the planned amount left and, for a
+  // buy, the room the plan leaves. The call's own suggestion is saved with the record.
+  const fill = (act, acct) => {
+    const side = sideOf(act), size = sizeOf(acct);
+    const sug = size && fc.side === side.toLowerCase() ? _acctTradeAmt(size, fc.side) : 0;
+    const planLeft = x && acct === picked ? Number(side === 'BUY' ? x.planned : x.planned_sell) || 0 : 0;
+    const own = actAmt(act, acct);
+    let amt = own == null ? planLeft : own, why = '';
+    if (own > 0 && planLeft > 0 && planLeft < amt) { amt = planLeft; why = 'the plan has only ' + _planUsd(planLeft) + ' left'; }
+    if (own > 0 && side === 'BUY' && x && acct === picked && x.max != null && x.max < amt) { amt = Math.max(0, x.max); why = 'room is ' + _planUsd(x.max) + (x.binding ? ' (' + x.binding + ')' : ''); }
+    return { sug, amt, note: why ? 'Filled with ' + _planUsd(amt) + ' because ' + why + '.' : '' };
+  };
+  const first = fill(act0, defAcct);
+  const ov = host || document.createElement('div');
+  if (!host) {
+    ov.id = 'rowActPop';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:9999;display:flex;align-items:center;justify-content:center;';
+  }
   const sel = 'padding:2px 4px;font-size:12px;';
   const planLine = planned
-    ? '<div style="margin:6px 0 4px;font-size:12px;">Plan (' + escapeHtml(picked) + '): <b>' + (planned === 'BUY' ? 'Buy' : 'Sell') + ' ' + _planUsd(planLeft) + '</b> still to do.</div>'
+    ? '<div style="margin:6px 0 4px;font-size:12px;">Plan (' + escapeHtml(picked) + '): <b>' + (planned === 'BUY' ? 'Buy' : 'Sell') + ' ' + _planUsd(planned === 'BUY' ? x.planned : x.planned_sell) + '</b> still to do.</div>'
     : '<div style="margin:6px 0 4px;font-size:12px;color:#6b7280;">Nothing is planned for this stock' + (picked ? ' in ' + escapeHtml(picked) : '') + '. You can still record what you did.</div>';
-  ov.innerHTML = '<div style="background:#fff;border-radius:10px;padding:14px 16px;min-width:340px;max-width:440px;box-shadow:0 10px 30px rgba(0,0,0,.25);">'
-    + '<div style="font-size:14px;font-weight:700;">' + escapeHtml(sym) + ' <span style="font-weight:400;color:#6b7280;font-size:12px;">' + escapeHtml(row.consolidated_action || '') + '</span></div>'
-    + planLine + sugLine
+  const listWord = '<span style="font-weight:400;color:#6b7280;font-size:12px;">' + escapeHtml(row.consolidated_action ? 'List: ' + row.consolidated_action : '') + '</span>';
+  ov.innerHTML = (host ? '<div style="text-align:left;">' + listWord
+      : '<div style="background:#fff;border-radius:10px;padding:14px 16px;min-width:340px;max-width:440px;box-shadow:0 10px 30px rgba(0,0,0,.25);">'
+        + '<div style="font-size:14px;font-weight:700;">' + escapeHtml(sym) + ' ' + listWord + '</div>')
+    + '<div id="rapCall" style="margin:6px 0 2px;font-size:13px;">' + callLine(defAcct) + '</div>'
+    + planLine + '<div id="rapSug" style="margin:2px 0;font-size:11px;color:#6b7280;">' + escapeHtml(first.note) + '</div>'
     + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:12px;">'
     + (picked ? '' : '<select id="rapAcct" style="' + sel + '">' + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + '</option>').join('') + '</select>')
-    + (planned ? '<b>' + (planned === 'BUY' ? 'Bought' : 'Sold') + '</b>' : '<select id="rapSide" style="' + sel + '"><option value="BUY"' + (side0 === 'BUY' ? ' selected' : '') + '>Bought</option><option value="SELL"' + (side0 === 'SELL' ? ' selected' : '') + '>Sold</option></select>')
-    + ' $ <input type="number" id="rapAmt" min="0" step="100" value="' + (amt0 > 0 ? Math.round(amt0) : '') + '" placeholder="amount" style="width:110px;padding:2px 4px;"> <span style="color:#6b7280;font-size:11px;">a part is fine</span></div>'
+    + '<select id="rapAct" style="' + sel + '">' + actOptions(defAcct, act0) + '</select>'
+    + ' $ <input type="number" id="rapAmt" min="0" step="100" value="' + (first.amt > 0 ? Math.round(first.amt) : '') + '" placeholder="amount" style="width:110px;padding:2px 4px;"> <span style="color:#6b7280;font-size:11px;">a part is fine</span></div>'
     + '<label style="font-size:12px;display:block;margin:6px 0;">Snooze until <input type="date" id="rapSnz" style="padding:2px 4px;"> <span style="color:#6b7280;font-size:11px;">(blank = no resume date)</span></label>'
-    + '<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn-done" id="rapDone" type="button" style="padding:5px 14px;">&#10003; Done</button><button class="btn-skip" id="rapSkip" type="button" style="padding:5px 14px;">&#10007; Skip</button><button class="btn-snz" id="rapSnzBtn" type="button" style="padding:5px 14px;">Snooze</button><button class="btn-dismiss" id="rapCancel" type="button" style="margin-left:auto;padding:5px 14px;">Cancel</button></div></div>';
-  document.body.appendChild(ov);
-  const close = () => ov.remove();
-  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
-  document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
-  document.getElementById('rapCancel').onclick = close;
-  document.getElementById('rapDone').onclick = async () => {
+    + (host ? '</div>' : '<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn-done" id="rapDone" type="button" style="padding:5px 14px;">&#10003; Done</button><button class="btn-skip" id="rapSkip" type="button" style="padding:5px 14px;">&#10007; Skip</button><button class="btn-snz" id="rapSnzBtn" type="button" style="padding:5px 14px;">Snooze</button><button class="btn-dismiss" id="rapCancel" type="button" style="margin-left:auto;padding:5px 14px;">Cancel</button></div></div>');
+  const close = () => { if (!host) ov.remove(); };
+  if (!host) {
+    document.body.appendChild(ov);
+    ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+    document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
+    document.getElementById('rapCancel').onclick = close;
+  }
+  const acctNow = () => picked || (document.getElementById('rapAcct') ? document.getElementById('rapAcct').value : '');
+  const actSel = document.getElementById('rapAct'), amtBox = document.getElementById('rapAmt');
+  const refill = () => {                                     // another action or account has its own amount
+    const f = fill(actSel.value, acctNow());
+    amtBox.value = f.amt > 0 ? Math.round(f.amt) : '';
+    document.getElementById('rapSug').textContent = f.note;
+  };
+  actSel.onchange = refill;
+  if (document.getElementById('rapAcct')) document.getElementById('rapAcct').onchange = () => {
+    actSel.innerHTML = actOptions(acctNow(), actSel.value);
+    document.getElementById('rapCall').innerHTML = callLine(acctNow());
+    refill();
+  };
+  amtBox.oninput = () => {                                   // your own amount: a custom buy / sell on the same side
+    actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
+    document.getElementById('rapSug').textContent = '';
+  };
+  const after = () => { if (onDone) onDone(); };
+  let busy = false;                                          // one Done / Skip / Snooze per stock, even on a double key press
+  const once = fn => async () => { if (busy) return; busy = true; try { await fn(); } finally { busy = false; } };
+  const done = once(async () => {
     const amt = Number(document.getElementById('rapAmt').value);
-    const acct = picked || (document.getElementById('rapAcct') ? document.getElementById('rapAcct').value : '');
-    const side = planned || (document.getElementById('rapSide') ? document.getElementById('rapSide').value : 'BUY');
+    const acct = acctNow();
+    const act = actSel.value, side = sideOf(act);
+    const sug = fill(act, acct).sug;
     close();
     if (amt > 0 && acct) {                                   // the amount (a part is fine) goes against that account's plan for today
       try {
@@ -5941,10 +6065,20 @@ function _openRowActPopup(sym) {
         if (acct === picked) await _fetchAcctRoom();
       } catch (e) { showStatus('Could not record the amount: ' + e.message, 'error'); return; }
     }
-    await inlineAction(sym, row._fc_code || 'DONE', { noAsk: true });
-  };
-  document.getElementById('rapSkip').onclick = async () => { close(); await inlineAction(sym, 'SKIPPED', { noAsk: true }); };
-  document.getElementById('rapSnzBtn').onclick = async () => { const d = document.getElementById('rapSnz').value || null; close(); await inlineAction(sym, 'SNOOZED', { noAsk: true, snoozeUntil: d }); };
+    await inlineAction(sym, act.startsWith('C') ? (row._fc_code || 'DONE') : act, { noAsk: true });     // log what was chosen
+    after();
+  });
+  const skip = once(async () => { close(); await inlineAction(sym, 'SKIPPED', { noAsk: true }); after(); });
+  const snooze = once(async () => { const d = document.getElementById('rapSnz').value || null; close(); await inlineAction(sym, 'SNOOZED', { noAsk: true, snoozeUntil: d }); after(); });
+  if (host) {
+    amtBox.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); done(); } };
+  } else {
+    document.getElementById('rapDone').onclick = done;
+    document.getElementById('rapSkip').onclick = skip;
+    document.getElementById('rapSnzBtn').onclick = snooze;
+    document.getElementById('rapDone').focus();              // Enter = Done
+  }
+  return { done, skip, snooze };
 }
 async function _undoPlanDone(sym) {
   const sn = _roomAccountShort();
@@ -6010,21 +6144,13 @@ function _renderFocusCard() {
   const r = rows[state.focusIdx];
   $('fcProg').textContent = `${state.focusIdx + 1} of ${rows.length}`;
   $('fcSym').textContent = r.tos_symbol || '';
-  // Final Call badge (same source as the grid's ACTION column and the Done
-  // button's logged code) so the card matches what gets recorded.
-  const fc = finalCall(r);
-  if (!fc.feasible || fc.confidence === 'none') {
-    $('fcAction').innerHTML = '<span style="color:#cbd5e1;font-size:16px;">—</span>';
-  } else {
-    const fcText = fc.label || actionText(fc);
-    const fcDisp = actionDisplay(fc.code || (fc.side === 'sell' ? 'SA' : fc.side === 'buy' ? 'BS' : 'HOLD'));
-    const fcColorCls = (fcDisp.colorCls || 'act-neutral') + '-fill';
-    const fcHedgeyeStyle = fcDisp.code === 'SA' ? 'background:#e5484d;' : fcDisp.code === 'BM' ? 'background:#2f9e2f;' : fcDisp.code === 'BS' ? 'background:#1d9e75;' : '';
-    $('fcAction').innerHTML = `<span class="act-badge ${fcColorCls}" style="${fcHedgeyeStyle}font-size:16px;padding:4px 14px;" title="${escapeHtml(fc.label || fcText)}">${escapeHtml(fcText)}</span>`;
-  }
-  $('fcAmt').style.color = r._amt_noroom ? '#dc2626' : _rowActColor(r); $('fcAmt').style.textDecoration = r._amt_noroom ? 'line-through' : '';
-  $('fcAmt').textContent = r._amt == null ? '' : r._amt_noroom ? 'Act $' + _amtK(r._amt) + ' (no room in this account)' : (r._amt_acct != null ? 'Act $' + _amtK(r._amt_acct) + ' (of ' + _amtK(r._amt) + ')' : 'Act $' + _amtK(r._amt));
-  $('fcAmt').title = r._amt === 0 ? _zeroTip((r.account_sizes || []).find(a => a.name === _pickedAccountShort()), finalCall(r).side, r.tos_symbol) : '';
+  // 2026-12-14, user: the card carries the Done popup's own fields (call, action, amount, account), no second popup.
+  const side = finalCall(r).side;
+  const own = (r.account_sizes || []).find(z => _acctTradeAmt(z, side) > 0) || (r.account_sizes || []).find(z => Number(z.held) > 0);
+  state.focusForm = _openRowActPopup(r.tos_symbol, own ? own.name : '', () => {
+    state.focusIdx = Math.max(0, Math.min(state.focusIdx, _focusRows().length - 1));
+    _renderFocusCard();
+  }, $('fcForm'));
   // "Why": top fired rule or winning source + reason snippet.
   let why = '';
   let fires = r.rules_engine_fires;
@@ -6044,15 +6170,9 @@ function focusAdvance(action) {
   const rows = _focusRows();
   if (!rows.length) return;
   const r = rows[state.focusIdx];
-  if (action) {
-    // 'DONE' logs the row's Final Call code (matches the grid's inline Done
-    // button, doneBtn.dataset.fc || 'DONE') so both entry points record the
-    // same action_code (addendum, carried forward from TASK_107 review).
-    const actCode = action === 'DONE' ? (r._fc_code || 'DONE') : action;
-    inlineAction(r.tos_symbol, actCode).then(() => {
-      state.focusIdx = Math.min(state.focusIdx, _focusRows().length - 1);
-      _renderFocusCard();
-    });
+  if (action) {                  // the card's own fields do the work (amount, account, snooze date)
+    const f = state.focusForm;
+    if (f) (action === 'DONE' ? f.done : action === 'SKIPPED' ? f.skip : f.snooze)();
   } else {
     state.focusIdx = Math.min(state.focusIdx + 1, _focusRows().length - 1);
     _renderFocusCard();
@@ -7616,6 +7736,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // focus card → click-popovers) + focus-mode rapid-triage keys (U8). A
   // single delegated listener — no per-open/close attach/detach.
   document.addEventListener('keydown', (e) => {
+    if (document.getElementById('rowActPop')) return;      // the Done popup is on top: it takes the keys
     if (e.key === 'Escape') {
       _closeClickPops();
       const atomicPop = $('atomicPopover');
@@ -7714,11 +7835,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   // kept — Focus Mode (focusAdvance) still calls it.
   $('actBody').addEventListener('click', (e) => {
     const rab = e.target.closest('.row-act-btn');
-    if (rab) { e.stopPropagation(); _openRowActPopup(rab.dataset.sym); return; }
+    if (rab) { e.stopPropagation(); _openRowActPopup(rab.dataset.sym, rab.dataset.acct); return; }
   });
 
   // Focus mode
   $('focusModeBtn').addEventListener('click', openFocusMode);
+  $('fcX').addEventListener('click', () => $('focusBackdrop').classList.remove('open'));
   $('fcDoneBtn').addEventListener('click', () => focusAdvance('DONE'));
   $('fcSkipBtn').addEventListener('click', () => focusAdvance('SKIPPED'));
   $('fcSnzBtn').addEventListener('click',  () => focusAdvance('SNOOZED'));

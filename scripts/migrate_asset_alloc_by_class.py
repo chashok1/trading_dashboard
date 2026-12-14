@@ -19,9 +19,9 @@ BASE = 400000
 # category, min_pct, max_pct, units_pct
 # 2026-12-09 (user): unit = half the min-to-max gap, so Buy Some = middle (min + 1 unit), Buy More = max.
 ROWS = [
-    ("Stocks",                 0.01,  0.03,  0.01),
-    ("Stocks (Low beta)",      0.02,  0.04,  0.01),    # 2026-12-06: beta 0.8 or less; 2026-12-09 min 1.5% -> 2%
-    ("Stocks (Call/RR only)",  0.005, 0.015, 0.005),   # a stock on Call or RR and NOT on Signal Strength: half strength
+    ("Stocks",                 0.02,  0.04,  0.01),    # 2026-12-14: was 1% / 3% / 1%
+    ("Stocks (Low beta)",      0.02,  0.06,  0.02),    # beta 0.8 or less; 2026-12-14: was 2% / 4% / 1%
+    ("Stocks (Call/RR only)",  0.01,  0.03,  0.01),    # a stock on Call or RR and NOT on Signal Strength; 2026-12-14: was 0.5% / 1.5% / 0.5%
     ("Exchange Traded Funds",  0.02,  0.06,  0.02),
     ("Fixed Income",           0.04,  0.10,  0.03),
     ("Commodities",            0.01,  0.02,  0.005),

@@ -294,6 +294,7 @@ function _zeroWhy(a, side) {
   if (a.note === 'already at minimum or more') return 'holdings already meet the minimum';
   if (a.note === 'not held') return 'this account does not hold it';
   if (a.note === 'no unit size') return 'no unit size is set';
+  if (side === 'buy' && a.note === 'no amount' && Number(a.min) > 0 && Number(a.held) >= Number(a.min)) return 'holdings are already enough for this call';
   return side === 'buy' ? 'no source asks to add it' : 'no suggested trade';
 }
 function _planLine(sym, side, acctShort) {
@@ -1255,6 +1256,48 @@ function _popWatchStart(anchor, pop) {
     }, 200);
   };
   document.addEventListener('mousemove', w.onMove, true);
+}
+
+// 2026-12-14, user: hover on Held/Act$ shows what every call would buy or sell for this stock in this account, from nothing held
+// to Max. Mirrors etl/account_sizing.py (the amounts on screen still come from there) -- keep the two in step.
+// What each call would trade in one account: {BMN, BS, BM (buy $), SS, STM, SA (sell $)} for a holding of h.
+function _callAmounts(a, consolidated, h) {
+  const mn = Number(a.min) || 0, mx = Number(a.max) || 0, unit = Number(a.unit) || 0;
+  const mid = mx > mn ? mn + (mx - mn) / 2 : mn + unit;
+  const addOnly = String(consolidated || '').toUpperCase() === 'ADD';
+  const buyTo = level => Math.max(0, (addOnly || h <= 0 ? mn : level) - h);
+  return { BMN: buyTo(mn), BS: buyTo(mid), BM: buyTo(mx), SS: Math.min(unit, Math.max(0, h - mn)), STM: Math.max(0, h - mn), SA: h };
+}
+function _buildSizePopHtml(row, acct, note) {
+  const a = (row.account_sizes || []).find(x => x.name === acct);
+  if (!a || !(a.max > 0)) return '';
+  const mn = Number(a.min) || 0, mx = Number(a.max) || 0, unit = Number(a.unit) || 0, held = Number(a.held) || 0;
+  const mid = mx > mn ? mn + (mx - mn) / 2 : mn + unit;
+  const addOnly = String(row.consolidated_action || '').toUpperCase() === 'ADD';
+  const cols = [['BMN', 'Buy<br>to Min'], ['BS', 'Buy<br>Some'], ['BM', 'Buy<br>More'], ['SS', 'Sell<br>Some'], ['STM', 'Sell to<br>Min'], ['SA', 'Sell<br>All']];
+  const levels = [[0, 'Nothing'], [mn, 'Min'], [mid, 'Middle'], [mx, 'Max']].filter(l => Math.abs(l[0] - held) >= 50);
+  levels.push([held, held > 0 ? 'You: ' + _amtK(held) : 'You: none']);
+  levels.sort((p, q) => p[0] - q[0]);
+  const now = String(finalCall(row).code || '').toUpperCase();
+  const td = (html, style) => `<td style="padding:1px 6px;text-align:right;white-space:nowrap;${style}">${html}</td>`;
+  const head = `<tr>${td('You hold', 'color:#94a3b8;text-align:left;')}${cols.map(c => td(c[1], 'font-size:10px;vertical-align:bottom;' + (c[0] === now ? 'background:#dbeafe;font-weight:700;' : 'color:#64748b;'))).join('')}</tr>`;
+  const body = levels.map(([h, label]) => {
+    const mine = h === held;
+    const name = mine || !h ? label : label + ' ' + _amtK(h);
+    return `<tr style="${mine ? 'background:#fef9c3;font-weight:700;' : ''}">${td(escapeHtml(name), 'text-align:left;')}${cols.map((c, i) => {
+      const v = _callAmounts(a, row.consolidated_action, h)[c[0]];
+      return td(v > 0 ? _amtK(v) : '&ndash;', (v > 0 ? 'color:' + (i < 3 ? '#15803d;' : '#b91c1c;') : 'color:#cbd5e1;') + (c[0] === now ? 'background:' + (mine ? '#bfdbfe;' : '#dbeafe;') : ''));
+    }).join('')}</tr>`;
+  }).join('');
+  const ca = String(row.consolidated_action || '').toUpperCase();
+  const lines = [
+    note,
+    addOnly ? 'Your sources say Add: every buy only fills to Min' : (ca === 'INCREASE' ? '' : 'Buy amounts apply only when your sources say Add or Increase'),
+    'A stock you do not hold is only bought to Min',
+  ].filter(Boolean);
+  return `<div class="sp-title">${escapeHtml(row.tos_symbol || '')} &middot; ${escapeHtml(acct)} &middot; ${escapeHtml(row.position_category || '')}<div style="font-weight:400;color:#64748b;">Min ${_amtK(mn)} &middot; Max ${_amtK(mx)} &middot; Unit ${_amtK(unit)}</div></div>`
+    + `<table>${head}${body}</table>`
+    + `<ul style="margin:6px 0 0;padding-left:16px;color:#64748b;">${lines.map(t => '<li>' + escapeHtml(t) + '</li>').join('')}</ul>`;
 }
 
 function _showDataPop(el, html) {
@@ -2612,7 +2655,7 @@ function _actpopMoneyBody(row) {
   if (!list.length) return '';
   const busy = list.filter(l => l.held > 0 || l.todo.active || l.a.name === picked);
   const cell = (html, style) => `<span style="padding:0 7px;${style || ''}">${html}</span>`;
-  const head = ['Account', 'Held', 'Min / Max', 'Plan', 'What to do'].map(h => cell(h, 'color:#94a3b8;font-size:9px;')).join('');
+  const head = ['Account', 'Held', 'Min / Max / Unit', 'Plan', 'What to do'].map(h => cell(h, 'color:#94a3b8;font-size:9px;')).join('');
   const lines = (busy.length ? busy : list).map(l => {
     const { a, d, x, held, tol, todo } = l;
     const over = a.max > 0 ? held - a.max : 0;
@@ -2624,14 +2667,19 @@ function _actpopMoneyBody(row) {
     const tip = _moneyTip(row, a, d, x);
     const sel = a.name === picked;      // the account picked in Acct: blue band and a marker
     const c = (html, style) => `<span title="${tip}" style="padding:0 7px;${sel ? 'background:#dbeafe;' : ''}${style || ''}">${html}</span>`;
-    return c((sel ? '&#9656; ' : '') + escapeHtml(a.name), 'font-weight:700;color:' + (sel ? '#1d4ed8' : '#0f172a') + ';')
+    const factor = Number(a.mult) > 0 && Number(a.mult) !== 1      // 2026-12-14, user: the account's size factor, when it is not 1
+      ? ` <span style="font-weight:400;color:#64748b;">&times;${Number(a.mult)}</span>` : '';
+    return c((sel ? '&#9656; ' : '') + escapeHtml(a.name) + factor, 'font-weight:700;color:' + (sel ? '#1d4ed8' : '#0f172a') + ';')
       + c((held > 0 ? _moneyUsd(held) : '-') + (over >= tol ? ` <span style="color:#b45309;">over ${_moneyUsd(over)}</span>` : ''))
-      + c(a.max > 0 ? _moneyUsd(a.min) + ' / ' + _moneyUsd(a.max) : '-')
+      + c(a.max > 0 ? [a.min, a.max, a.unit].map(v => _moneyUsd(v)).join(' / ') : '-')
       + c(escapeHtml(plan), 'color:#64748b;')
       + c(`<b style="color:${todo.color};">${escapeHtml(todo.text)}</b>` + todo.notes.map(n => ` <span style="color:#64748b;">&middot; ${escapeHtml(n)}</span>`).join('')
         + (done > 0 ? ` <span style="color:#94a3b8;">&middot; done ${_moneyUsd(done)}</span>` : ''));
   }).join('');
-  return `<div style="display:grid;grid-template-columns:repeat(4,max-content) 1fr;column-gap:0;row-gap:1px;align-items:baseline;`
+  // 2026-12-14, user: the stock type that sets these sizes (etl/size_class.py)
+  const type = row.position_category
+    ? `<div style="font-size:11px;color:#334155;margin-top:4px;"><span style="color:#94a3b8;">Stock type</span> <b>${escapeHtml(row.position_category)}</b></div>` : '';
+  return type + `<div style="display:grid;grid-template-columns:repeat(4,max-content) 1fr;column-gap:0;row-gap:1px;align-items:baseline;`
     + `font-size:11px;color:#334155;white-space:nowrap;margin:4px 0;padding:4px 0;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">${head}${lines}</div>`;
 }
 function _actpopMoneyHtml(row) {
