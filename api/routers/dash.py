@@ -1146,6 +1146,7 @@ def get_actionable(
                q.is_intraday AS quote_is_intraday, q.source AS quote_source,
                u.user_action AS last_user_action,
                u.snooze_until AS snooze_until,
+               u.call_code AS acted_call_code,
                rr.td_tn_bb_action_desc AS rr_action,
                rr.tn_td_rule_desc AS tn_td_desc,
                rr.bb_rng_strk_desc AS bb_desc,
@@ -1240,7 +1241,7 @@ def get_actionable(
             ORDER BY snapshot_date DESC LIMIT 1
         ) hy ON TRUE
         LEFT JOIN LATERAL (
-            SELECT user_action, snooze_until
+            SELECT user_action, snooze_until, call_code
             FROM user_action_log
             WHERE user_action_log.as_of_date = a.as_of_date
               AND user_action_log.tos_symbol = a.tos_symbol
@@ -1478,6 +1479,12 @@ def get_actionable(
             classify_today(_f["pre"], _f["bought"], _f["sold"], _f["snap_post"]) if _f else None)
         d_["bought_qty_today"] = _f["bought"] if _f and _f["bought"] else None
         d_["sold_qty_today"] = _f["sold"] if _f and _f["sold"] else None
+        # 2026-12-15, user: Done / Skipped hides the stock for the day, but it comes BACK if its Final Call has changed since the click.
+        _ua, _acc, _cur = d_.get("last_user_action"), d_.get("acted_call_code"), d_.get("final_code")
+        if _ua in ("DONE", "SKIPPED", "OVERRIDDEN") and _acc and _cur and str(_acc).upper() != str(_cur).upper():
+            d_["prior_action"] = {"user_action": _ua, "call_code": _acc}
+            d_["last_user_action"] = None
+            d_["done_today"] = False
         if not show_acted and d_.get("last_user_action") in ("DONE", "SKIPPED", "OVERRIDDEN"):
             continue
         snooze = d_.get("snooze_until")
@@ -3278,7 +3285,7 @@ def _log_actionable_action(s, sym_u: str, as_of, user_action: str, payload: dict
         INSERT INTO user_action_log (
             user_id, as_of_date, tos_symbol,
             action_code, user_action, user_action_target,
-            snooze_until, user_notes,
+            snooze_until, user_notes, call_code,
             consolidated_action, winning_source, winning_priority,
             position_category, target_min_dollar, target_max_dollar,
             units_dollar, maintain_min, suggested_target_dollar,
@@ -3287,7 +3294,7 @@ def _log_actionable_action(s, sym_u: str, as_of, user_action: str, payload: dict
         ) VALUES (
             :uid, :d, :sym,
             :ac, :ua, :target,
-            :snooze, :notes,
+            :snooze, :notes, :cc,
             :ca, :ws, :wp,
             :cat, :tmin, :tmax,
             :unit, :mm, :stgt,
@@ -3302,6 +3309,7 @@ def _log_actionable_action(s, sym_u: str, as_of, user_action: str, payload: dict
         "target": payload.get("user_action_target"),
         "snooze": snooze_until,
         "notes":  payload.get("user_notes"),
+        "cc":     a.get("final_code"),
         "ca":     a.get("consolidated_action"),
         "ws":     a.get("winning_source"),
         "wp":     a.get("winning_priority"),

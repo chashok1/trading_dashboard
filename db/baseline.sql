@@ -4688,6 +4688,8 @@ CREATE TABLE IF NOT EXISTS user_action_log (
 ALTER TABLE user_action_log ALTER COLUMN action_code     DROP NOT NULL;
 
 ALTER TABLE user_action_log ALTER COLUMN triggered_rules DROP NOT NULL;
+-- 2026-12-15: the Final Call at the moment of the click. A stock marked Done / Skipped comes back on the same day only if its Final Call changes.
+ALTER TABLE user_action_log ADD COLUMN IF NOT EXISTS call_code TEXT;
 
 
 

@@ -6227,6 +6227,14 @@ function _renderFocusNotes() {
   const sym = escapeHtml(r.tos_symbol || '');
   el.innerHTML = `<span class="fc-note-btn lt lt-quick-btn${r.conviction_hold ? ' on' : ''}" data-sym="${sym}" title="Long-term note (analyst-call reminder)">&#128301; LT${r.conviction_hold ? ' &#10003;' : ''}</span>`
     + `<span class="fc-note-btn watch watch-quick-btn${r.watch_id ? ' on' : ''}" data-sym="${sym}" title="Watch this stock: price / level alert or a reminder">&#128276; Watch${r.watch_id ? ' &#10003;' : ''}</span>`;
+  // 2026-12-15, user: a stock marked Done / Skipped earlier today comes back only when its Final Call changed; say so.
+  const pa = r.prior_action;
+  if (pa) {
+    const was = (typeof actionDisplay === 'function' && actionDisplay(pa.call_code).label) || pa.call_code;
+    const now = finalCall(r).label || r.final_code || '';
+    el.innerHTML += `<div style="flex-basis:100%;font-size:11px;color:#b45309;">${pa.user_action === 'SKIPPED' ? 'Skipped' : 'Done'} earlier today on ${escapeHtml(was)} &middot; call is now ${escapeHtml(now)}</div>`;
+    el.style.flexWrap = 'wrap';
+  }
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('#fcNotes .fc-note-btn');
