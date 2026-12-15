@@ -6261,9 +6261,15 @@ function _focusAcctSet() {
 function _heldIn(r, set) {
   return (Array.isArray(r.held_by_account) ? r.held_by_account : []).some(h => Number(h.qty) > 0 && set.has(h.name));
 }
+// 2026-12-15, user: besides stocks held in a ticked account, Focus also shows a stock the Builder plans to buy for a ticked account
+// (new adds come in through the Builder only -- the grid's own buy amounts do not bring a stock in).
+function _buyFor(r, set) {
+  return Array.from(set).some(a => ((state.acctHeader && state.acctHeader[a] && state.acctHeader[a].lines) || [])
+    .some(l => l.side === 'BUY' && l.sym === r.tos_symbol));
+}
 function _focusRows() {
   const set = _focusAcctSet();
-  return state.actionRows.filter(r => !r._rowActed && (!set.size || _heldIn(r, set)));
+  return state.actionRows.filter(r => !r._rowActed && (!set.size || _heldIn(r, set) || _buyFor(r, set)));
 }
 function _renderFocusAccts() {
   const el = $('fcAccts');
@@ -6355,7 +6361,7 @@ function _focusAccountFor(r, side) {
     const s = sizes.find(z => holds(z.name) && _acctTradeAmt(z, 'sell') > 0);
     return s ? s.name : (heldBy[0] ? heldBy[0].name : '');
   }
-  const b = sizes.find(z => holds(z.name) && _acctTradeAmt(z, side) > 0) || sizes.find(z => _acctTradeAmt(z, side) > 0);   // adding to a holding comes first
+  const b = sizes.find(z => holds(z.name) && _acctTradeAmt(z, side) > 0) || sizes.find(z => (!_fs.size || _fs.has(z.name)) && _acctTradeAmt(z, side) > 0);   // adding to a holding comes first; only ticked accounts
   if (b) return b.name;
   return heldBy[0] ? heldBy[0].name : ((sizes[0] && sizes[0].name) || '');
 }
