@@ -108,12 +108,13 @@
           if (!v) return;
           document.body.setAttribute('data-rf-' + key, v);
           try { localStorage.setItem('rf_' + key, v); } catch (e2) {}
+          if (key === 'act') document.dispatchEvent(new Event('rf-act-changed'));
           syncClear();
         });
         return g;
       }
       wrap.appendChild(grp('rfOutlook', [['all', 'All'], ['bull', 'Bullish'], ['bear', 'Bearish'], ['neu', 'Neutral']], 'ol'));
-      wrap.appendChild(grp('rfAction', [['all', 'All'], ['buy', 'Buy'], ['sell', 'Sell'], ['hold', 'Hold']], 'act'));
+      wrap.appendChild(grp('rfAction', [['all', 'All'], ['buy', 'Buy'], ['sell', 'Sell'], ['buysell', 'Buy+Sell'], ['hold', 'Hold']], 'act'));
       wrap.appendChild(grp('rfDir', [['all', 'All'], ['up', 'Up'], ['dn', 'Dn']], 'dir'));   // day %chg direction (2026-10-19, user-directed)
       // Clear (2026-10-19, user-directed): resets every global filter at once -- Δ changed off in all panels, Outlook = All, Action = All.
       var clr = document.createElement('button');

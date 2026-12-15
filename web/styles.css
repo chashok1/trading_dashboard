@@ -4342,6 +4342,7 @@ body[data-rf-ol="neu"] :is(#macroRailsWrap,#marketReadSectorsBand,#psEtfBand,#ca
 body[data-rf-act="buy"] :is(#macroRailsWrap,#marketReadSectorsBand,#psEtfBand,#callBand,#aiBubbleBand,#macroAccountsBand) .msr-row:not([data-act="buy"]) { display: none; }
 body[data-rf-act="sell"] :is(#macroRailsWrap,#marketReadSectorsBand,#psEtfBand,#callBand,#aiBubbleBand,#macroAccountsBand) .msr-row:not([data-act="sell"]) { display: none; }
 body[data-rf-act="hold"] :is(#macroRailsWrap,#marketReadSectorsBand,#psEtfBand,#callBand,#aiBubbleBand,#macroAccountsBand) .msr-row:not([data-act="hold"]) { display: none; }
+body[data-rf-act="buysell"] :is(#macroRailsWrap,#marketReadSectorsBand,#psEtfBand,#callBand,#aiBubbleBand,#macroAccountsBand) .msr-row:not([data-act="buy"]):not([data-act="sell"]) { display: none; }
 body[data-rf-dir="up"] :is(#macroRailsWrap,#marketReadSectorsBand,#psEtfBand,#callBand,#aiBubbleBand,#macroAccountsBand) .msr-row:not([data-dir="up"]) { display: none; }
 body[data-rf-dir="dn"] :is(#macroRailsWrap,#marketReadSectorsBand,#psEtfBand,#callBand,#aiBubbleBand,#macroAccountsBand) .msr-row:not([data-dir="dn"]) { display: none; }
 .oc-global-wrap .oc-rf { display: inline-flex; align-items: center; gap: 4px; font-size: 7.5px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text-2, #5b6172); padding-left: 6px; border-left: 1px solid var(--border, #d4d4d8); }

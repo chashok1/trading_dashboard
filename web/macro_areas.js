@@ -1593,7 +1593,27 @@
   // other account, and must never merge/reorder across the group
   // boundaries the separators rely on) -- every other area still sorts as
   // one flat list, unchanged.
+  // 2026-12-15, user-directed: With the Buy+Sell radio picked, Buy rows then Sell rows sit at the top of each rail (stable: the chosen sort holds inside each part).
+  function _actSide(m) {
+    if (!(m.action_code || m.action) || !window.actionDisplay) return '';
+    var d = window.actionDisplay(m.action_code || m.action);
+    return d && (d.side === 'buy' || d.side === 'sell') ? d.side : '';
+  }
+  function _buySellFirst(list) {   // all Buys, then all Sells, then the rest (stable inside each part)
+    if (document.body.getAttribute('data-rf-act') !== 'buysell') return list;   // only when the Buy+Sell radio is picked
+    var buy = [], sell = [], rest = [];
+    list.forEach(function (m) { var s = _actSide(m); (s === 'buy' ? buy : s === 'sell' ? sell : rest).push(m); });
+    return buy.concat(sell, rest);
+  }
+  document.addEventListener('rf-act-changed', function () { if (_lastAreasData) renderRail(_lastAreasData); });
   function _sortedMembers(area) {
+    var out = _sortedMembers0(area);
+    if (!out.some(function (m) { return m.account_group != null; })) return _buySellFirst(out);
+    var order = [], by = {};   // account-grouped rails: group the Buy/Sell rows inside each account, keep the account order
+    out.forEach(function (m) { var g = String(m.account_group); if (!by[g]) { by[g] = []; order.push(g); } by[g].push(m); });
+    return order.reduce(function (acc, g) { return acc.concat(_buySellFirst(by[g])); }, []);
+  }
+  function _sortedMembers0(area) {
     var members = area.members || [];
     if (_modes.rail === 'rng') members.forEach(_rngAttach);
     if (_modes.rail === 'pk') members.forEach(_pkAttach);
