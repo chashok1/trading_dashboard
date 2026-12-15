@@ -15,6 +15,7 @@ from api.models import (
     CompositeRuleCreateRequest, CompositeRuleUpdateRequest,
 )
 from api._helpers import _resolve_date, set_freshness_headers
+from api._cache import cached
 
 router = APIRouter()
 
@@ -388,16 +389,19 @@ def get_rule_scorecard(
     """
     with session_scope() as s:
         set_freshness_headers(response, s, "drv_rule_outcome")
-        rows = s.execute(text("""
-            SELECT rule_id, direction, fires, n_fires, edge_20d,
-                   edge_20d_ci_low, edge_20d_ci_high, confidence,
-                   win_rate, raw_avg_fwd20, first_seen, last_seen
-            FROM v_rule_scorecard
-            WHERE fires >= :mf
-            ORDER BY edge_20d DESC NULLS LAST
-            LIMIT :lim
-        """), {"mf": min_fires, "lim": limit}).mappings().all()
-        return [dict(r) for r in rows]
+        # 2026-12-15: the view takes ~4 s; nightly data, so reuse the answer for 10 minutes.
+        def _q():
+            rows = s.execute(text("""
+                SELECT rule_id, direction, fires, n_fires, edge_20d,
+                       edge_20d_ci_low, edge_20d_ci_high, confidence,
+                       win_rate, raw_avg_fwd20, first_seen, last_seen
+                FROM v_rule_scorecard
+                WHERE fires >= :mf
+                ORDER BY edge_20d DESC NULLS LAST
+                LIMIT :lim
+            """), {"mf": min_fires, "lim": limit}).mappings().all()
+            return [dict(r) for r in rows]
+        return cached(("rule_scorecard", min_fires, limit), 600, _q)
 
 
 @router.get("/api/rules/atomic-scorecard", response_model=list[dict])
@@ -447,16 +451,19 @@ def get_factor_scorecard(
     """
     with session_scope() as s:
         set_freshness_headers(response, s, "drv_factor_snapshot")
-        rows = s.execute(text(
-            "SELECT factor, bucket, n, n_symbols, avg_fwd_5d,"
-            " avg_fwd_20d, win_rate, ci_low, ci_high, confidence,"
-            " first_seen, last_seen"
-            " FROM v_factor_scorecard"
-            " WHERE n >= :mn"
-            " ORDER BY avg_fwd_20d DESC NULLS LAST"
-            " LIMIT :lim"
-        ), {"mn": min_n, "lim": limit}).mappings().all()
-        return [dict(r) for r in rows]
+        # 2026-12-15: the view takes ~7 s; nightly data, so reuse the answer for 10 minutes.
+        def _q():
+            rows = s.execute(text(
+                "SELECT factor, bucket, n, n_symbols, avg_fwd_5d,"
+                " avg_fwd_20d, win_rate, ci_low, ci_high, confidence,"
+                " first_seen, last_seen"
+                " FROM v_factor_scorecard"
+                " WHERE n >= :mn"
+                " ORDER BY avg_fwd_20d DESC NULLS LAST"
+                " LIMIT :lim"
+            ), {"mn": min_n, "lim": limit}).mappings().all()
+            return [dict(r) for r in rows]
+        return cached(("factor_scorecard", min_n, limit), 600, _q)
 
 
 @router.get("/api/rules/my-actions", response_model=dict)

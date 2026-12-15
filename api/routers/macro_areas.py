@@ -280,11 +280,13 @@ def get_macro_areas(date: Optional[str] = Query(None)) -> dict:
         # 2026-09-30, user-directed: risk-range bar end dots (green = today's
         # LRR/TRR >= the previous reading, red = lower). Previous reading = the
         # most recent EARLIER drv_rr row per symbol (your loads can skip days).
+        # 2026-12-15: one index lookup per symbol (was a 250k-row sort, 1.4 s).
         prev_rr_rows = s.execute(text("""
-            SELECT DISTINCT ON (tos_symbol) tos_symbol, lrr, trr
-            FROM drv_rr
-            WHERE as_of_date < :d
-            ORDER BY tos_symbol, as_of_date DESC
+            SELECT x.tos_symbol, r.lrr, r.trr
+            FROM (SELECT DISTINCT tos_symbol FROM drv_rr) x
+            CROSS JOIN LATERAL (SELECT lrr, trr FROM drv_rr
+                                WHERE tos_symbol = x.tos_symbol AND as_of_date < :d
+                                ORDER BY as_of_date DESC LIMIT 1) r
         """), {"d": anchor}).mappings().all()
         prev_rr_map = {r["tos_symbol"]: dict(r) for r in prev_rr_rows}
 

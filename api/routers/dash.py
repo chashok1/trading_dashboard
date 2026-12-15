@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
@@ -20,6 +20,7 @@ from api.models import (
     DashRow, DashSummary, StksRow, SymbolHistoryRow,
 )
 from api._helpers import _resolve_date, periodic_cap
+from api._cache import cached as _cached
 
 
 # ---------------------------------------------------------------------------
@@ -1067,7 +1068,18 @@ def _build_macro_engine(d):
     return _compute_macro, _col_to_quad_name(_mp_cur_label), _col_to_quad_name(_qp_cur_label)
 
 
-@router.get("/api/actionable")
+def _json_default(o):
+    """json.dumps hook matching what FastAPI's encoder produced for the row values (dates, decimals, sets)."""
+    import datetime as _dt, decimal as _dc
+    if isinstance(o, (_dt.datetime, _dt.date, _dt.time)):
+        return o.isoformat()
+    if isinstance(o, _dc.Decimal):
+        return int(o) if o == o.to_integral_value() and o.as_tuple().exponent >= 0 else float(o)
+    if isinstance(o, (set, frozenset, tuple)):
+        return list(o)
+    return str(o)
+
+
 def get_actionable(
     date: Optional[str] = Query(None),
     action: Optional[str] = Query(None, description="Filter to one action"),
@@ -1538,6 +1550,20 @@ def get_actionable(
     return out
 
 
+
+@router.get("/api/actionable")
+def get_actionable_http(
+    date: Optional[str] = Query(None),
+    action: Optional[str] = Query(None, description="Filter to one action"),
+    category: Optional[str] = Query(None),
+    my_list_only: bool = Query(False),
+    show_acted: bool = Query(False),
+    show_suppressed: bool = Query(False),
+):
+    # 2026-12-15: ~9 MB of rows -- FastAPI's generic encoder spent ~1.2 s on them; plain json.dumps with a type hook is ~5x faster.
+    out = get_actionable(date, action, category, my_list_only, show_acted, show_suppressed)
+    return Response(content=json.dumps(out, default=_json_default, separators=(",", ":")), media_type="application/json")
+
 @router.get("/api/portfolio/beta-map")
 def get_portfolio_beta_map(date: Optional[str] = Query(None)):
     """tos_symbol -> beta for a date, feeding the Actionable Portfolio Mix
@@ -1645,8 +1671,9 @@ def get_actionable_source_scorecard():
     (null if that source has <1 fire on that side) are the side-aware read,
     used by the Action popup's Source tradability item and driver bullets
     so a sell row shows a real sell win rate instead of a buy-only number."""
-    with session_scope() as s:
-        rows = s.execute(text("""
+    def _q():
+      with session_scope() as s:
+        return [dict(r) for r in s.execute(text("""
             SELECT source_code,
                    SUM(n) FILTER (WHERE action IN ('ADD','INCREASE')) AS n_buy,
                    SUM(n*edge_20d) FILTER (WHERE action IN ('ADD','INCREASE'))
@@ -1661,7 +1688,8 @@ def get_actionable_source_scorecard():
             FROM v_source_edge_scorecard
             WHERE action IN ('ADD', 'INCREASE', 'REDUCE', 'REMOVE')
             GROUP BY source_code
-        """)).mappings().all()
+        """)).mappings().all()]
+    rows = _cached("source_scorecard", 600, _q)     # 2026-12-15: ~3 s view, nightly data
 
     def _side(r, suffix):
         n = r[f"n_{suffix}"]

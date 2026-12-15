@@ -1744,35 +1744,21 @@ async function loadActionable(opts) {
   }
   try {
     const dateParam = state.date ? `?date=${encodeURIComponent(state.date)}` : '';
-    const [rows, accts, betaMap, portfolioRows, assetClassMap, sectorMap, macroAreas, unrated] = await Promise.all([
+    // 2026-12-15, user: faster load. The sector-ETF / volatility-zone lookup (macro-areas) and the unrated list are not needed to draw
+    // the grid, so they load AFTER it shows (see _loadLazyContext below); the rest load together as before.
+    const [rows, accts, betaMap, portfolioRows, assetClassMap, sectorMap] = await Promise.all([
       fetchJson('/api/actionable?' + params.toString()),
       fetchJson(`/api/actionable/accounts${dateParam}`).catch(() => []),
       fetchJson(`/api/portfolio/beta-map${dateParam}`).catch(() => ({})),
       fetchJson(`/api/portfolio${dateParam}`).catch(() => []),
       fetchJson(`/api/portfolio/asset-class-map${dateParam}`).catch(() => ({})),
       fetchJson(`/api/portfolio/sector-map${dateParam}`).catch(() => ({})),
-      // Sector-ETF proxy (2026-08-20) -- Action popup's "Sector ETF" line
-      // (_actpopSectorEtfHtml) needs XLF/XLK/etc.'s own outlook/%chg/risk-range
-      // position, not the symbol's. /api/macro-areas already computes this per
-      // GICS sector via _sector_etf_proxy (api/routers/macro_areas.py) for the
-      // side-rail Sectors card -- reused as-is, own fetch (not shared with
-      // web/macro_areas.js's copy) per user's "own fetch, simpler" call.
-      fetchJson(`/api/macro-areas${dateParam}`).catch(() => null),
-      fetchJson(`/api/actionable/unrated${dateParam}`).catch(() => []),
     ]);
-    state.unrated = Array.isArray(unrated) ? unrated : [];
+    // The scorecards / settings (loadSources) run alongside the date + grid fetches; the grid maths below needs them.
+    if (state.sourcesReady) await state.sourcesReady;
     state.allAccounts = Array.isArray(accts) ? accts : [];
     state.allRows = Array.isArray(rows) ? rows : [];
     try { _syncTriggerSourcePills(); } catch (_) { /* TASK_149 chip count; non-fatal */ }
-    // 2026-10-01: volatility gauge zones (VIX/VXN/VXD/RVX/GVZ/OVX/MOVE) for
-    // the Action-icon warnings in _signalReasons. Keyed by gauge label.
-    state.volZones = {};
-    for (const ar of ((macroAreas && macroAreas.areas) || [])) {
-      if (ar.area_key !== 'volatility') continue;
-      for (const m of (ar.members || [])) {
-        if (m.zone) state.volZones[m.label] = { zone: m.zone, last: m.last };
-      }
-    }
     state.betaMap = (betaMap && typeof betaMap === 'object') ? betaMap : {};
     // 2026-08-14 -- Portfolio Mix now sources its HELD POSITIONS from the raw
     // /api/portfolio feed (hist_cs/hist_f, same as the Sector/Asset class
@@ -1788,19 +1774,6 @@ async function loadActionable(opts) {
     state.portfolioRows = Array.isArray(portfolioRows) ? portfolioRows : [];
     state.assetClassMap = (assetClassMap && typeof assetClassMap === 'object') ? assetClassMap : {};
     state.sectorMap = (sectorMap && typeof sectorMap === 'object') ? sectorMap : {};
-    // lowercased sector name -> {symbol, last, pct_change, td, tn, rr_pos, outlook}
-    // (macro_areas.py::_sector_etf_proxy). Keyed lowercase, not by the API's
-    // display-cased s.sector, because row.sector (ref_sector.equity_sector,
-    // read straight off drv_actionable) isn't guaranteed the same casing --
-    // macro_areas.py's own _GICS_DISPLAY map exists specifically to merge
-    // "Health care"/"Health Care" variants; _sectorEtfFor below does the same
-    // lowercase + healthcare alias fold before lookup. Missing/null when a
-    // sector has no mapped ETF (e.g. "Country ETF") or the ETF itself has no
-    // drv_quote row.
-    state.sectorEtfMap = {};
-    for (const s of ((macroAreas && macroAreas.sectors && macroAreas.sectors.all) || [])) {
-      if (s.sector && s.etf) state.sectorEtfMap[s.sector.trim().toLowerCase()] = s.etf;
-    }
     state.allRows.forEach(prepareActionableRow);
     // Priority and Final Call must be computed after _amt (uses _agreeingSources +
     // _hasPositiveEdge which need source_actions and scorecard, both already loaded).
@@ -1817,10 +1790,13 @@ async function loadActionable(opts) {
     });
     // TASK_153: latest live-advice check (LIVE column + Today's actions panel).
     // Own try/catch -- a live-advice failure must never block the grid.
-    await _fetchLiveData();
+    // 2026-12-15: the three are independent, so they load together instead of one after another.
+    await Promise.all([
+      _fetchLiveData(),
+      _fetchPlanData(),           // 2026-11-14: My plan (Builder); own try/catch inside
+      _fetchAcctRoom(),           // 2026-11-20: the picked account's Held / Max / Bucket / Planned columns (empty without an account)
+    ]);
     _applyLiveToRows();
-    await _fetchPlanData();       // 2026-11-14: My plan (Builder); own try/catch inside
-    await _fetchAcctRoom();       // 2026-11-20: the picked account's Held / Max / Bucket / Planned columns (empty without an account)
     _applyPlanToRows();
     // Expose monthly score map for market_bar.js tape chips
     window._macroScoreMap = Object.fromEntries(
@@ -1859,9 +1835,37 @@ async function loadActionable(opts) {
     if (hh > 12) hh -= 12; else if (hh === 0) hh = 12;
     const el = document.getElementById('loadedAt');
     if (el) el.textContent = mo + '/' + dd + ' ' + hh + ':' + mm + ' ' + ap;
+    _loadLazyContext(state.date);
   } catch (e) {
     showStatus('Failed to load actionable: ' + e.message, 'error', 0);
   }
+}
+
+// 2026-12-15: loads after the grid is on screen, then redraws once.
+//  - macro-areas: sector-ETF proxy (Action popup's "Sector ETF" line, 2026-08-20: _actpopSectorEtfHtml) + the volatility gauge zones
+//    (VIX/VXN/VXD/RVX/GVZ/OVX/MOVE, 2026-10-01) the Action-icon warnings in _signalReasons use. Keyed lowercase because row.sector
+//    is not guaranteed the API's display casing (macro_areas.py::_sector_etf_proxy).
+//  - unrated: held symbols with no rating (the Unrated panel).
+async function _loadLazyContext(forDate) {
+  const dp = forDate ? `?date=${encodeURIComponent(forDate)}` : '';
+  const [macroAreas, unrated] = await Promise.all([
+    fetchJson(`/api/macro-areas${dp}`).catch(() => null),
+    fetchJson(`/api/actionable/unrated${dp}`).catch(() => []),
+  ]);
+  if (forDate !== state.date) return;               // another date was picked meanwhile
+  state.unrated = Array.isArray(unrated) ? unrated : [];
+  const zones = {};
+  for (const ar of ((macroAreas && macroAreas.areas) || [])) {
+    if (ar.area_key !== 'volatility') continue;
+    for (const m of (ar.members || [])) if (m.zone) zones[m.label] = { zone: m.zone, last: m.last };
+  }
+  const etf = {};
+  for (const sc of ((macroAreas && macroAreas.sectors && macroAreas.sectors.all) || [])) {
+    if (sc.sector && sc.etf) etf[sc.sector.trim().toLowerCase()] = sc.etf;
+  }
+  state.volZones = zones;
+  state.sectorEtfMap = etf;
+  try { applyClientFilter({ preserveSelection: true }); } catch (e) { console.warn('lazy redraw:', e); }
 }
 
 // TASK_124: Trade Mode — narrow the grid to the three categories measured
@@ -4345,10 +4349,27 @@ function _planLimitText(sym) {
   const why = x.binding ? ' (' + (x.binding === 'Cash to spend' ? 'cash' : x.binding) + ')' : '';
   return x.max > 0 ? 'Plan limit: room is ' + _amtK(x.max) + why : 'Plan limit: no room' + why;
 }
+// 2026-12-15, user: shares next to dollars. Buys round down (never overspend); sells round to nearest, capped at what the account holds (when one is known).
+function _sharesFor(row, amt, acct, side) {
+  const px = Number(row.last_price);
+  amt = Number(amt);
+  if (!(amt > 0) || !(px > 0)) return null;
+  let n = String(side).toUpperCase() === 'BUY' ? Math.floor(amt / px) : Math.round(amt / px);
+  if (String(side).toUpperCase() === 'SELL' && acct) {
+    const h = (Array.isArray(row.held_by_account) ? row.held_by_account : []).find(z => z.name === acct);
+    if (h && Number(h.qty) > 0) n = Math.min(n, Math.round(Number(h.qty)));
+  }
+  return n;
+}
+function _shTag(row, amt, acct, side) {
+  const n = _sharesFor(row, amt, acct, side);
+  return n == null ? '' : ' &middot; ' + n.toLocaleString() + ' sh';
+}
 // The grid's suggested amount for the picked account: "Act $7.2K" / "Act $0" (hover says why). Nothing without an account.
 function _gridActHtml(r) {
   if (r._amt == null) return '';
-  const act = v => 'Act $' + _amtK(v);
+  const _sn = r._ctxAcct || _pickedAccountShort(), _sd = finalCall(r).side;
+  const act = v => 'Act $' + _amtK(v) + (_sd === 'buy' || _sd === 'sell' ? _shTag(r, v, _sn, _sd) : '');
   const col = `style="color:${_rowActColor(r)}"`;       // same colour as the Action button
   if (r._amt_noroom) return `<span class="amt-primary" style="color:#dc2626;text-decoration:line-through;">${act(r._amt)}</span><div style="font-size:9px;color:#dc2626;font-weight:600;white-space:nowrap;" title="${escapeHtml('• Plan limit: ' + r._amt_acct_why + ', so this account cannot buy it now\n• Suggested trade: ' + _amtK(r._amt))}">${escapeHtml(r._amt_acct_why)}</div>`;
   if (r._amt_acct != null) return `<span class="amt-primary" ${col} title="${escapeHtml('• ' + act(r._amt_acct) + ': ' + (finalCall(r).side === 'buy' ? 'Plan limit, ' : '') + r._amt_acct_why + '\n• Suggested trade before that limit: ' + _amtK(r._amt))}">${act(r._amt_acct)}</span><div style="font-size:9px;color:#9ca3af;white-space:nowrap;" title="${escapeHtml(r._amt_acct_why)}">of ${_amtK(r._amt)} &middot; ${escapeHtml(r._amt_acct_why)}</div>`;
@@ -5957,6 +5978,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const fc = finalCall(row);
   const side0 = fc.side === 'buy' ? 'BUY' : fc.side === 'sell' ? 'SELL' : (held ? 'SELL' : 'BUY');
   // The call line: the call, its amount in the chosen account (or why there is none), then that account's holding and sizes.
+  // 2026-12-15, user: shares next to the dollars. Buys round down (never overspend); sells round to nearest, capped at what the account holds.
+  const shTxt = (amt, acct, sideWord) => { const n = _sharesFor(row, amt, acct, sideWord); return n == null ? '' : n.toLocaleString() + ' sh'; };
   const callLine = acct => {
     const trading = fc.side === 'buy' || fc.side === 'sell';
     const a = (row.account_sizes || []).find(z => z.name === acct);
@@ -5965,7 +5988,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     if (a && a.computed !== false) {
       if (trading) {
         const amt = _acctTradeAmt(a, fc.side);
-        head += ' · ' + _planUsd(amt);
+        head += ' · ' + _planUsd(amt) + (shTxt(amt, acct, fc.side.toUpperCase()) ? ' · ' + shTxt(amt, acct, fc.side.toUpperCase()) : '');
         if (!amt) tail = ', ' + escapeHtml(_zeroWhy(a, fc.side));
       }
       sizes = '<div class="rap-sizes">Holds ' + _planUsd(Number(a.held) || 0)
@@ -5990,7 +6013,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   };
   const actOptions = (acct, chosen) => ACTS.map(([code, label]) => {
     const v = actAmt(code, acct);
-    return '<option value="' + code + '"' + (code === chosen ? ' selected' : '') + '>' + label + (v == null ? '' : ' · ' + _planUsd(v)) + '</option>';
+    return '<option value="' + code + '"' + (code === chosen ? ' selected' : '') + '>' + label + (v == null ? '' : ' · ' + _planUsd(v) + (shTxt(v, acct, sideOf(code)) ? ' · ' + shTxt(v, acct, sideOf(code)) : '')) + '</option>';
   }).join('');
   // The amount box is only a starting point: type what you really did. It is held down to the planned amount left and, for a
   // buy, the room the plan leaves. The call's own suggestion is saved with the record.
@@ -6023,6 +6046,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     + (picked ? '' : field('Account', '<select id="rapAcct">' + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + '</option>').join('') + '</select>'))
     + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
     + field('Amount ($)', '<input type="number" id="rapAmt" min="0" step="100" value="' + (first.amt > 0 ? Math.round(first.amt) : '') + '" placeholder="amount"><span class="rap-hint">a part is fine</span>')
+    + field('Shares', '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><span class="rap-hint">or type shares</span>')
     + '</div>'
     + '<div id="rapSug" class="rap-sug">' + escapeHtml(first.note) + '</div>'
     + '<label class="rap-snooze">Snooze until <input type="date" id="rapSnz"> <span class="rap-hint">blank = no resume date</span></label>'
@@ -6036,10 +6060,13 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   }
   const acctNow = () => picked || (document.getElementById('rapAcct') ? document.getElementById('rapAcct').value : '');
   const actSel = document.getElementById('rapAct'), amtBox = document.getElementById('rapAmt');
+  const sharesBox = document.getElementById('rapShares');
+  const shHint = () => { const n = _sharesFor(row, Number(amtBox.value), acctNow(), sideOf(actSel.value)); sharesBox.value = n || ''; };
   const refill = () => {                                     // another action or account has its own amount
     const f = fill(actSel.value, acctNow());
     amtBox.value = f.amt > 0 ? Math.round(f.amt) : '';
     document.getElementById('rapSug').textContent = f.note;
+    shHint();
   };
   actSel.onchange = refill;
   if (document.getElementById('rapAcct')) document.getElementById('rapAcct').onchange = () => {
@@ -6048,6 +6075,14 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     refill();
   };
   amtBox.oninput = () => {                                   // your own amount: a custom buy / sell on the same side
+    actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
+    document.getElementById('rapSug').textContent = '';
+    shHint();
+  };
+  sharesBox.oninput = () => {                                // shares typed: the dollars follow (shares x last price)
+    const px = Number(row.last_price), n = Number(sharesBox.value);
+    if (!(px > 0)) return;
+    amtBox.value = n > 0 ? Math.round(n * px) : '';
     actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
     document.getElementById('rapSug').textContent = '';
   };
@@ -7817,8 +7852,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   state.filters.watchlist_only = false;
   state.filters.my_only = false;
 
-  await loadSources();
-  await loadDates();
+  state.sourcesReady = loadSources();         // 2026-12-15: the scorecards load together with the dates and the grid, not before them
+  await Promise.all([state.sourcesReady, loadDates()]);
   checkFreshness();
   checkForNewData();
   setInterval(checkForNewData, 30000);

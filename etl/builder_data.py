@@ -35,6 +35,38 @@ def _q(session, sql: str, params: Optional[dict] = None, problems: Optional[list
         return []
 
 
+# 2026-12-15: the Actionable screen's account header / plan check / to-do each build the account context once per
+# account (~20), and every build re-ran the same fund list, outlook, quad and category-map queries (~750 queries,
+# 2-3 s). These market-wide, date-keyed reads are reused for 30 s. Needs a real database connection to key on, so a
+# stand-in session (tests) is never cached.
+_MEMO: dict = {}
+_MEMO_TTL = 30.0
+
+
+def _memo(session, key, fn, problems: Optional[list] = None):
+    """fn(problems_list) -> value, reused for _MEMO_TTL seconds; the problems it found are replayed to every caller."""
+    import copy
+    import time
+    try:
+        k = (id(session.get_bind()),) + tuple(key)
+    except Exception:
+        k = None
+    now = time.monotonic()
+    hit = _MEMO.get(k) if k else None
+    if hit and now - hit[0] < _MEMO_TTL:
+        val, probs = hit[1], hit[2]
+    else:
+        probs: list = []
+        val = fn(probs)
+        if k:
+            if len(_MEMO) > 200:
+                _MEMO.clear()
+            _MEMO[k] = (now, val, probs)
+    if problems is not None:
+        problems.extend(probs)
+    return copy.deepcopy(val)
+
+
 def _j(v):
     if isinstance(v, str):
         try:
@@ -83,6 +115,12 @@ def load_trend_history(session, syms: list, d: date) -> dict:
 def fund_metrics(session, d: date, problems: Optional[list] = None, uni_rows: Optional[list] = None) -> dict:
     """{sym: fund dict} for every fund in ref_pb_universe (or in uni_rows, same column order: the source pool),
     eligible flag + reason, measures and tags."""
+    if uni_rows is None:
+        return _memo(session, ("fund_metrics", d), lambda pr: _fund_metrics(session, d, pr, None), problems)
+    return _fund_metrics(session, d, problems, uni_rows)
+
+
+def _fund_metrics(session, d: date, problems: Optional[list] = None, uni_rows: Optional[list] = None) -> dict:
     problems = problems if problems is not None else []
     uni = uni_rows if uni_rows is not None else _q(
         session, "SELECT tos_symbol, bucket, area, outlook_category, outlook_sub, active, note "
@@ -333,14 +371,7 @@ def name_info(session, d: date, syms: list, problems: Optional[list] = None, uni
     can buy it ('usable'). A missing asset class never blocks: the user can assign one."""
     problems = problems if problems is not None else []
     uni_bucket = uni_bucket or {}
-    try:
-        from api.routers.dash import _category_axis_map
-        with session.begin_nested():
-            ac = _category_axis_map(session, d, "asset_class")
-            sec = _category_axis_map(session, d, "sector")
-    except Exception as e:
-        log.warning("name_info: pie map unavailable: %s", e)
-        ac, sec = {}, {}
+    ac, sec = _category_maps(session, d)
     om = outlook_map(session, problems)
     own = {r[0]: next((x for x in r[1:] if x), None) for r in _q(
         session, "SELECT tos_symbol, rr_outlook, etf_outlook, call_outlook FROM drv_outlooks "
@@ -479,12 +510,20 @@ def pool_funds(session, d: date, sources: list, problems: Optional[list] = None,
 # Quad, outlook map, Risk Dial, presets
 # ---------------------------------------------------------------------------
 def outlook_map(session, problems: Optional[list] = None) -> dict:
+    return _memo(session, ("outlook_map",), lambda pr: _outlook_map(session, pr), problems)
+
+
+def _outlook_map(session, problems: Optional[list] = None) -> dict:
     return {outlook_key(r[0], r[1]): [r[2], r[3], r[4], r[5]]
             for r in _q(session, "SELECT category, sub_category, quad1, quad2, quad3, quad4 FROM ref_quad_outlook",
                         None, problems, "ref_quad_outlook")}
 
 
 def quad_context(session, d: date, horizon: str, problems: Optional[list] = None) -> dict:
+    return _memo(session, ("quad_context", d, horizon), lambda pr: _quad_context(session, d, horizon, pr), problems)
+
+
+def _quad_context(session, d: date, horizon: str, problems: Optional[list] = None) -> dict:
     from etl.derive_macro import _norm_pcts, _dominant_quad_num
 
     class _R:  # tiny row shim for _norm_pcts
@@ -511,6 +550,10 @@ def quad_context(session, d: date, horizon: str, problems: Optional[list] = None
 
 
 def risk_dial(session, d: date):
+    return _memo(session, ("risk_dial", d), lambda pr: _risk_dial(session, d), None)
+
+
+def _risk_dial(session, d: date):
     r = _q(session, "SELECT risk_budget, risk_label FROM drv_market_stat WHERE as_of_date = :d", {"d": d}, None, "drv_market_stat")
     if not r or r[0][0] is None:
         return None, None
@@ -518,6 +561,10 @@ def risk_dial(session, d: date):
 
 
 def presets(session, problems: Optional[list] = None) -> dict:
+    return _memo(session, ("presets",), lambda pr: _presets(session, pr), problems)
+
+
+def _presets(session, problems: Optional[list] = None) -> dict:
     out = {}
     for r in _q(session, "SELECT preset_key, label, mix, quad_tilt, note FROM ref_pb_mix_preset WHERE active "
                          "ORDER BY sort_order", None, problems, "ref_pb_mix_preset"):
@@ -529,6 +576,10 @@ def presets(session, problems: Optional[list] = None) -> dict:
 # Accounts and holdings
 # ---------------------------------------------------------------------------
 def account_groups(session, problems: Optional[list] = None) -> dict:
+    return _memo(session, ("account_groups",), lambda pr: _account_groups(session, pr), problems)
+
+
+def _account_groups(session, problems: Optional[list] = None) -> dict:
     """{short_name: {'type', 'f': [acct...], 'cs': [acct...]}} for active accounts (grouped by short_name)."""
     rows = _q(session, "SELECT account_number, COALESCE(NULLIF(short_name, ''), account_number), source, account_type "
                        "FROM ref_accounts WHERE is_active = TRUE", None, None, "ref_accounts+type")
@@ -603,16 +654,22 @@ def account_positions(session, grp: dict, d: date) -> Optional[dict]:
     return {"snap_date": max(snaps), "stale": stale, "holdings": hold, "cash": cash, "value": total}
 
 
+def _category_maps(session, d: date):
+    """(asset-class map, sector map) the Portfolio pie uses, reused for 30 s."""
+    def _maps(_pr):
+        try:
+            from api.routers.dash import _category_axis_map
+            with session.begin_nested():
+                return _category_axis_map(session, d, "asset_class"), _category_axis_map(session, d, "sector")
+        except Exception as e:
+            log.warning("builder_data: pie map unavailable: %s", e)
+            return {}, {}
+    return _memo(session, ("category_maps", d), _maps)
+
+
 def classify_holdings(session, d: date, pos: dict, funds: dict) -> None:
     """Fill bucket / area on each holding via the SAME map the Portfolio pie uses (_category_axis_map)."""
-    try:
-        from api.routers.dash import _category_axis_map
-        with session.begin_nested():
-            ac = _category_axis_map(session, d, "asset_class")
-            sec = _category_axis_map(session, d, "sector")
-    except Exception as e:
-        log.warning("classify_holdings: pie map unavailable: %s", e)
-        ac, sec = {}, {}
+    ac, sec = _category_maps(session, d)
     areas = {f["area"] for f in funds.values()}
     for s, h in pos["holdings"].items():
         f = funds.get(s)
@@ -678,6 +735,10 @@ MMF_DEFAULT = ["SPAXX", "FDRXX", "SPRXX", "SGOV", "SGVT", "SWVXX"]
 
 
 def money_market_symbols(session) -> set:
+    return _memo(session, ("mmf",), lambda pr: _money_market_symbols(session))
+
+
+def _money_market_symbols(session) -> set:
     """Money market fund tickers (ref_settings `mmf_symbols`, comma list). Held, they count as cash."""
     try:
         v = session.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = 'mmf_symbols'")).scalar()

@@ -1110,6 +1110,8 @@ CREATE TABLE IF NOT EXISTS hist_td (
 );
 
 CREATE INDEX IF NOT EXISTS ix_hist_td_symbol ON hist_td(symbol, snapshot_date);
+-- 2026-12-15: MAX(export_date) (the anchor date) ran on every screen load as a 350 ms full scan
+CREATE INDEX IF NOT EXISTS ix_hist_td_export_date ON hist_td(export_date);
 
 
 
@@ -6252,13 +6254,6 @@ CREATE INDEX IF NOT EXISTS ix_hist_macro_date ON hist_macro(obs_date);
 -- v_macro_latest — latest + prior non-null observation per enabled series,
 -- with absolute and percent change. Consumed by GET /api/macro.
 CREATE OR REPLACE VIEW v_macro_latest AS
-WITH ranked AS (
-    SELECT h.series_id, h.obs_date, h.value,
-           ROW_NUMBER() OVER (PARTITION BY h.series_id
-                              ORDER BY h.obs_date DESC) AS rn
-    FROM hist_macro h
-    WHERE h.value IS NOT NULL
-)
 SELECT s.series_id,
        s.label,
        s.grp,
@@ -6273,8 +6268,13 @@ SELECT s.series_id,
             ELSE (cur.value - prv.value) / abs(prv.value) * 100.0
        END AS chg_pct
 FROM ref_macro_series s
-LEFT JOIN ranked cur ON cur.series_id = s.series_id AND cur.rn = 1
-LEFT JOIN ranked prv ON prv.series_id = s.series_id AND prv.rn = 2
+-- 2026-12-15: two index lookups per series (hist_macro primary key) instead of ranking all 160k rows on every call
+LEFT JOIN LATERAL (SELECT h.value, h.obs_date FROM hist_macro h
+                   WHERE h.series_id = s.series_id AND h.value IS NOT NULL
+                   ORDER BY h.obs_date DESC LIMIT 1) cur ON TRUE
+LEFT JOIN LATERAL (SELECT h.value, h.obs_date FROM hist_macro h
+                   WHERE h.series_id = s.series_id AND h.value IS NOT NULL
+                   ORDER BY h.obs_date DESC OFFSET 1 LIMIT 1) prv ON TRUE
 WHERE s.enabled
 ORDER BY s.grp, s.sort_order, s.series_id;
 

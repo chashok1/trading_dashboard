@@ -74,6 +74,14 @@ app.add_middleware(
 )
 
 
+# Per-endpoint timing + slow-query log (GET /api/timing); see api/timing.py.
+try:
+    from api.timing import install as _install_timing
+    _install_timing(app)
+except Exception:
+    _log.error("timing install FAILED:\n%s", traceback.format_exc())
+
+
 @app.on_event("startup")
 async def _startup():
     _log.info("=== Trading Dashboard startup ===")
@@ -104,6 +112,36 @@ async def _startup():
     except Exception:
         _log.error("startup stale-heal thread FAILED:\n%s",
                    traceback.format_exc())
+
+    # 2026-12-15: keep the slow scorecard answers (3-7 s each to compute) warm, so the Actionable screen never pays for them.
+    # Computed at startup, then refreshed every 9 minutes (the cache keeps them for 10).
+    def _warm_scorecards() -> None:
+        import time
+        from fastapi import Response
+        from api import _cache
+        from api.routers import dash as _dash, rules as _rules
+        calls = (
+            lambda: _rules.get_rule_scorecard(Response(), 0, 2000),
+            lambda: _rules.get_factor_scorecard(Response(), 30, 500),
+            lambda: _dash.get_actionable_source_scorecard(),
+        )
+        while True:
+            _cache.refreshing(True)
+            try:
+                for fn in calls:
+                    try:
+                        fn()
+                    except Exception:
+                        _log.error("scorecard warm-up FAILED:\n%s", traceback.format_exc())
+            finally:
+                _cache.refreshing(False)
+            time.sleep(540)
+
+    try:
+        import threading as _th
+        _th.Thread(target=_warm_scorecards, name="scorecard-warm", daemon=True).start()
+    except Exception:
+        _log.error("scorecard warm-up thread FAILED:\n%s", traceback.format_exc())
 
     # Start auto-fetch loop: triggers after-market Y load + detail at 4:30 PM ET
     # on trading days (Mon-Fri), once per day, no external scheduler needed.
