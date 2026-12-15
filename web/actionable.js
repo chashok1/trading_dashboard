@@ -2937,7 +2937,7 @@ function _atTargetScope(r) {
   const as = _acctSizeFor(r);
   if (as) {
     const ca = (r.consolidated_action || '').toUpperCase();
-    if (ca === 'ADD' && as.min > 0 && as.held >= as.min)
+    if (ca === 'ADD' && as.min > 0 && as.held >= as.min && !(String(finalCall(r).code || '').toUpperCase() === 'BM' && as.max > as.held))
       return {scope: as.name, lines: [`${as.name} holds ${fmtUsd(as.held)}`, `its floor is ${fmtUsd(as.min)} - already established`]};
     if (ca === 'INCREASE' && as.max > 0 && as.held >= as.max)
       return {scope: as.name, lines: [`${as.name} holds ${fmtUsd(as.held)}`, `its max is ${fmtUsd(as.max)} - at ceiling`]};

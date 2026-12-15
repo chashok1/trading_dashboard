@@ -1518,6 +1518,10 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
         # ILMN (ALREADY ESTABLISHED), TXG/OIH (AT CEILING).
         if suppressed and fc["final_side"] == "sell":
             suppressed = None
+        # 2026-12-15, user: an ADD with a Buy More Final Call buys on up to the maximum, so "already established" no longer applies.
+        if suppressed and suppressed.startswith("ALREADY ESTABLISHED") and (fc["final_code"] or "").upper() == "BM" \
+                and any(account_trade(fc["final_code"], consolidated, x["held"], x["min"], x["max"], x["unit"])[0] > 0 for x in _accts):
+            suppressed = None
         # priority_rank mirrors JS _computePriority: seq * 1e6 + amt.
         # amt = the largest single-account buy or sell (ordering only; amounts are never added).
         _amt = max((max(account_trade(fc["final_code"], consolidated, x["held"], x["min"], x["max"],

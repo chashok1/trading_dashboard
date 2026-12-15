@@ -1266,8 +1266,8 @@ function _callAmounts(a, consolidated, h) {
   const mn = Number(a.min) || 0, mx = Number(a.max) || 0, unit = Number(a.unit) || 0;
   const mid = mx > mn ? mn + (mx - mn) / 2 : mn + unit;
   const addOnly = String(consolidated || '').toUpperCase() === 'ADD';
-  const buyTo = level => Math.max(0, (addOnly || h <= 0 ? mn : level) - h);
-  return { BMN: buyTo(mn), BS: buyTo(mid), BM: buyTo(mx), SS: Math.min(unit, Math.max(0, h - mn)), STM: Math.max(0, h - mn), SA: h };
+  const buyTo = (level, bm) => Math.max(0, ((addOnly && !bm) || h <= 0 ? mn : level) - h);   // 2026-12-15: Buy More uses its own level for an ADD too (held accounts)
+  return { BMN: buyTo(mn), BS: buyTo(mid), BM: buyTo(mx, true), SS: Math.min(unit, Math.max(0, h - mn)), STM: Math.max(0, h - mn), SA: h };
 }
 function _buildSizePopHtml(row, acct, note) {
   const a = (row.account_sizes || []).find(x => x.name === acct);
@@ -1293,7 +1293,7 @@ function _buildSizePopHtml(row, acct, note) {
   const ca = String(row.consolidated_action || '').toUpperCase();
   const lines = [
     note,
-    addOnly ? 'Your sources say Add: every buy only fills to Min' : (ca === 'INCREASE' ? '' : 'Buy amounts apply only when your sources say Add or Increase'),
+    addOnly ? 'Your sources say Add: Buy to Min and Buy Some fill to Min; Buy More goes to Max' : (ca === 'INCREASE' ? '' : 'Buy amounts apply only when your sources say Add or Increase'),
     'A stock you do not hold is only bought to Min',
   ].filter(Boolean);
   return `<div class="sp-title">${escapeHtml(row.tos_symbol || '')} &middot; ${escapeHtml(acct)} &middot; ${escapeHtml(row.position_category || '')}<div style="font-weight:400;color:#64748b;">Min ${_amtK(mn)} &middot; Max ${_amtK(mx)} &middot; Unit ${_amtK(unit)}</div></div>`

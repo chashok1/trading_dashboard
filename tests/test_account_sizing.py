@@ -28,6 +28,8 @@ def test_buys_follow_the_account_limits():
     assert trade("BM", "INCREASE", 10000)[:2] == (2000, 0.0)      # never past the maximum
     assert trade("BM", "INCREASE", 13000) == (0.0, 0.0, "at maximum")
     assert trade("BMN", "ADD", 1000)[:2] == (3000, 0.0)           # fill to minimum
+    assert trade("BM", "ADD", 3602.25)[:2] == (8397.75, 0.0)      # 2026-12-15: Buy More goes to the maximum for an ADD too (held account)
+    assert trade("BM", "ADD", 0)[:2] == (4000, 0.0)               # ...but an account that does not hold it only fills to the minimum
 
 
 def test_hold_has_no_amount():
