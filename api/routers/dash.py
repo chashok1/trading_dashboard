@@ -1479,9 +1479,9 @@ def get_actionable(
             classify_today(_f["pre"], _f["bought"], _f["sold"], _f["snap_post"]) if _f else None)
         d_["bought_qty_today"] = _f["bought"] if _f and _f["bought"] else None
         d_["sold_qty_today"] = _f["sold"] if _f and _f["sold"] else None
-        # 2026-12-15, user: Done / Skipped hides the stock for the day, but it comes BACK if its Final Call has changed since the click.
+        # 2026-12-15, user: Done / Skipped / Snoozed hides the stock, but it comes BACK if its Final Call has changed since the click.
         _ua, _acc, _cur = d_.get("last_user_action"), d_.get("acted_call_code"), d_.get("final_code")
-        if _ua in ("DONE", "SKIPPED", "OVERRIDDEN") and _acc and _cur and str(_acc).upper() != str(_cur).upper():
+        if _ua in ("DONE", "SKIPPED", "OVERRIDDEN", "SNOOZED") and _acc and _cur and str(_acc).upper() != str(_cur).upper():
             d_["prior_action"] = {"user_action": _ua, "call_code": _acc}
             d_["last_user_action"] = None
             d_["done_today"] = False

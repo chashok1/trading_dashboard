@@ -102,6 +102,7 @@ const state = {
   // Pass 3: bulk select
   // Pass 3: focus mode
   focusIdx: 0,
+  undoStack: [],          // 2026-12-15: last Done / Skip / Snooze clicks, newest last (Focus mode Undo)
   // TASK_105: column visibility (set of hidden column ids, incl. 'h' when
   // show_hidden is off — see applyColumnVisibility()).
   hiddenCols: _loadHiddenCols(),
@@ -5969,7 +5970,11 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const old = document.getElementById('rowActPop'); if (old) old.remove();
   const picked = _roomAccountShort();
   const accts = Array.from(new Set((state.allAccounts || []).map(a => a.short_name).filter(Boolean)));
-  const defAcct = picked || rowAcct || ((state.plan && state.plan.accounts && state.plan.accounts[0] && state.plan.accounts[0].account) || accts[0] || '');
+  const _heldFirst = (Array.isArray(row.held_by_account) ? row.held_by_account : []).filter(h => Number(h.qty) > 0).sort((a, b) => Number(b.qty) - Number(a.qty));
+  const defAcct = picked || rowAcct || (_heldFirst[0] && _heldFirst[0].name) || ((state.plan && state.plan.accounts && state.plan.accounts[0] && state.plan.accounts[0].account) || accts[0] || '');
+  if (defAcct && !accts.includes(defAcct)) accts.push(defAcct);        // the dropdown must always contain the account shown in the label
+  const heldQty = n => { const h = _heldFirst.find(x => x.name === n); return h ? Number(h.qty) : 0; };
+  accts.sort((a, b) => (heldQty(b) > 0) - (heldQty(a) > 0));        // accounts that hold the stock first
   const x = picked && state.acctRoom && state.acctRoom.data && (state.acctRoom.data.rows || {})[sym];
   const planned = x ? (x.planned > 0 ? 'BUY' : (x.planned_sell > 0 ? 'SELL' : '')) : '';
   // 2026-12-14, user: Bought / Sold follows the Final Call. With no buy or sell call: held stocks open on Sold, stocks not held
@@ -5980,7 +5985,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const side0 = fc.side === 'buy' ? 'BUY' : fc.side === 'sell' ? 'SELL' : (held ? 'SELL' : 'BUY');
   // The call line: the call, its amount in the chosen account (or why there is none), then that account's holding and sizes.
   // 2026-12-15, user: shares next to the dollars. Buys round down (never overspend); sells round to nearest, capped at what the account holds.
-  const shTxt = (amt, acct, sideWord) => { const n = _sharesFor(row, amt, acct, sideWord); return n == null ? '' : n.toLocaleString() + ' sh'; };
+  const pxRow = Object.assign({}, row);      // last_price here follows the Price box (your fill price)
+  const shTxt = (amt, acct, sideWord) => { const n = _sharesFor(pxRow, amt, acct, sideWord); return n == null ? '' : n.toLocaleString() + ' sh'; };
   const callLine = acct => {
     const trading = fc.side === 'buy' || fc.side === 'sell';
     const a = (row.account_sizes || []).find(z => z.name === acct);
@@ -6035,6 +6041,13 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     return { sug, amt, note: why ? 'Filled with ' + _planUsd(amt) + ' because ' + why + '.' : '' };
   };
   const first = fill(act0, defAcct);
+  // 2026-12-15, user: quick snooze. Today = through today's session; This week = through that week's Friday (next Friday from a weekend).
+  const snzDate = which => {
+    const sd = row.session_day ? new Date(row.session_day + 'T12:00:00') : new Date();
+    const dow = sd.getDay();
+    if (which === 'week') sd.setDate(sd.getDate() + (dow === 6 ? 6 : dow === 0 ? 5 : 5 - dow));
+    return sd.getFullYear() + '-' + String(sd.getMonth() + 1).padStart(2, '0') + '-' + String(sd.getDate()).padStart(2, '0');
+  };
   // 2026-12-15, user: one line on what happens to the stock's total in this account: if you hold, and if you do what the boxes say.
   const afterLine = (acct, side, amt) => {
     const sz = sizeOf(acct);
@@ -6057,15 +6070,18 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
       : '<div class="rap-box" role="dialog" aria-modal="true" aria-label="' + escapeHtml(sym) + '">'
         + '<div class="rap-head"><span class="rap-sym">' + escapeHtml(sym) + '</span>' + listWord + '</div><div class="rap-body">')
     + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapAfter" class="rap-call" style="font-weight:700;margin-top:4px;">' + escapeHtml(afterLine(defAcct, sideOf(act0), first.amt)) + '</div>' + planLine + '</div>'
+    + '<div class="rap-resetrow"><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to recommendation</button></div>'
     + '<div class="rap-grid">'
-    + (picked ? '' : field('Account', '<select id="rapAcct">' + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + '</option>').join('') + '</select>'))
+    + (picked ? '' : field('Account', '<select id="rapAcct">' + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
     + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
     + field('Amount ($)', '<input type="number" id="rapAmt" min="0" step="100" value="' + (first.amt > 0 ? Math.round(first.amt) : '') + '" placeholder="amount"><span class="rap-hint">a part is fine</span>')
     + field('Shares', '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><span class="rap-hint">or type shares</span>')
+    + field('Price ($)', '<input type="number" id="rapPx" min="0" step="0.01" value="' + (Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '') + '" placeholder="price"><span class="rap-hint">' + (Number(row.last_price) > 0 ? 'latest ' + fmtUsd(row.last_price) + ' · ' : '') + 'enter your fill</span>')
     + '</div>'
     + '<div id="rapSug" class="rap-sug">' + escapeHtml(first.note) + '</div>'
-    + '<label class="rap-snooze">Snooze until <input type="date" id="rapSnz"> <span class="rap-hint">blank = no resume date</span></label>'
-    + (host ? '</div>' : '</div><div class="rap-foot"><button class="btn-done" id="rapDone" type="button">&#10003; Done</button><button class="btn-skip" id="rapSkip" type="button">&#10007; Skip</button><button class="btn-snz" id="rapSnzBtn" type="button">Snooze</button><button class="btn-dismiss" id="rapCancel" type="button">Cancel</button></div></div>');
+    + '<div class="rap-chips"><span class="rap-lbl">Snooze</span><button type="button" class="rap-chip" data-snz="today" title="' + snzDate('today') + '">Today</button><button type="button" class="rap-chip" data-snz="week" title="' + snzDate('week') + '">This week</button><span class="rap-hint">or pick a date:</span></div>'
+    + '<label class="rap-snooze">Snooze until <input type="date" id="rapSnz"> <button type="button" class="rap-snz-icon" id="rapSnzIcon" title="Snooze">&#128164;</button><span class="rap-hint" style="line-height:1.25;">blank =<br>no resume date</span></label>'
+    + (host ? '</div>' : '</div><div class="rap-foot"><button class="btn-done" id="rapDone" type="button">&#10003; Done</button><button class="btn-skip" id="rapSkip" type="button">&#10007; Skip</button><button class="btn-dismiss" id="rapCancel" type="button">Cancel</button></div></div>');
   const close = () => { if (!host) ov.remove(); };
   if (!host) {
     document.body.appendChild(ov);
@@ -6076,7 +6092,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const acctNow = () => picked || (document.getElementById('rapAcct') ? document.getElementById('rapAcct').value : '');
   const actSel = document.getElementById('rapAct'), amtBox = document.getElementById('rapAmt');
   const sharesBox = document.getElementById('rapShares');
-  const shHint = () => { const n = _sharesFor(row, Number(amtBox.value), acctNow(), sideOf(actSel.value)); sharesBox.value = n || ''; };
+  const pxBox = document.getElementById('rapPx');
+  const shHint = () => { const n = _sharesFor(pxRow, Number(amtBox.value), acctNow(), sideOf(actSel.value)); sharesBox.value = n || ''; };
   const showAfter = () => { const el = document.getElementById('rapAfter'); if (el) el.textContent = afterLine(acctNow(), sideOf(actSel.value), Number(amtBox.value)); };
   const refill = () => {                                     // another action or account has its own amount
     const f = fill(actSel.value, acctNow());
@@ -6098,11 +6115,33 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     showAfter();
   };
   sharesBox.oninput = () => {                                // shares typed: the dollars follow (shares x last price)
-    const px = Number(row.last_price), n = Number(sharesBox.value);
+    const px = Number(pxBox.value) || Number(row.last_price), n = Number(sharesBox.value);
     if (!(px > 0)) return;
     amtBox.value = n > 0 ? Math.round(n * px) : '';
     actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
     document.getElementById('rapSug').textContent = '';
+    showAfter();
+  };
+  // your fill price: shares typed -> dollars = shares x price; otherwise the shares follow the dollars
+  pxBox.oninput = () => {
+    pxRow.last_price = Number(pxBox.value) > 0 ? Number(pxBox.value) : row.last_price;
+    actSel.innerHTML = actOptions(acctNow(), actSel.value);
+    if (Number(sharesBox.value) > 0) sharesBox.oninput(); else shHint();
+    showAfter();
+  };
+  // 2026-12-15, user: clear what was typed and go back to the recommendation and its numbers.
+  document.getElementById('rapReset').onclick = () => {
+    const ac = document.getElementById('rapAcct');
+    if (ac) ac.value = defAcct;
+    pxRow.last_price = row.last_price;
+    pxBox.value = Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '';
+    actSel.innerHTML = actOptions(defAcct, act0);
+    document.getElementById('rapCall').innerHTML = callLine(defAcct);
+    const f0 = fill(act0, defAcct);
+    amtBox.value = f0.amt > 0 ? Math.round(f0.amt) : '';
+    document.getElementById('rapSug').textContent = f0.note;
+    document.getElementById('rapSnz').value = '';
+    shHint();
     showAfter();
   };
   const after = () => { if (onDone) onDone(); };
@@ -6114,26 +6153,55 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const act = actSel.value, side = sideOf(act);
     const sug = fill(act, acct).sug;
     close();
+    let _amtAcct = null;
     if (amt > 0 && acct) {                                   // the amount (a part is fine) goes against that account's plan for today
       try {
         await fetchJson('/api/builder/done' + (state.date ? '?date=' + encodeURIComponent(state.date) : ''), { method: 'POST', body: JSON.stringify({ account: acct, symbol: sym, side, amount: amt, suggested: sug > 0 ? sug : null }) });
+        _amtAcct = acct;
         if (acct === picked) await _fetchAcctRoom();
       } catch (e) { showStatus('Could not record the amount: ' + e.message, 'error'); return; }
     }
+    _pushUndo(sym, _amtAcct);
     await inlineAction(sym, act.startsWith('C') ? (row._fc_code || 'DONE') : ({ BTX: 'BM', TTX: 'SS' }[act] || act), { noAsk: true });     // log what was chosen
     after();
   });
-  const skip = once(async () => { close(); await inlineAction(sym, 'SKIPPED', { noAsk: true }); after(); });
-  const snooze = once(async () => { const d = document.getElementById('rapSnz').value || null; close(); await inlineAction(sym, 'SNOOZED', { noAsk: true, snoozeUntil: d }); after(); });
+  const skip = once(async () => { close(); await inlineAction(sym, 'SKIPPED', { noAsk: true }); _pushUndo(sym, null); after(); });
+  const snooze = once(async () => { const d = document.getElementById('rapSnz').value || null; close(); await inlineAction(sym, 'SNOOZED', { noAsk: true, snoozeUntil: d }); _pushUndo(sym, null); after(); });
+  document.getElementById('rapSnzIcon').onclick = snooze;
+  ov.querySelectorAll('.rap-chip').forEach(b => { b.onclick = () => { document.getElementById('rapSnz').value = snzDate(b.dataset.snz); snooze(); }; });
   if (host) {
     amtBox.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); done(); } };
   } else {
     document.getElementById('rapDone').onclick = done;
     document.getElementById('rapSkip').onclick = skip;
-    document.getElementById('rapSnzBtn').onclick = snooze;
     document.getElementById('rapDone').focus();              // Enter = Done
   }
   return { done, skip, snooze };
+}
+// 2026-12-15, user: Undo in Focus mode. Takes back the last Done / Skip / Snooze (and the amount booked against the account's plan) so the
+// stock is back at its recommendation. Several clicks undo one after another, newest first.
+function _pushUndo(sym, acct) {
+  state.undoStack.push({ sym, acct });
+  if (state.undoStack.length > 30) state.undoStack.shift();
+  const b = document.getElementById('fcUndoBtn'); if (b) b.disabled = false;
+}
+async function focusUndo() {
+  const u = state.undoStack.pop();
+  const b = $('fcUndoBtn'); if (b) b.disabled = !state.undoStack.length;
+  if (!u) return;
+  try {
+    const dq = state.date ? '&date=' + encodeURIComponent(state.date) : '';
+    if (u.acct) await fetchJson('/api/builder/done?account=' + encodeURIComponent(u.acct) + '&symbol=' + encodeURIComponent(u.sym) + dq, { method: 'DELETE' });
+    await fetchJson('/api/actionable/' + encodeURIComponent(u.sym) + '/action?date=' + encodeURIComponent(state.date), { method: 'DELETE' });
+  } catch (e) { showStatus('Undo failed: ' + e.message, 'error'); return; }
+  await loadActionable({ preserveState: true });
+  const open = $('focusBackdrop').classList.contains('open');
+  if (open) {
+    const i = _focusRows().findIndex(r => r.tos_symbol === u.sym);
+    if (i >= 0) state.focusIdx = i;
+    _renderFocusCard();
+  }
+  showStatus('Undid ' + u.sym + ' - back at its recommendation', 'success', 2500);
 }
 async function _undoPlanDone(sym) {
   const sn = _roomAccountShort();
@@ -6178,12 +6246,39 @@ async function inlineAction(sym, action, opts) {
 }
 
 // ── Pass 3: Focus mode ─────────────────────────────────────────────────────
-function _focusRows() {
-  return state.actionRows.filter(r => !r._rowActed);
+// 2026-12-15, user: Focus mode only for the ticked accounts: stocks held in at least one of them. Nothing ticked = every account.
+// The choice is remembered in the browser.
+function _focusAcctSet() {
+  try { return new Set(JSON.parse(localStorage.getItem('actFocusAccts') || '[]')); } catch (_) { return new Set(); }
 }
+function _heldIn(r, set) {
+  return (Array.isArray(r.held_by_account) ? r.held_by_account : []).some(h => Number(h.qty) > 0 && set.has(h.name));
+}
+function _focusRows() {
+  const set = _focusAcctSet();
+  return state.actionRows.filter(r => !r._rowActed && (!set.size || _heldIn(r, set)));
+}
+function _renderFocusAccts() {
+  const el = $('fcAccts');
+  if (!el) return;
+  const set = _focusAcctSet();
+  const names = Array.from(new Set((state.allAccounts || []).map(a => a.short_name).filter(Boolean)));
+  el.innerHTML = '<span class="fc-accts-lbl">Accounts</span>' + names.map(n => `<span class="fc-acct-chip${set.has(n) ? ' on' : ''}" data-acct="${escapeHtml(n)}">${escapeHtml(n)}</span>`).join('')
+    + `<span class="fc-accts-all">${set.size ? 'only the ticked' : 'all accounts'}</span>`;
+}
+document.addEventListener('click', (e) => {
+  const c = e.target.closest && e.target.closest('#fcAccts .fc-acct-chip');
+  if (!c) return;
+  const set = _focusAcctSet();
+  if (set.has(c.dataset.acct)) set.delete(c.dataset.acct); else set.add(c.dataset.acct);
+  try { localStorage.setItem('actFocusAccts', JSON.stringify(Array.from(set))); } catch (_) { /* optional */ }
+  state.focusIdx = 0;
+  _renderFocusCard();
+});
 
 function openFocusMode() {
   state.focusIdx = 0;
+  $('fcUndoBtn').disabled = !state.undoStack.length;
   $('focusBackdrop').classList.add('open');      // open first: the Action panel's charts need a visible size
   _renderFocusCard();
 }
@@ -6232,7 +6327,7 @@ function _renderFocusNotes() {
   if (pa) {
     const was = (typeof actionDisplay === 'function' && actionDisplay(pa.call_code).label) || pa.call_code;
     const now = finalCall(r).label || r.final_code || '';
-    el.innerHTML += `<div style="flex-basis:100%;font-size:11px;color:#b45309;">${pa.user_action === 'SKIPPED' ? 'Skipped' : 'Done'} earlier today on ${escapeHtml(was)} &middot; call is now ${escapeHtml(now)}</div>`;
+    el.innerHTML += `<div style="flex-basis:100%;font-size:11px;color:#b45309;">${pa.user_action === 'SKIPPED' ? 'Skipped' : pa.user_action === 'SNOOZED' ? 'Snoozed' : 'Done'} earlier on ${escapeHtml(was)} &middot; call is now ${escapeHtml(now)}</div>`;
     el.style.flexWrap = 'wrap';
   }
 }
@@ -6242,9 +6337,35 @@ document.addEventListener('click', (e) => {
   if (b.classList.contains('lt')) openConvictionPop(b.dataset.sym, b); else openWatchPop(b.dataset.sym, b);
 });
 
+// 2026-12-15, user: the account shown must be the one that really matters. A sell: the account that holds the stock (the one with a sell
+// amount first, else the biggest holding). A buy: a holding account that has a buy amount, else any account with a buy amount, else one that holds it.
+function _focusAccountFor(r, side) {
+  const sizes = r.account_sizes || [];
+  const _fs = _focusAcctSet();
+  const heldBy = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0 && (!_fs.size || _fs.has(h.name))).sort((a, b) => Number(b.qty) - Number(a.qty));
+  const holds = n => heldBy.some(h => h.name === n);
+  if (side === 'sell') {
+    const s = sizes.find(z => holds(z.name) && _acctTradeAmt(z, 'sell') > 0);
+    return s ? s.name : (heldBy[0] ? heldBy[0].name : '');
+  }
+  const b = sizes.find(z => holds(z.name) && _acctTradeAmt(z, side) > 0) || sizes.find(z => _acctTradeAmt(z, side) > 0);   // adding to a holding comes first
+  if (b) return b.name;
+  return heldBy[0] ? heldBy[0].name : ((sizes[0] && sizes[0].name) || '');
+}
+
 function _renderFocusCard() {
   const rows = _focusRows();
+  _renderFocusAccts();
   if (!rows.length) {
+    if (_focusAcctSet().size && state.actionRows.some(r => !r._rowActed)) {      // rows exist, just not for the ticked accounts: stay open so the ticks can change
+      $('fcProg').textContent = '0 of 0';
+      $('fcSym').textContent = '—';
+      $('fcNotes').innerHTML = '';
+      $('fcForm').innerHTML = '<div style="padding:18px 0;color:#64748b;">No stocks held in the ticked accounts.</div>';
+      state.focusForm = null;
+      const pop = $('sourcePop'); if (pop && pop.classList.contains('focus-side')) pop.style.display = 'none';
+      return;
+    }
     closeFocusMode();
     showStatus('All done! No more rows.', 'success', 3000);
     return;
@@ -6256,8 +6377,7 @@ function _renderFocusCard() {
   _renderFocusNotes();
   // 2026-12-14, user: the card carries the Done popup's own fields (call, action, amount, account), no second popup.
   const side = finalCall(r).side;
-  const own = (r.account_sizes || []).find(z => _acctTradeAmt(z, side) > 0) || (r.account_sizes || []).find(z => Number(z.held) > 0);
-  state.focusForm = _openRowActPopup(r.tos_symbol, own ? own.name : '', () => {
+  state.focusForm = _openRowActPopup(r.tos_symbol, _focusAccountFor(r, side), () => {
     state.focusIdx = Math.max(0, Math.min(state.focusIdx, _focusRows().length - 1));
     _renderFocusCard();
   }, $('fcForm'));
@@ -7862,6 +7982,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (e.key === 'Enter' || e.key === 'd' || e.key === 'D') {
       e.preventDefault();
       focusAdvance('DONE');
+    } else if (e.key === 'u' || e.key === 'U') {
+      e.preventDefault();
+      focusUndo();
     } else if (e.key === 's' || e.key === 'S') {
       e.preventDefault();
       focusAdvance('SKIPPED');
@@ -7942,7 +8065,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('fcX').addEventListener('click', closeFocusMode);
   $('fcDoneBtn').addEventListener('click', () => focusAdvance('DONE'));
   $('fcSkipBtn').addEventListener('click', () => focusAdvance('SKIPPED'));
-  $('fcSnzBtn').addEventListener('click',  () => focusAdvance('SNOOZED'));
+  $('fcUndoBtn').addEventListener('click', focusUndo);
   $('fcNextBtn').addEventListener('click', () => focusAdvance(null));
   $('fcPrevBtn').addEventListener('click', focusPrev);
   $('fcCloseBtn').addEventListener('click', closeFocusMode);
