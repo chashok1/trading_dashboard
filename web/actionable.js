@@ -3179,8 +3179,8 @@ function _finalCallHtml(row) {
     badgeHtml = badgeHtml ? badgeHtml + ' ' + ltIcon : ltIcon;
   }
   // 2026-12-15, user: a new add starts at Buy to Min, but the signal may be stronger -- show it.
-  if (row.fc_signal_code && fc.side === 'buy' && String(fc.code || '').toUpperCase() === 'BMN') {
-    var _sgLbl = row.fc_signal_code === 'BM' ? 'Buy More' : 'Buy Some';
+  if (row.fc_signal_code === 'BM' && fc.side === 'buy' && String(fc.code || '').toUpperCase() === 'BMN') {   // Buy More only; Buy Some still sorts higher but has no tag
+    var _sgLbl = 'Buy More';
     var _sgIc = '<span class="tech-buy-tag" title="The Final Call signal is ' + _sgLbl + ', but a stock you do not hold starts at the Min. Click the badge for why.">&#9650; ' + _sgLbl + ' &middot; starts at Min</span>';
     badgeHtml = badgeHtml ? badgeHtml + ' ' + _sgIc : _sgIc;
   }
