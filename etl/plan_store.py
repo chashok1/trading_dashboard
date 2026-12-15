@@ -329,7 +329,8 @@ def done_rows(session, d: date, account: str) -> list:
     return [{"sym": r[0], "side": r[1], "amount": float(r[2] or 0.0), "qty_at_done": float(r[3] or 0.0)} for r in rs]
 
 
-def record_done(session, d: date, account: str, sym: str, side: str, amount: float, suggested: Optional[float] = None) -> dict:
+def record_done(session, d: date, account: str, sym: str, side: str, amount: float, suggested: Optional[float] = None,
+                price: Optional[float] = None, shares: Optional[float] = None) -> dict:
     """The user marked a planned buy / sell Done for `amount` dollars (maybe part of it). Remembers the shares held now."""
     sym = str(sym or "").upper()
     side = "SELL" if str(side).upper() == "SELL" else "BUY"
@@ -339,8 +340,14 @@ def record_done(session, d: date, account: str, sym: str, side: str, amount: flo
     q0 = float((snap["holdings"].get(sym) or {}).get("qty") or 0.0)
     try:
         sg = float(suggested) if suggested not in (None, "") and float(suggested) > 0 else None     # what Actionable suggested, kept to see how often it is followed
-        session.execute(text("INSERT INTO user_plan_done (account_short, tos_symbol, as_of_date, side, amount_usd, qty_at_done, suggested_usd) "
-                             "VALUES (:a, :s, :d, :sd, :amt, :q, :sg)"), {"a": account, "s": sym, "d": d, "sd": side, "amt": float(amount), "q": q0, "sg": sg})
+        def _pos(v):
+            try:
+                return float(v) if v not in (None, "") and float(v) > 0 else None
+            except (TypeError, ValueError):
+                return None
+        session.execute(text("INSERT INTO user_plan_done (account_short, tos_symbol, as_of_date, side, amount_usd, qty_at_done, suggested_usd, price, shares) "
+                             "VALUES (:a, :s, :d, :sd, :amt, :q, :sg, :px, :sh)"),
+                        {"a": account, "s": sym, "d": d, "sd": side, "amt": float(amount), "q": q0, "sg": sg, "px": _pos(price), "sh": _pos(shares)})
         session.commit()
     except Exception as e:      # table not created yet
         session.rollback()

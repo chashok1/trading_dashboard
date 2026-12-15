@@ -6156,7 +6156,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     let _amtAcct = null;
     if (amt > 0 && acct) {                                   // the amount (a part is fine) goes against that account's plan for today
       try {
-        await fetchJson('/api/builder/done' + (state.date ? '?date=' + encodeURIComponent(state.date) : ''), { method: 'POST', body: JSON.stringify({ account: acct, symbol: sym, side, amount: amt, suggested: sug > 0 ? sug : null }) });
+        await fetchJson('/api/builder/done' + (state.date ? '?date=' + encodeURIComponent(state.date) : ''), { method: 'POST', body: JSON.stringify({ account: acct, symbol: sym, side, amount: amt, suggested: sug > 0 ? sug : null,
+          price: Number(pxBox.value) > 0 ? Number(pxBox.value) : null, shares: Number(sharesBox.value) > 0 ? Number(sharesBox.value) : null }) });
         _amtAcct = acct;
         if (acct === picked) await _fetchAcctRoom();
       } catch (e) { showStatus('Could not record the amount: ' + e.message, 'error'); return; }

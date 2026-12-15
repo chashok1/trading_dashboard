@@ -886,11 +886,14 @@ function renderKpiTiles(data) {
   // (no CST/FT loaded yet for a sale), flag it with a "*" + tooltip instead
   // of silently blending it in unmarked. Zero once the real number lands.
   const tgEst = Number(data.today_gain_estimate_dollar || 0);
-  const tgEstMark = tgEst !== 0
-    ? ` <span class="pill pill-est" title="Includes ${fmtUsd(tgEst)} pending CST/FT estimate">*</span>` : '';
+  // 2026-12-15: trades marked Done that the positions file does not show yet are counted as an estimate (etl/done_overlay.py)
+  const doneN = Number(data.done_trades_pending || 0);
+  const doneTxt = doneN ? `Includes an estimate from ${doneN} trade${doneN === 1 ? '' : 's'} you marked Done (not in the positions file yet)` : '';
+  const tgEstMark = (tgEst !== 0 || doneN)
+    ? ` <span class="pill pill-est" title="${doneTxt || 'Includes ' + fmtUsd(tgEst) + ' pending CST/FT estimate'}">*</span>` : '';
   const rtEst = Number(data.realized_today_estimate_dollar || 0);
-  const rtEstMark = rtEst !== 0
-    ? ` <span class="pill pill-est" title="Includes ${fmtUsd(rtEst)} pending CST/FT estimate">*</span>` : '';
+  const rtEstMark = (rtEst !== 0 || doneN)
+    ? ` <span class="pill pill-est" title="${doneTxt || 'Includes ' + fmtUsd(rtEst) + ' pending CST/FT estimate'}">*</span>` : '';
 
   safeSetHtml('kpiToday', escapeHtml((tg >= 0 ? '+' : '') + fmtUsd(tg)) + tgEstMark);
   safeClass('kpiToday', 'kpi-value ' + gainClass(tg));

@@ -6537,7 +6537,7 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
             held = s2.execute(text(f"""
                 SELECT ra.short_name AS account_tag, c.tos_symbol AS symbol, c.qty,
                        COALESCE(c.market_value, 0) AS old_mv, c.price AS pc,
-                       c.snapshot_date AS snap
+                       c.snapshot_date AS snap, c.cost_basis AS cost_total
                   FROM hist_cs c
                   LEFT JOIN ref_accounts ra ON ra.account_number = c.account
                  WHERE c.snapshot_date = :csd
@@ -6545,7 +6545,7 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
                    AND COALESCE(ra.is_active, TRUE) = TRUE
                 UNION ALL
                 SELECT ra.short_name, tos_symbol, qty,
-                       COALESCE(current_value, 0), last_price, snapshot_date
+                       COALESCE(current_value, 0), last_price, snapshot_date, cost_basis_total
                   FROM hist_f
                   LEFT JOIN ref_accounts ra ON ra.account_number = hist_f.account_number
                  WHERE snapshot_date = :fsd
@@ -6581,8 +6581,21 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
                         live_dates.append(q[1])
                         if q[2]:
                             live_ts.append(q[2])
+                    # 2026-12-15, user: trades marked Done that the positions file does not show yet (etl/done_overlay.py)
+                    if live_dates:
+                        try:
+                            from api._recent_buys import current_session_day
+                            from etl.done_overlay import compute as _done_compute
+                            _sd, _hol = current_session_day(s2)
+                            for _tag, _v in _done_compute(s2, _sd, _hol, held, qmap).items():
+                                _b = live_by_tag.setdefault(_tag, {"mv": 0.0, "gain": 0.0})
+                                _b["done"] = _v
+                        except Exception as _e:        # never let the estimate break the real figures
+                            logging.getLogger("dash").warning("done overlay skipped: %s", _e)
             if live_by_tag:
                 d_today = d_day = d_mv = d_real = 0.0
+                d_cash = d_done_real = d_done_cost = 0.0
+                d_done_n = 0
                 live_day = max(live_dates)
                 for a in d2["by_account"]:
                     b = live_by_tag.get(a["account_tag"])
@@ -6594,34 +6607,49 @@ def get_portfolio_summary(date: Optional[str] = Query(None),
                         # the live day is 0; the snapshot day's change must not be shown as today's.
                         b = {"mv": 0.0, "gain": 0.0}
                     old_total = a["market_value"] + a["cash_value"]
-                    d_today += b["gain"] - a["today_gain_dollar"]
-                    d_day   += b["gain"] - a["day_change_dollar"]
-                    d_mv    += b["mv"]
+                    # Done trades the file does not show yet (provisional; zeros when there are none)
+                    dn = b.get("done") or {}
+                    dg, dr, dh, dc = dn.get("gain", 0.0), dn.get("realized", 0.0), dn.get("hold", 0.0), dn.get("cash", 0.0)
+                    gain_t = b["gain"] + dg                      # held shares' move + the Done trades' effect
+                    d_today += gain_t - a["today_gain_dollar"]
+                    d_day   += gain_t - a["day_change_dollar"]
+                    d_mv    += b["mv"] + dh
+                    d_cash  += dc
                     d_real  += a["realized_today_dollar"]
-                    a["market_value"]       += b["mv"]
-                    a["today_gain_dollar"]   = b["gain"]
-                    a["day_change_dollar"]   = b["gain"]
+                    d_done_real += dr
+                    d_done_cost += dn.get("cost", 0.0)
+                    d_done_n += dn.get("n", 0)
+                    a["market_value"]       += b["mv"] + dh
+                    a["cash_value"]         += dc
+                    a["today_gain_dollar"]   = gain_t
+                    a["day_change_dollar"]   = gain_t
                     a["held_gain_dollar"]    = b["gain"]
-                    a["sold_move_dollar"]    = 0.0
+                    a["sold_move_dollar"]    = dg
                     a["div_int_dollar"]      = 0.0
-                    a["today_gain_estimate_dollar"]  = 0.0
-                    a["realized_today_dollar"]       = 0.0
-                    a["realized_today_estimate_dollar"] = 0.0
-                    den = a["market_value"] - b["gain"]
-                    a["today_gain_pct"]      = (b["gain"] / den * 100) if den else None
+                    a["today_gain_estimate_dollar"]  = dg
+                    a["realized_today_dollar"]       = dr
+                    a["realized_today_estimate_dollar"] = dr
+                    a["done_trades"]         = dn.get("n", 0)
+                    den = a["market_value"] - gain_t
+                    a["today_gain_pct"]      = (gain_t / den * 100) if den else None
                     a["prev_total_value"]    = old_total
-                    a["value_change_dollar"] = b["mv"]
-                    a["value_change_pct"]    = (b["mv"] / old_total * 100) if old_total else None
-                    a["flow_diff_dollar"]    = b["mv"] - b["gain"]
+                    a["value_change_dollar"] = b["mv"] + dh + dc
+                    a["value_change_pct"]    = ((b["mv"] + dh + dc) / old_total * 100) if old_total else None
+                    a["flow_diff_dollar"]    = (b["mv"] + dh + dc) - gain_t
                     a["deposit_dollar"]      = 0.0           # the live day compares prices only
                     a["txn_loaded"]          = False
                     if a.get("total_gain_dollar") is not None:
-                        a["total_gain_dollar"] += b["mv"]       # cost basis does not move with price
+                        a["total_gain_dollar"] += b["mv"] + dn.get("unreal", 0.0)       # cost basis does not move with price
+                        if dn.get("cost"):
+                            a["cost_basis"] = float(a.get("cost_basis") or 0) + dn["cost"]
                         a["total_gain_pct"] = (a["total_gain_dollar"] / a["cost_basis"] * 100) if a["cost_basis"] else None
                 d2["market_value"]        = float(d2.get("market_value") or 0) + d_mv
+                d2["cash_value"]          = float(d2.get("cash_value") or 0) + d_cash
+                d2["cost_basis"]          = float(d2.get("cost_basis") or 0) + d_done_cost
+                d2["done_trades_pending"] = d_done_n
                 d2["today_gain_dollar"]   = float(d2.get("today_gain_dollar") or 0) + d_today
                 d2["day_change_dollar"]   = float(d2.get("day_change_dollar") or 0) + d_day
-                d2["realized_today_dollar"] = float(d2.get("realized_today_dollar") or 0) - d_real
+                d2["realized_today_dollar"] = float(d2.get("realized_today_dollar") or 0) - d_real + d_done_real
                 d2["today_gain_estimate_dollar"] = sum(a["today_gain_estimate_dollar"] for a in d2["by_account"])
                 d2["realized_today_estimate_dollar"] = sum(a["realized_today_estimate_dollar"] for a in d2["by_account"])
                 den = d2["market_value"] - d2["today_gain_dollar"]
