@@ -1214,6 +1214,7 @@ function _popInteractive() { const p = $('sourcePop'); return !!p && p.style.dis
 function hideSourcePop() {
   _srcPopEl = null;
   const pop = $('sourcePop');
+  if (pop && pop.classList.contains('focus-side')) return;   // Focus mode's right panel stays until Focus closes
   if (pop) pop.style.display = 'none';
   _popWatchStop();
 }

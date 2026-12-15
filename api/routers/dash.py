@@ -2799,8 +2799,14 @@ def get_actionable_comparison(
 def get_call_note(
     symbol: str = Query(...),
     date: str = Query(...),
+    source: str = Query("CALL"),
 ):
-    """All analyst commentary paragraphs for one symbol from a CALL
+    """source=II (2026-12-14): the Investing Ideas newsletter's write-up for the
+    symbol (note_repo source_type investing_ideas) -- the latest one on or before
+    `date`, since the newsletter is weekly and an II record can be dated by an
+    Add/Remove email in between.
+
+    source=CALL: all analyst commentary paragraphs for one symbol from a CALL
     (the_call) email: note_repo rows tagged the_call_top5/the_call_commentary,
     matched by note_date == the CALL record's snapshot_date (both derive from
     the same email's date) and this symbol. A symbol can legitimately have
@@ -2813,15 +2819,25 @@ def get_call_note(
     hist_call_top5 which is inserted directly. Drives the drilldown modal's
     per-source expand panel for the CALL source."""
     sym = symbol.strip().upper()
-    with session_scope() as s:
-        rows = s.execute(text("""
+    if source.strip().upper() == "II":
+        sql = """
+            SELECT note_date, source_type, subject, note_text, signal_kind, gmail_link
+            FROM note_repo
+            WHERE source_type = 'investing_ideas' AND :sym = ANY(tickers) AND note_date <= :d
+            ORDER BY note_date DESC
+            LIMIT 1
+        """
+    else:
+        sql = """
             SELECT note_date, source_type, subject, note_text, signal_kind, gmail_link
             FROM note_repo
             WHERE note_date = :d
               AND source_type IN ('the_call_top5', 'the_call_commentary')
               AND :sym = ANY(tickers)
             ORDER BY (source_type = 'the_call_top5') DESC, note_date
-        """), {"d": date, "sym": sym}).mappings().all()
+        """
+    with session_scope() as s:
+        rows = s.execute(text(sql), {"d": date, "sym": sym}).mappings().all()
     notes = []
     for r in rows:
         n = dict(r)

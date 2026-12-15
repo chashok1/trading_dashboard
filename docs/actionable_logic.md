@@ -1145,3 +1145,15 @@ A sell or buy with $0 for that account goes in a closed section under that accou
 ## 2026-12-14: stock sizes raised
 
 - Min / Max / Unit: Stocks 2/4/1%, Stocks (Low beta) 2/6/2%, Stocks (Call/RR only) 1/3/1%. Other types unchanged. Previous rows: `data/ref_asset_allocation_backup_2026-12-14.csv`.
+
+## 2026-12-14: Investing Ideas write-up in the detail window
+
+- Opening the II source row shows the newsletter's write-up for the stock, like CALL (`GET /api/actionable/call-note?source=II`).
+- It is the latest write-up on or before the record's date (current and previous). An Add/Remove email carries no write-up.
+- The notes were already saved (`note_repo`, `investing_ideas`) and shown on the symbol hover and the action popup.
+
+## 2026-12-14: Focus mode shows the Action popup beside the Done card
+
+- Left: the Done card. Right: the same Action popup as the grid, for the same stock; it follows Prev / Next.
+- On a narrow window the popup drops below the card.
+- The grid popup box (`#sourcePop`) is moved into the Focus backdrop while Focus is open (`_showFocusSide` / `closeFocusMode` in `web/actionable.js`).

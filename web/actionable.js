@@ -5968,7 +5968,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
         head += ' · ' + _planUsd(amt);
         if (!amt) tail = ', ' + escapeHtml(_zeroWhy(a, fc.side));
       }
-      sizes = '<div style="font-size:11px;color:#6b7280;">Holds ' + _planUsd(Number(a.held) || 0)
+      sizes = '<div class="rap-sizes">Holds ' + _planUsd(Number(a.held) || 0)
         + (a.max > 0 ? ' · Min ' + _planUsd(a.min) + ' / Max ' + _planUsd(a.max) + ' / Unit ' + _planUsd(a.unit) : '') + '</div>';
     }
     return head + '</b>' + (acct ? ' in ' + escapeHtml(acct) : '') + tail + sizes;
@@ -6008,24 +6008,25 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const ov = host || document.createElement('div');
   if (!host) {
     ov.id = 'rowActPop';
-    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:9999;display:flex;align-items:center;justify-content:center;';
   }
-  const sel = 'padding:2px 4px;font-size:12px;';
+  // 2026-12-14, user: roomier popup. Styles are .rap-* in actionable.html; the Focus card (host) shares them.
   const planLine = planned
-    ? '<div style="margin:6px 0 4px;font-size:12px;">Plan (' + escapeHtml(picked) + '): <b>' + (planned === 'BUY' ? 'Buy' : 'Sell') + ' ' + _planUsd(planned === 'BUY' ? x.planned : x.planned_sell) + '</b> still to do.</div>'
-    : '<div style="margin:6px 0 4px;font-size:12px;color:#6b7280;">Nothing is planned for this stock' + (picked ? ' in ' + escapeHtml(picked) : '') + '. You can still record what you did.</div>';
-  const listWord = '<span style="font-weight:400;color:#6b7280;font-size:12px;">' + escapeHtml(row.consolidated_action ? 'List: ' + row.consolidated_action : '') + '</span>';
-  ov.innerHTML = (host ? '<div style="text-align:left;">' + listWord
-      : '<div style="background:#fff;border-radius:10px;padding:14px 16px;min-width:340px;max-width:440px;box-shadow:0 10px 30px rgba(0,0,0,.25);">'
-        + '<div style="font-size:14px;font-weight:700;">' + escapeHtml(sym) + ' ' + listWord + '</div>')
-    + '<div id="rapCall" style="margin:6px 0 2px;font-size:13px;">' + callLine(defAcct) + '</div>'
-    + planLine + '<div id="rapSug" style="margin:2px 0;font-size:11px;color:#6b7280;">' + escapeHtml(first.note) + '</div>'
-    + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:12px;">'
-    + (picked ? '' : '<select id="rapAcct" style="' + sel + '">' + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + '</option>').join('') + '</select>')
-    + '<select id="rapAct" style="' + sel + '">' + actOptions(defAcct, act0) + '</select>'
-    + ' $ <input type="number" id="rapAmt" min="0" step="100" value="' + (first.amt > 0 ? Math.round(first.amt) : '') + '" placeholder="amount" style="width:110px;padding:2px 4px;"> <span style="color:#6b7280;font-size:11px;">a part is fine</span></div>'
-    + '<label style="font-size:12px;display:block;margin:6px 0;">Snooze until <input type="date" id="rapSnz" style="padding:2px 4px;"> <span style="color:#6b7280;font-size:11px;">(blank = no resume date)</span></label>'
-    + (host ? '</div>' : '<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn-done" id="rapDone" type="button" style="padding:5px 14px;">&#10003; Done</button><button class="btn-skip" id="rapSkip" type="button" style="padding:5px 14px;">&#10007; Skip</button><button class="btn-snz" id="rapSnzBtn" type="button" style="padding:5px 14px;">Snooze</button><button class="btn-dismiss" id="rapCancel" type="button" style="margin-left:auto;padding:5px 14px;">Cancel</button></div></div>');
+    ? '<div class="rap-plan">Plan (' + escapeHtml(picked) + '): <b>' + (planned === 'BUY' ? 'Buy' : 'Sell') + ' ' + _planUsd(planned === 'BUY' ? x.planned : x.planned_sell) + '</b> still to do.</div>'
+    : '<div class="rap-plan rap-muted">Nothing is planned for this stock' + (picked ? ' in ' + escapeHtml(picked) : '') + '. You can still record what you did.</div>';
+  const listWord = row.consolidated_action ? '<span class="rap-list">List: ' + escapeHtml(row.consolidated_action) + '</span>' : '';
+  const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
+  ov.innerHTML = (host ? '<div class="rap-inline">' + listWord
+      : '<div class="rap-box" role="dialog" aria-modal="true" aria-label="' + escapeHtml(sym) + '">'
+        + '<div class="rap-head"><span class="rap-sym">' + escapeHtml(sym) + '</span>' + listWord + '</div><div class="rap-body">')
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div>' + planLine + '</div>'
+    + '<div class="rap-grid">'
+    + (picked ? '' : field('Account', '<select id="rapAcct">' + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + '</option>').join('') + '</select>'))
+    + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
+    + field('Amount ($)', '<input type="number" id="rapAmt" min="0" step="100" value="' + (first.amt > 0 ? Math.round(first.amt) : '') + '" placeholder="amount"><span class="rap-hint">a part is fine</span>')
+    + '</div>'
+    + '<div id="rapSug" class="rap-sug">' + escapeHtml(first.note) + '</div>'
+    + '<label class="rap-snooze">Snooze until <input type="date" id="rapSnz"> <span class="rap-hint">blank = no resume date</span></label>'
+    + (host ? '</div>' : '</div><div class="rap-foot"><button class="btn-done" id="rapDone" type="button">&#10003; Done</button><button class="btn-skip" id="rapSkip" type="button">&#10007; Skip</button><button class="btn-snz" id="rapSnzBtn" type="button">Snooze</button><button class="btn-dismiss" id="rapCancel" type="button">Cancel</button></div></div>');
   const close = () => { if (!host) ov.remove(); };
   if (!host) {
     document.body.appendChild(ov);
@@ -6129,14 +6130,44 @@ function _focusRows() {
 
 function openFocusMode() {
   state.focusIdx = 0;
+  $('focusBackdrop').classList.add('open');      // open first: the Action panel's charts need a visible size
   _renderFocusCard();
-  $('focusBackdrop').classList.add('open');
+}
+
+// 2026-12-14, user: Focus mode is two panels -- the Done card on the left, the stock's Action popup on the right. The grid's
+// own popup box (#sourcePop) is moved into the backdrop, so the popup's chart / money-table loaders find it as usual.
+function _showFocusSide(row) {
+  const pop = $('sourcePop');
+  if (!pop) return;
+  const back = $('focusBackdrop');
+  if (pop.parentElement !== back) back.appendChild(pop);
+  _popWatchStop();                               // it does not close when the mouse leaves
+  pop.classList.add('focus-side');
+  pop.style.cssText = 'display:block;';          // drop the position left over from a hover popup
+  const v2 = _actionPopV2Enabled();
+  pop.innerHTML = v2 ? _buildActionPopHtmlV2(row) : _buildActionPopHtml(row);
+  pop.scrollTop = 0;
+  if (v2) {
+    _actpopLoadNotes(row.tos_symbol);
+    if (typeof _actpopAlignStopBanner === 'function') _actpopAlignStopBanner();
+  }
+}
+
+function closeFocusMode() {
+  $('focusBackdrop').classList.remove('open');
+  const pop = $('sourcePop');
+  if (pop && pop.classList.contains('focus-side')) {
+    pop.classList.remove('focus-side');
+    pop.innerHTML = '';
+    pop.style.cssText = 'display:none;';
+    document.body.appendChild(pop);
+  }
 }
 
 function _renderFocusCard() {
   const rows = _focusRows();
   if (!rows.length) {
-    $('focusBackdrop').classList.remove('open');
+    closeFocusMode();
     showStatus('All done! No more rows.', 'success', 3000);
     return;
   }
@@ -6164,6 +6195,7 @@ function _renderFocusCard() {
     if (reason) why += ': ' + reason.slice(0, 80);
   }
   $('fcWhy').textContent = why;
+  _showFocusSide(r);
 }
 
 function focusAdvance(action) {
@@ -6618,11 +6650,11 @@ function toggleCmpRow(tr, srcCode) {
   exp.appendChild(td);
   tr.after(exp);
   tr.classList.add('expanded');
-  if (srcCode === 'CALL') _loadCallNote(td);
+  if (srcCode === 'CALL' || srcCode === 'II') _loadCallNote(td, srcCode);
 }
 
-// CALL source only: fetch every analyst commentary paragraph for this symbol
-// from the CALL email (note_repo) - a symbol can have both a Top-5 blurb and
+// CALL and II sources: fetch the analyst write-up for this symbol. II (2026-12-14) is the weekly Investing
+// Ideas newsletter -- the latest one on or before each record date. CALL: every paragraph from the CALL email (note_repo) - a symbol can have both a Top-5 blurb and
 // a separate fuller write-up in the same email - and fill in the placeholder
 // left by _comparisonPanelHtml. Joined on snapshot_date (not message_id -
 // hist_call's message_id column is always NULL, since hist_call is populated
@@ -6630,10 +6662,10 @@ function toggleCmpRow(tr, srcCode) {
 // current and previous snapshot_date are usually two different CALL emails
 // (e.g. this week's vs. last week's) - fetch and show notes for both, since
 // showing only "current" hides the previous email's notes entirely.
-async function _loadCallNote(container) {
+async function _loadCallNote(container, srcCode) {
   const el = container.querySelector('#cmpCallNote');
   if (!el) return;
-  const c = _cmpData.get('CALL');
+  const c = _cmpData.get(srcCode);
   const curD = (c && c.current && !c.current.dropped) ? c.current.snapshot_date : null;
   const prvD = (c && c.previous && !c.previous.dropped) ? c.previous.snapshot_date : null;
   const sym = state.current && state.current.tos_symbol;
@@ -6642,15 +6674,15 @@ async function _loadCallNote(container) {
   if (prvD && prvD !== curD) dateGroups.push({ label: 'Previous', date: prvD });
   if (!dateGroups.length || !sym) { el.textContent = 'No analyst comment available.'; return; }
 
-  const _label = st => st === 'the_call_top5' ? 'Top 5 idea' : 'Commentary';
+  const _label = st => st === 'the_call_top5' ? 'Top 5 idea' : st === 'investing_ideas' ? 'Investing Ideas' : 'Commentary';
   try {
     const groups = await Promise.all(dateGroups.map(async g => {
       const data = await fetchJson('/api/actionable/call-note?symbol=' + encodeURIComponent(sym) +
-        '&date=' + encodeURIComponent(g.date));
+        '&date=' + encodeURIComponent(g.date) + '&source=' + encodeURIComponent(srcCode));
       const notes = (data && Array.isArray(data.notes)) ? data.notes.filter(n => n && n.note_text) : [];
-      return { label: g.label, date: g.date, notes };
+      return { label: g.label, date: (notes[0] && notes[0].note_date) || g.date, notes };
     }));
-    const nonEmpty = groups.filter(g => g.notes.length);
+    const nonEmpty = groups.filter((g, i) => g.notes.length && groups.findIndex(o => o.date === g.date) === i);
     if (!nonEmpty.length) { el.textContent = 'No analyst comment available.'; return; }
     el.innerHTML = nonEmpty.map(g => {
       const body = g.notes.map(note => {
@@ -6728,7 +6760,7 @@ function _comparisonPanelHtml(srcCode) {
   const act = _actCode ? '<span class="act-badge ' +
               escapeHtml((actionDisplay(_actCode).colorCls || 'act-neutral') + '-tint') + '">' +
               escapeHtml(actionText(actionDisplay(_actCode)) || _actCode) + '</span> ' : '';
-  const callNoteBlock = (srcCode === 'CALL')
+  const callNoteBlock = (srcCode === 'CALL' || srcCode === 'II')
     ? '<div class="cmp-call-note" id="cmpCallNote">Loading analyst comment&hellip;</div>' : '';
   return '<div class="cmp-panel">' +
     '<div class="cmp-panel-head">' +
@@ -7748,7 +7780,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       } else if (modalBackdrop && modalBackdrop.classList.contains('open')) {
         _closeModal();
       } else if (focusBackdrop && focusBackdrop.classList.contains('open')) {
-        focusBackdrop.classList.remove('open');
+        closeFocusMode();
       }
       return;
     }
@@ -7840,13 +7872,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Focus mode
   $('focusModeBtn').addEventListener('click', openFocusMode);
-  $('fcX').addEventListener('click', () => $('focusBackdrop').classList.remove('open'));
+  $('fcX').addEventListener('click', closeFocusMode);
   $('fcDoneBtn').addEventListener('click', () => focusAdvance('DONE'));
   $('fcSkipBtn').addEventListener('click', () => focusAdvance('SKIPPED'));
   $('fcSnzBtn').addEventListener('click',  () => focusAdvance('SNOOZED'));
   $('fcNextBtn').addEventListener('click', () => focusAdvance(null));
   $('fcPrevBtn').addEventListener('click', focusPrev);
-  $('fcCloseBtn').addEventListener('click', () => $('focusBackdrop').classList.remove('open'));
+  $('fcCloseBtn').addEventListener('click', closeFocusMode);
 
   // ── Filter zone wire-ups ────────────────────────────────────────────────────
   const sideEl = $('sideFilter');
