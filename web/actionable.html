@@ -997,7 +997,7 @@
     :is(#rowActPop, #fcForm) .rap-sizes { font-size: 12px; margin-top: 4px; }
     :is(#rowActPop, #fcForm) .rap-plan { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 12px; line-height: 1.5; }
     :is(#rowActPop, #fcForm) .rap-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin: 0; }
-    :is(#rowActPop, #fcForm) .rap-field { display: grid; grid-template-columns: 100px 1fr auto; gap: 12px; }
+    :is(#rowActPop, #fcForm) .rap-field { display: grid; grid-template-columns: 84px 1fr auto; gap: 10px; }
     :is(#rowActPop, #fcForm) .rap-lbl { font-size: 12px; font-weight: 600; color: #475569; }
     :is(#rowActPop, #fcForm) select, :is(#rowActPop, #fcForm) input { box-sizing: border-box; height: 36px; padding: 6px 10px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
     :is(#rowActPop, #fcForm) select { grid-column: 2 / -1; width: 100%; }
@@ -1023,14 +1023,15 @@
     }
     .focus-backdrop.open { display: flex; }
     /* Two panels: Done card left, the stock's Action popup right; the popup drops below on a narrow window. */
-    .focus-backdrop { flex-wrap: wrap; gap: 16px; padding: 16px; overflow-y: auto; align-content: safe center; }
+    /* 2026-12-15, user: narrower Done card, and both panels sit towards the right side of the screen. */
+    .focus-backdrop { flex-wrap: wrap; gap: 16px; padding: 16px; overflow-y: auto; align-content: safe center; justify-content: flex-end; }
     .focus-backdrop .focus-card { flex: 0 0 auto; }
     #sourcePop.focus-side { position: static; flex: 0 0 auto; max-width: 100%; max-height: calc(100vh - 32px); overflow: auto;
       pointer-events: auto; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); text-align: left; }
     #sourcePop.focus-side [data-actpop-close] { display: none; }
     .focus-card {
       background: #fff; border-radius: 12px;
-      padding: 28px 32px; width: 520px; max-width: 95vw;
+      padding: 24px 24px; width: 380px; max-width: 95vw;
       box-shadow: 0 20px 60px rgba(0,0,0,0.3);
       text-align: center; position: relative; max-height: 95vh; overflow-y: auto;
     }
@@ -1040,7 +1041,7 @@
     .focus-card .fc-amt    { font-size: 26px; font-weight: 800; color: #1c1917; margin-bottom: 6px; }
     .focus-card .fc-why    { font-size: 13px; color: #57534e; margin-bottom: 20px; min-height: 20px; }
     .focus-card .fc-prog   { font-size: 11px; color: #a8a29e; margin-bottom: 16px; }
-    .focus-card .fc-btns   { display: flex; gap: 10px; justify-content: center; margin: 4px -32px 14px; padding: 16px 32px; background: #f8fafc; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; }
+    .focus-card .fc-btns   { display: flex; gap: 10px; justify-content: center; margin: 4px -24px 14px; padding: 16px 24px; background: #f8fafc; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; }
     .fc-btn-done  { padding: 10px 24px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; background: #EAF3DE; color: #27500A; border: none; }
     .fc-btn-skip  { padding: 10px 24px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; background: #F1EFE8; color: #444441; border: none; }
     .fc-btn-snz   { padding: 10px 24px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; background: #FAEEDA; color: #633806; border: none; }
@@ -1710,7 +1711,7 @@
   <script src="/static/technical_graphs.js?v=20261127a"></script>
   <script src="/static/actionable_pops.js?v=20261214e"></script>
   <script src="/static/actionable_layout.js?v=20261213b"></script>
-  <script src="/static/actionable.js?v=20261215c"></script>
+  <script src="/static/actionable.js?v=20261215e"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261126a" defer></script>
   <script src="/static/today_strip.js?v=20261204a" defer></script>

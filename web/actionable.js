@@ -5997,8 +5997,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     return head + '</b>' + (acct ? ' in ' + escapeHtml(acct) : '') + tail + sizes;
   };
   // 2026-12-14, user: one dropdown with every action and its amount for the chosen account, plus custom buy / sell.
-  const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['CBUY', 'Custom buy'], ['CSELL', 'Custom sell']];
-  const sideOf = act => ['BMN', 'BS', 'BM', 'CBUY'].includes(act) ? 'BUY' : 'SELL';
+  const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['BTX', 'Buy to Max'], ['TTX', 'Trim to Max'], ['CBUY', 'Custom buy'], ['CSELL', 'Custom sell']];
+  const sideOf = act => ['BMN', 'BS', 'BM', 'BTX', 'CBUY'].includes(act) ? 'BUY' : 'SELL';
   const callCode = String(fc.code || '').toUpperCase();
   const act0 = (fc.side === 'buy' || fc.side === 'sell') && ACTS.some(o => o[0] === callCode) ? callCode : (side0 === 'BUY' ? 'CBUY' : 'CSELL');
   const sizeOf = acct => (row.account_sizes || []).find(a => a.name === acct);
@@ -6006,7 +6006,13 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const actAmt = (act, acct) => {
     const size = sizeOf(acct);
     if (!size || size.computed === false || act.startsWith('C')) return null;
-    if (act === callCode && (fc.side === 'buy' || fc.side === 'sell')) return _acctTradeAmt(size, fc.side);
+    if (act === callCode && (fc.side === 'buy' || fc.side === 'sell')) return _acctTradeAmt(size, fc.side);   // the recommended action keeps the recommended amount
+    // 2026-12-15, user: these four go exactly to the account's own Min / Max, whatever the call says: Buy to Min, Sell to Min, Buy to Max, Trim to Max.
+    const mn = Number(size.min) || 0, mx = Number(size.max) || 0, hd = Number(size.held) || 0;
+    if (act === 'BMN') return mn > 0 ? Math.max(0, mn - hd) : null;
+    if (act === 'STM') return mn > 0 ? Math.max(0, hd - mn) : null;
+    if (act === 'BTX') return mx > 0 ? Math.max(0, mx - hd) : null;
+    if (act === 'TTX') return mx > 0 ? Math.max(0, hd - mx) : null;
     const sells = act === 'SS' || act === 'STM' || act === 'SA';
     if (!sells && !(size.max > 0)) return null;
     return _callAmounts(size, row.consolidated_action, Number(size.held) || 0)[act];
@@ -6101,7 +6107,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
         if (acct === picked) await _fetchAcctRoom();
       } catch (e) { showStatus('Could not record the amount: ' + e.message, 'error'); return; }
     }
-    await inlineAction(sym, act.startsWith('C') ? (row._fc_code || 'DONE') : act, { noAsk: true });     // log what was chosen
+    await inlineAction(sym, act.startsWith('C') ? (row._fc_code || 'DONE') : ({ BTX: 'BM', TTX: 'SS' }[act] || act), { noAsk: true });     // log what was chosen
     after();
   });
   const skip = once(async () => { close(); await inlineAction(sym, 'SKIPPED', { noAsk: true }); after(); });
