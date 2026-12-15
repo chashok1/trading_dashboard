@@ -1836,6 +1836,7 @@ async function loadActionable(opts) {
     const el = document.getElementById('loadedAt');
     if (el) el.textContent = mo + '/' + dd + ' ' + hh + ':' + mm + ' ' + ap;
     _loadLazyContext(state.date);
+    try { if ($('focusBackdrop').classList.contains('open')) _renderFocusNotes(); } catch (_) { /* optional */ }
   } catch (e) {
     showStatus('Failed to load actionable: ' + e.message, 'error', 0);
   }
@@ -5984,17 +5985,17 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const trading = fc.side === 'buy' || fc.side === 'sell';
     const a = (row.account_sizes || []).find(z => z.name === acct);
     const name = !fc.feasible || fc.confidence === 'none' ? '—' : (fc.label || actionText(fc));
-    let head = 'Call: <b style="color:' + _rowActColor(row) + '">' + escapeHtml(name), tail = '', sizes = '';
+    // 2026-12-15, user: only the action is coloured; the account, amount and shares stay plain.
+    let head = (acct ? escapeHtml(acct) + ': ' : '') + '<b style="color:' + _rowActColor(row) + '">' + escapeHtml(name) + '</b>', tail = '', sizes = '';
     if (a && a.computed !== false) {
       if (trading) {
         const amt = _acctTradeAmt(a, fc.side);
         head += ' · ' + _planUsd(amt) + (shTxt(amt, acct, fc.side.toUpperCase()) ? ' · ' + shTxt(amt, acct, fc.side.toUpperCase()) : '');
         if (!amt) tail = ', ' + escapeHtml(_zeroWhy(a, fc.side));
       }
-      sizes = '<div class="rap-sizes">Holds ' + _planUsd(Number(a.held) || 0)
-        + (a.max > 0 ? ' · Min ' + _planUsd(a.min) + ' / Max ' + _planUsd(a.max) + ' / Unit ' + _planUsd(a.unit) : '') + '</div>';
+      sizes = a.max > 0 ? '<div class="rap-sizes">Min ' + _planUsd(a.min) + ' / Max ' + _planUsd(a.max) + ' / Unit ' + _planUsd(a.unit) + '</div>' : '';
     }
-    return head + '</b>' + (acct ? ' in ' + escapeHtml(acct) : '') + tail + sizes;
+    return head + tail + sizes;
   };
   // 2026-12-14, user: one dropdown with every action and its amount for the chosen account, plus custom buy / sell.
   const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['BTX', 'Buy to Max'], ['TTX', 'Trim to Max'], ['CBUY', 'Custom buy'], ['CSELL', 'Custom sell']];
@@ -6034,6 +6035,14 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     return { sug, amt, note: why ? 'Filled with ' + _planUsd(amt) + ' because ' + why + '.' : '' };
   };
   const first = fill(act0, defAcct);
+  // 2026-12-15, user: one line on what happens to the stock's total in this account: if you hold, and if you do what the boxes say.
+  const afterLine = (acct, side, amt) => {
+    const sz = sizeOf(acct);
+    if (!sz || sz.computed === false) return '';
+    const hd = Number(sz.held) || 0, a = Number(amt) || 0;
+    if (!(a > 0)) return 'Held: ' + _planUsd(hd);
+    return 'Held: ' + _planUsd(hd) + ' → ' + _planUsd(side === 'BUY' ? hd + a : Math.max(0, hd - a));
+  };
   const ov = host || document.createElement('div');
   if (!host) {
     ov.id = 'rowActPop';
@@ -6042,12 +6051,12 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const planLine = planned
     ? '<div class="rap-plan">Plan (' + escapeHtml(picked) + '): <b>' + (planned === 'BUY' ? 'Buy' : 'Sell') + ' ' + _planUsd(planned === 'BUY' ? x.planned : x.planned_sell) + '</b> still to do.</div>'
     : '<div class="rap-plan rap-muted">Nothing is planned for this stock' + (picked ? ' in ' + escapeHtml(picked) : '') + '. You can still record what you did.</div>';
-  const listWord = row.consolidated_action ? '<span class="rap-list">List: ' + escapeHtml(row.consolidated_action) + '</span>' : '';
+  const listWord = '';      // 2026-12-15, user: the "List: ADD" line is gone
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
   ov.innerHTML = (host ? '<div class="rap-inline">' + listWord
       : '<div class="rap-box" role="dialog" aria-modal="true" aria-label="' + escapeHtml(sym) + '">'
         + '<div class="rap-head"><span class="rap-sym">' + escapeHtml(sym) + '</span>' + listWord + '</div><div class="rap-body">')
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div>' + planLine + '</div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapAfter" class="rap-call" style="font-weight:700;margin-top:4px;">' + escapeHtml(afterLine(defAcct, sideOf(act0), first.amt)) + '</div>' + planLine + '</div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + '</option>').join('') + '</select>'))
     + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
@@ -6068,11 +6077,13 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const actSel = document.getElementById('rapAct'), amtBox = document.getElementById('rapAmt');
   const sharesBox = document.getElementById('rapShares');
   const shHint = () => { const n = _sharesFor(row, Number(amtBox.value), acctNow(), sideOf(actSel.value)); sharesBox.value = n || ''; };
+  const showAfter = () => { const el = document.getElementById('rapAfter'); if (el) el.textContent = afterLine(acctNow(), sideOf(actSel.value), Number(amtBox.value)); };
   const refill = () => {                                     // another action or account has its own amount
     const f = fill(actSel.value, acctNow());
     amtBox.value = f.amt > 0 ? Math.round(f.amt) : '';
     document.getElementById('rapSug').textContent = f.note;
     shHint();
+    showAfter();
   };
   actSel.onchange = refill;
   if (document.getElementById('rapAcct')) document.getElementById('rapAcct').onchange = () => {
@@ -6084,6 +6095,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
     document.getElementById('rapSug').textContent = '';
     shHint();
+    showAfter();
   };
   sharesBox.oninput = () => {                                // shares typed: the dollars follow (shares x last price)
     const px = Number(row.last_price), n = Number(sharesBox.value);
@@ -6091,6 +6103,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     amtBox.value = n > 0 ? Math.round(n * px) : '';
     actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
     document.getElementById('rapSug').textContent = '';
+    showAfter();
   };
   const after = () => { if (onDone) onDone(); };
   let busy = false;                                          // one Done / Skip / Snooze per stock, even on a double key press
@@ -6205,6 +6218,22 @@ function closeFocusMode() {
   }
 }
 
+// 2026-12-15, user: long-term note and watch buttons on the Focus card. They open the grid's own forms (above the overlay).
+function _focusCurrentRow() { return _focusRows()[state.focusIdx] || null; }
+function _renderFocusNotes() {
+  const el = $('fcNotes');
+  const r = _focusCurrentRow();
+  if (!el || !r) return;
+  const sym = escapeHtml(r.tos_symbol || '');
+  el.innerHTML = `<span class="fc-note-btn lt lt-quick-btn${r.conviction_hold ? ' on' : ''}" data-sym="${sym}" title="Long-term note (analyst-call reminder)">&#128301; LT${r.conviction_hold ? ' &#10003;' : ''}</span>`
+    + `<span class="fc-note-btn watch watch-quick-btn${r.watch_id ? ' on' : ''}" data-sym="${sym}" title="Watch this stock: price / level alert or a reminder">&#128276; Watch${r.watch_id ? ' &#10003;' : ''}</span>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#fcNotes .fc-note-btn');
+  if (!b) return;
+  if (b.classList.contains('lt')) openConvictionPop(b.dataset.sym, b); else openWatchPop(b.dataset.sym, b);
+});
+
 function _renderFocusCard() {
   const rows = _focusRows();
   if (!rows.length) {
@@ -6216,6 +6245,7 @@ function _renderFocusCard() {
   const r = rows[state.focusIdx];
   $('fcProg').textContent = `${state.focusIdx + 1} of ${rows.length}`;
   $('fcSym').textContent = r.tos_symbol || '';
+  _renderFocusNotes();
   // 2026-12-14, user: the card carries the Done popup's own fields (call, action, amount, account), no second popup.
   const side = finalCall(r).side;
   const own = (r.account_sizes || []).find(z => _acctTradeAmt(z, side) > 0) || (r.account_sizes || []).find(z => Number(z.held) > 0);
@@ -6223,19 +6253,6 @@ function _renderFocusCard() {
     state.focusIdx = Math.max(0, Math.min(state.focusIdx, _focusRows().length - 1));
     _renderFocusCard();
   }, $('fcForm'));
-  // "Why": top fired rule or winning source + reason snippet.
-  let why = '';
-  let fires = r.rules_engine_fires;
-  if (typeof fires === 'string') { try { fires = JSON.parse(fires); } catch (_) { fires = []; } }
-  if (Array.isArray(fires) && fires.length) {
-    const topRule = String(fires[0].rule_id || fires[0].id || fires[0]);
-    why = 'Rule: ' + topRule;
-  } else if (r.winning_source) {
-    why = r.winning_source;
-    const reason = _winningReason(r);
-    if (reason) why += ': ' + reason.slice(0, 80);
-  }
-  $('fcWhy').textContent = why;
   _showFocusSide(r);
 }
 
@@ -7811,6 +7828,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.addEventListener('keydown', (e) => {
     if (document.getElementById('rowActPop')) return;      // the Done popup is on top: it takes the keys
     if (e.key === 'Escape') {
+      if (_cpSym || _wpSym) { closeConvictionPop(); closeWatchPop(); return; }   // the note / watch form closes first, not Focus mode
       _closeClickPops();
       const atomicPop = $('atomicPopover');
       const modalBackdrop = $('modalBackdrop');
