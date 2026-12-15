@@ -9602,6 +9602,8 @@ ALTER TABLE IF EXISTS drv_tn_td_bb_rr ADD COLUMN IF NOT EXISTS reclaim_line NUME
 -- 2026-10-23, user: RR Zone setup score for every stock (display only, shown in the Action popup's Technical chain even when Trend/Trade ended the chain).
 ALTER TABLE IF EXISTS drv_tn_td_bb_rr ADD COLUMN IF NOT EXISTS rr_zone_score NUMERIC;
 ALTER TABLE IF EXISTS drv_actionable ADD COLUMN IF NOT EXISTS reclaim_buy BOOLEAN NOT NULL DEFAULT FALSE;
+-- 2026-12-15: a new add (not held anywhere) starts at Buy to Min; fc_signal_code is the stronger call (BM/BS) it would be if held. Display + ordering only.
+ALTER TABLE IF EXISTS drv_actionable ADD COLUMN IF NOT EXISTS fc_signal_code TEXT;
 
 -- 2026-10-22: short display names (3 chars where possible) for index / future / FX symbols, read by the market bar,
 -- RR strip and dashboard pills (api/_symbol_names.py). Separate from ref_rrt (not unique per tos_ticker, and refreshed

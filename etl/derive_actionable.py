@@ -216,6 +216,7 @@ def _compute_final_call(
             "fc_reason": "dont_initiate",
         }
 
+    signal_code = None      # 2026-12-15, user: what the call would be for a stock already held (shown on a new add that starts at Min)
     fc_label: str
     fc_code: str
     fc_side: str
@@ -227,12 +228,14 @@ def _compute_final_call(
     if bypass_technical and src_is_buy:
         # 2026-12-13, user: not held starts at the minimum; a held stock goes up one step (BUY SOME).
         buy_code = "BS" if is_held else "BMN"
+        if not is_held:
+            signal_code = "BS"
         fc_lbl, fc_code, fc_side = _action_display(buy_code)
         fc_strength = _FC_SCALE.get(buy_code, 2)
         return {
             "final_action": fc_lbl, "final_code": fc_code, "final_side": fc_side,
             "fc_strength": fc_strength, "fc_confidence": "high", "fc_feasible": True,
-            "fc_reason": "bypass_rta",
+            "fc_reason": "bypass_rta", "fc_signal_code": signal_code,
         }
 
     reason = ""
@@ -271,6 +274,10 @@ def _compute_final_call(
         elif not is_held:
             # 2026-12-13, user: not held starts at the minimum, whatever the Technical step says.
             reason = "tech_buy_new_add" if src_is_add else "tech_buy_new"
+            if src_is_add or not src_is_buy:
+                signal_code = "BM" if rra == "BM" else "BS"
+            else:
+                signal_code = {"BMN": "BMN", "ADD": "BMN", "BS": "BS"}.get(rra, "BM")
             fc_lbl, fc_code, fc_side = _action_display("BMN")
             fc_strength = _FC_SCALE.get("BMN", 2)
             confidence = "high"
@@ -309,6 +316,7 @@ def _compute_final_call(
         "final_action": fc_lbl, "final_code": fc_code, "final_side": fc_side,
         "fc_strength": fc_strength, "fc_confidence": confidence, "fc_feasible": True,
         "fc_reason": reason,
+        "fc_signal_code": signal_code if signal_code in ("BM", "BS") else None,
     }
 
 
@@ -1096,7 +1104,7 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
            stop_level, stop_signal, source_run_id,
            final_action, final_code, final_side,
            fc_strength, fc_confidence, fc_feasible, priority_rank,
-           stop_breached, low_confidence, reclaim_buy,
+           stop_breached, low_confidence, reclaim_buy, fc_signal_code,
            warn_not_at_lrr, warn_added_this_leg,
            conviction_hold, conviction_note, conviction_direction,
            stop_proximity_sd, stop_proximity_line,
@@ -1114,7 +1122,7 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
            :stop, :stop_signal, :rid,
            :f_action, :f_code, :f_side,
            :f_strength, :f_confidence, :f_feasible, :f_priority,
-           :stop_breached, :low_confidence, :reclaim_buy,
+           :stop_breached, :low_confidence, :reclaim_buy, :fc_signal_code,
            :warn_lrr, :warn_leg,
            :conviction_hold, :conviction_note, :conviction_direction,
            :stop_prox_sd, :stop_prox_line,
@@ -1615,6 +1623,7 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
             "stop_breached":   stop_breached,
             "low_confidence":  low_confidence,
             "reclaim_buy":     is_reclaim,
+            "fc_signal_code":  ("BS" if (is_reclaim and fc.get("fc_signal_code") == "BM") else fc.get("fc_signal_code")),
             "warn_lrr":        warn_not_at_lrr,
             "warn_leg":        warn_added_this_leg,
             "conviction_hold": conviction_hold,

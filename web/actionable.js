@@ -2175,7 +2175,7 @@ function _layoutSections(rows) {
     }
   }
   return ActLayout.build(rows, {
-    codeOf: r => finalCall(r).code, qualifies: _isTradeModeQualifyingBuyLoose, picked: _pickedAccountShort(),
+    codeOf: r => { const c = finalCall(r).code; return (r.fc_signal_code && String(c || '').toUpperCase() === 'BMN') ? r.fc_signal_code : c; }, qualifies: _isTradeModeQualifyingBuyLoose, picked: _pickedAccountShort(),
     show: { sell: f.chk_sell, buy: f.chk_buy, neu: f.chk_new, hold: f.chk_hold },
     entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: unrated, planned: planned,
     pref: state.prefBuys,       // 2026-12-02: Builder's Preferred buys go first inside each action
@@ -3177,6 +3177,12 @@ function _finalCallHtml(row) {
       + escapeHtml(row.conviction_note || '') + '\n\nConflicts with this '
       + (ltAvoid ? 'BUY/ADD/INCREASE' : 'SELL/REDUCE') + ' signal.">' + (ltAvoid ? '🚫' : '🔭') + '</span>';
     badgeHtml = badgeHtml ? badgeHtml + ' ' + ltIcon : ltIcon;
+  }
+  // 2026-12-15, user: a new add starts at Buy to Min, but the signal may be stronger -- show it.
+  if (row.fc_signal_code && fc.side === 'buy' && String(fc.code || '').toUpperCase() === 'BMN') {
+    var _sgLbl = row.fc_signal_code === 'BM' ? 'Buy More' : 'Buy Some';
+    var _sgIc = '<span class="tech-buy-tag" title="The Final Call signal is ' + _sgLbl + ', but a stock you do not hold starts at the Min. Click the badge for why.">&#9650; ' + _sgLbl + ' &middot; starts at Min</span>';
+    badgeHtml = badgeHtml ? badgeHtml + ' ' + _sgIc : _sgIc;
   }
   var pvvIcon = _pvvAgreementIcon(row, fc.side).trim();
   if (pvvIcon) badgeHtml = badgeHtml ? badgeHtml + ' ' + pvvIcon : pvvIcon;
