@@ -4690,6 +4690,8 @@ ALTER TABLE user_action_log ALTER COLUMN action_code     DROP NOT NULL;
 ALTER TABLE user_action_log ALTER COLUMN triggered_rules DROP NOT NULL;
 -- 2026-12-15: the Final Call at the moment of the click. A stock marked Done / Skipped comes back on the same day only if its Final Call changes.
 ALTER TABLE user_action_log ADD COLUMN IF NOT EXISTS call_code TEXT;
+-- 2026-12-15: the account a Done was marked for (short_name). NULL for older rows and for Skip / Snooze.
+ALTER TABLE user_action_log ADD COLUMN IF NOT EXISTS account TEXT;
 
 
 

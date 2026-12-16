@@ -1368,7 +1368,7 @@ def get_actionable(
     # "Today" = the current market session (not the screen/anchor date, which lags during
     # the day) -- see api/_recent_buys.py.
     from api._recent_buys import (trade_dates, is_today, today_flows, classify_today,
-                                  current_session_day, flags_apply, done_symbols_for_session)
+                                  current_session_day, flags_apply, done_accounts_for_session)
     _sess, _flows, _done_today = None, {}, set()
     try:
         with session_scope() as _rs:
@@ -1378,7 +1378,7 @@ def get_actionable(
             _trades = trade_dates(_rs, _sess or d)
             if _sess:
                 _flows = today_flows(_rs, _sess)
-                _done_today = done_symbols_for_session(_rs, _sess, _hol)
+                _done_today = done_accounts_for_session(_rs, _sess, _hol)
     except Exception:
         _trades, _flows = {}, {}
 
@@ -1473,6 +1473,8 @@ def get_actionable(
         d_["session_day"] = _sess.isoformat() if _sess else None
         d_["held_by_account"] = _by_acct.get(d_.get("tos_symbol"), [])
         d_["done_today"] = bool(_sess) and d_.get("tos_symbol") in _done_today
+        # accounts this stock was marked Done for today; "*" = a Done saved before accounts were stored (counts for every account)
+        d_["done_accounts"] = sorted(_done_today.get(d_.get("tos_symbol"), ())) if d_["done_today"] else []
         d_["actioned_today"] = bool(_sess) and (is_today(_lb, _sess) or is_today(_ls, _sess))
         _f = _flows.get(d_.get("tos_symbol"))
         d_["trade_kind_today"] = (
@@ -1485,6 +1487,7 @@ def get_actionable(
             d_["prior_action"] = {"user_action": _ua, "call_code": _acc}
             d_["last_user_action"] = None
             d_["done_today"] = False
+            d_["done_accounts"] = []
         if not show_acted and d_.get("last_user_action") in ("DONE", "SKIPPED", "OVERRIDDEN"):
             continue
         snooze = d_.get("snooze_until")
@@ -3285,7 +3288,7 @@ def _log_actionable_action(s, sym_u: str, as_of, user_action: str, payload: dict
         INSERT INTO user_action_log (
             user_id, as_of_date, tos_symbol,
             action_code, user_action, user_action_target,
-            snooze_until, user_notes, call_code,
+            snooze_until, user_notes, call_code, account,
             consolidated_action, winning_source, winning_priority,
             position_category, target_min_dollar, target_max_dollar,
             units_dollar, maintain_min, suggested_target_dollar,
@@ -3294,7 +3297,7 @@ def _log_actionable_action(s, sym_u: str, as_of, user_action: str, payload: dict
         ) VALUES (
             :uid, :d, :sym,
             :ac, :ua, :target,
-            :snooze, :notes, :cc,
+            :snooze, :notes, :cc, :acct,
             :ca, :ws, :wp,
             :cat, :tmin, :tmax,
             :unit, :mm, :stgt,
@@ -3310,6 +3313,7 @@ def _log_actionable_action(s, sym_u: str, as_of, user_action: str, payload: dict
         "snooze": snooze_until,
         "notes":  payload.get("user_notes"),
         "cc":     a.get("final_code"),
+        "acct":   (str(payload.get("account")).strip() or None) if payload.get("account") and user_action == "DONE" else None,
         "ca":     a.get("consolidated_action"),
         "ws":     a.get("winning_source"),
         "wp":     a.get("winning_priority"),
@@ -3384,7 +3388,7 @@ def post_actionable_bulk_action(payload: dict):
 
 
 @router.delete("/api/actionable/{symbol}/action")
-def clear_actionable_action(symbol: str, date: str = Query(...)):
+def clear_actionable_action(symbol: str, date: str = Query(...), account: Optional[str] = Query(None)):
     """Un-suppress: remove SKIPPED/SNOOZED user_action_log rows for (date, symbol)
     so the action reappears on the Actionable screen. Backs the grid's
     Suppress/Un-suppress and un-snooze toggles, and (2026-10-01) the click-to-undo
@@ -3398,8 +3402,10 @@ def clear_actionable_action(symbol: str, date: str = Query(...)):
     with session_scope() as s:
         res = s.execute(text("""
             DELETE FROM user_action_log
-            WHERE as_of_date = :d AND tos_symbol = :sym AND user_action IN ('SKIPPED', 'SNOOZED', 'DONE')
-        """), {"d": as_of, "sym": sym})
+            WHERE as_of_date = :d AND tos_symbol = :sym
+              AND (user_action IN ('SKIPPED', 'SNOOZED') OR (user_action = 'DONE' AND (CAST(:acct AS TEXT) IS NULL
+                   OR account IS NULL OR account = :acct)))
+        """), {"d": as_of, "sym": sym, "acct": account or None})
         cleared = res.rowcount or 0
         # DONE clicked this market session but stored under an earlier screen date.
         try:
@@ -3408,8 +3414,9 @@ def clear_actionable_action(symbol: str, date: str = Query(...)):
             _sd, _hol = current_session_day(s)
             ids = [r_[0] for r_ in s.execute(text(
                 "SELECT id, acted_at FROM user_action_log WHERE tos_symbol = :sym "
-                "AND user_action = 'DONE' AND acted_at >= :lo"),
-                {"sym": sym, "lo": _sd - timedelta(days=4)}).all()
+                "AND user_action = 'DONE' AND acted_at >= :lo "
+                "AND (CAST(:acct AS TEXT) IS NULL OR account IS NULL OR account = :acct)"),
+                {"sym": sym, "lo": _sd - timedelta(days=4), "acct": account or None}).all()
                 if market_date_for(r_[1], _hol) == _sd]
             if ids:
                 cleared += s.execute(text(

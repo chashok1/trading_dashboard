@@ -81,3 +81,11 @@ def test_morning_brief_retries_a_failed_send(monkeypatch, tmp_path):
 def test_morning_brief_silent_outside_window_and_on_closed_days(monkeypatch, tmp_path):
     for now in (datetime(2026, 11, 30, 8, 29), datetime(2026, 11, 30, 9, 30), datetime(2026, 11, 29, 8, 45)):
         assert _morning(monkeypatch, tmp_path, now) == []
+
+
+def test_a_stock_marked_done_for_an_account_is_listed_last_under_nothing_to_do_for_that_account_only():
+    done = {"last_user_action": "DONE", "done_today": True, "done_accounts": ["A1"]}
+    rows = {"DDD": _row("DDD", "SA", **done), "EEE": _row("EEE", "SA")}
+    blocks = dict(b.account_blocks([_pos("DDD"), _pos("EEE"), _pos("DDD", "A2")], rows, {}, D, set()))
+    assert [(x["symbol"], x["top"], x["action"]) for x in blocks["A1"]] == [("EEE", "sell", b.action_label(rows["EEE"])), ("DDD", "zero", "Done")]
+    assert [(x["symbol"], x["top"]) for x in blocks["A2"]] == [("DDD", "sell")]       # not done for A2

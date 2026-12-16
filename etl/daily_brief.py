@@ -216,6 +216,11 @@ def held_line(pos: dict, row: Optional[dict], entry: Optional[dict], anchor: dat
     top = group if group != "hold" else (warned or {}).get("side", "")
     if row.get("is_cash_like"):
         top = ""
+    # 2026-12-15, user: a stock marked Done for this account is listed under "Nothing to do" (all accounts if the Done has none stored)
+    done_accts = row.get("done_accounts") or []
+    if row.get("last_user_action") == "DONE" and row.get("done_today") and group != "hold" and ("*" in done_accts or acct in done_accts):
+        return {"symbol": sym, "group": group, "top": "zero", "code": code, "action": "Done",
+                "held": _money(held), "act": act, "row": row, "notes": []}
     # 2026-12-13, user: a sell / buy with $0 for this account is listed apart ("Nothing to do"), as on the grid
     if top in ("sell", "buy") and not warned and size and size.get("computed") is not False and not _num(size.get(top)):
         top = "zero"
@@ -243,7 +248,7 @@ def account_blocks(positions: list, rows: dict, today: dict, anchor: date, holid
 
     def key(x):
         buy = x["top"] == "buy"
-        return (order[x["top"]], x["group"] == "unrated", _NEW_ORDER.get(x["code"], 9) if buy else 0,
+        return (order[x["top"]], x["action"] == "Done", x["group"] == "unrated", _NEW_ORDER.get(x["code"], 9) if buy else 0,
                 x["symbol"] not in prefs if buy else False, x["symbol"])
     blocks: dict = {}
     for p in positions:
@@ -442,11 +447,21 @@ def build(mode: str, today: Optional[date] = None) -> dict:
     morning = mode == "morning"
     today = today or date.today()
     holidays = market_calendar()[0]
-    rows_list = _get_json("/api/actionable?show_suppressed=true")
-    if not rows_list:
+    all_rows = _get_json("/api/actionable?show_suppressed=true&show_acted=true")
+    if not all_rows:
         raise RuntimeError("actionable list is empty")
-    anchor = date.fromisoformat(str(rows_list[0]["as_of_date"])[:10])
-    rows = {r.get("tos_symbol"): r for r in rows_list}
+    anchor = date.fromisoformat(str(all_rows[0]["as_of_date"])[:10])
+
+    def _hidden(r: dict) -> bool:
+        """Skipped / overridden / still-snoozed stocks stay out of the email; a stock marked Done stays in, listed under "Nothing to do"."""
+        ua = r.get("last_user_action")
+        if ua in ("SKIPPED", "OVERRIDDEN"):
+            return True
+        snooze = str(r.get("snooze_until") or "")[:10]
+        return ua == "SNOOZED" and (not snooze or snooze >= anchor.isoformat())
+    kept = [r for r in all_rows if not _hidden(r)]
+    rows_list = [r for r in kept if r.get("last_user_action") != "DONE"]      # Done stocks are not new buys / signals
+    rows = {r.get("tos_symbol"): r for r in kept}
     plan_date = today
     if not morning:
         from etl.db import session_scope

@@ -2955,12 +2955,12 @@ function _actionTagHtml(r, noOver) {
     const tip = [
       `• You ${ai.doneOnly ? 'marked this Done' : ai.label.toLowerCase()} on ${ai.date}`,
       ...((ai.bq || ai.sq) ? [`• Today: ${ai.bq ? 'bought ' + Math.round(ai.bq).toLocaleString() + ' sh' : ''}${ai.bq && ai.sq ? ', ' : ''}${ai.sq ? 'sold ' + Math.round(ai.sq).toLocaleString() + ' sh' : ''}`] : []),
-      '• It is parked in "Actioned today" below',
+      '• The row stays in place, dimmed',
       '• The signal itself is unchanged',
       ...(ai.over ? [`• Over its max: ${ai.over} (sizing still says trim)`] : []),
       ...(ai.doneOnly ? ['• Click this tag to undo Done'] : []),
     ].join(nl);
-    return `<div class="action-tag" ${ai.doneOnly ? `data-done-undo="${escapeHtml(r.tos_symbol)}"` : ''} `
+    return `<div class="action-tag" ${ai.doneOnly ? `data-done-undo="${escapeHtml(r.tos_symbol)}"${r._ctxAcct ? ` data-done-acct="${escapeHtml(r._ctxAcct)}"` : ''}` : ''} `
       + `style="margin-top:1px;font-size:9px;font-weight:700;color:#7c3aed;white-space:nowrap;${ai.doneOnly ? 'cursor:pointer;' : ''}" title="${escapeHtml(tip)}">`
       + `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${ai.doneOnly ? ' ✎' : ''}`
       + (ai.over && !noOver ? `<br><span style="color:#b45309;">over max ${escapeHtml(ai.over)}</span>` : '')
@@ -3110,8 +3110,8 @@ function _isNewSnapshot(row) {
 //  * Actioned today = you bought or sold the symbol on the screen's date (Schwab/
 //    Fidelity files or a share-count change; server-side api/_recent_buys.py) OR
 //    you marked the row Done. Such a row is tagged ("Bought 10/1" / "Sold 10/1" /
-//    "Traded 10/1" / "Done 10/1"), dimmed outside Trade view, and in Trade view parked
-//    in a collapsed "Actioned today (n)" band at the bottom. Over-max rows keep an
+//    "Traded 10/1" / "Done 10/1") and dimmed in place (the old Trade-view
+//    "Actioned today" band no longer exists). Over-max rows keep an
 //    "over max $X" note. Never applies to SELL ALL or a breached stop.
 //  * Every sell-signal row also shows a quiet gray "Bought <date>" tag when you
 //    bought the symbol in the last 60 days (context only; no parking).

@@ -60,6 +60,7 @@
   }
 
   /* rows: already filtered and sorted. o: {codeOf(r), qualifies(r), picked: account short name or '',
+   * doneIn(r, account): true when the stock was marked Done today for that account (optional; such rows go last in that account's 'zero' section),
    * noRoom(r, account, side): true when this account's amount is $0 (optional; such rows go in a closed 'zero' section),
    * planned: {account: [symbols with a planned buy]}, show: {sell, buy, neu, hold} (a part shows unless false), entries: todaysEntries(), unrated: [{account, symbol, value}]}.
    * Returns [{key, groups: [{key, title, items: [{row, account, warn, side, other}], unrated: []}]}]. */
@@ -76,7 +77,11 @@
       const buying = Object.keys(planned).filter(a => planned[a].includes(r.tos_symbol) && !accts.includes(a)
         && (!o.picked || a === o.picked));
       for (const a of buying) bucket(holds, a).push({ row: r, account: a, warn: null, side: 'hold', planned: true });
+      const doneAt = a => !!o.doneIn && o.doneIn(r, a);
       if (!accts.length) {
+        // a new add marked Done for an account is listed in that account's "nothing to do" section
+        const doneNamed = o.doneIn ? (o.doneAccounts ? o.doneAccounts(r) : []).filter(a => a !== '*' && (!o.picked || a === o.picked)) : [];
+        if (doneNamed.length) { for (const a of doneNamed) bucket(top, a).push({ row: r, account: a, warn: null, side: 'buy', done: true }); continue; }
         if (isNewAdd(r, o)) adds.push({ row: r, account: '', warn: null, side: 'buy' });
         else if (!buying.length) rest.push({ row: r, account: '', warn: null, side: '', other: true });
         continue;
@@ -87,7 +92,7 @@
         const warn = warnFor((o.entries || {})[r.tos_symbol], acct, code);
         let side = sideOf(code);
         if (side === 'hold' && warn) side = warn.side;      // a hold with a warning stays with the sells and buys
-        const item = { row: r, account: acct, warn: warn, side: side };
+        const item = { row: r, account: acct, warn: warn, side: side, done: doneAt(acct) };
         if (r.is_cash_like || side === 'hold') bucket(holds, acct).push(item);
         else bucket(top, acct).push(item);
       }
@@ -103,7 +108,8 @@
     // (Section keys repeat: one 'act' and one 'hold' section per account; every consumer goes by key, never by position.)
     // 2026-12-13, user: a sell or buy this account has $0 to do on goes in its own closed section. A row that Today's
     // actions disagrees with stays in the main list.
-    const idle = (a, i) => !!o.noRoom && !i.warn && o.noRoom(i.row, a, i.side);
+    // 2026-12-15, user: a stock marked Done for this account goes there too, after the $0 rows
+    const idle = (a, i) => !!i.done || (!!o.noRoom && !i.warn && o.noRoom(i.row, a, i.side));
     const actFor = (a, wantIdle) => {
       const g = {
         key: (wantIdle ? 'zero:' : 'act:') + a, title: a, unrated: [],
@@ -112,6 +118,7 @@
           return all.concat(s === 'buy' ? prefFirst(part, i => String(o.codeOf(i.row) || '').toUpperCase(), isPref) : part);
         }, []),
       };
+      if (wantIdle) g.items = g.items.filter(i => !i.done).concat(g.items.filter(i => i.done));
       return g.items.length ? [g] : [];
     };
     const names = Array.from(new Set(Object.keys(top).concat(Object.keys(holds), Object.keys(unrated)))).sort();

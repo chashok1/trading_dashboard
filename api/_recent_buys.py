@@ -77,6 +77,21 @@ def done_symbols_for_session(session, session_day: date, holidays=()) -> set:
     return {sym for sym, at in rows if market_date_for(at, holidays) == session_day}
 
 
+def done_accounts_for_session(session, session_day: date, holidays=()) -> Dict[str, set]:
+    """{symbol: {account, ...}} for stocks marked DONE during the session. "*" stands for a Done saved without
+    an account (older rows): it counts for every account."""
+    from etl.market_date import market_date_for
+    rows = session.execute(text("""
+        SELECT tos_symbol, acted_at, account FROM user_action_log
+        WHERE user_action = 'DONE' AND acted_at >= :lo
+    """), {"lo": session_day - timedelta(days=4)}).all()
+    out: Dict[str, set] = {}
+    for sym, at, acct in rows:
+        if market_date_for(at, holidays) == session_day:
+            out.setdefault(sym, set()).add(acct or "*")
+    return out
+
+
 def trade_dates(session, as_of: date) -> Dict[str, dict]:
     """{tos_symbol: {'bought': date|None, 'sold': date|None}}."""
     tx_lo = as_of - timedelta(days=TX_LOOKBACK_DAYS)

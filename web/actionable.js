@@ -2179,6 +2179,8 @@ function _layoutSections(rows) {
     show: { sell: f.chk_sell, buy: f.chk_buy, neu: f.chk_new, hold: f.chk_hold },
     entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: unrated, planned: planned,
     pref: state.prefBuys,       // 2026-12-02: Builder's Preferred buys go first inside each action
+    doneIn: (r, account) => { const d = r.done_accounts || []; return d.includes('*') || d.includes(account); },    // 2026-12-15: Done for this account today
+    doneAccounts: r => r.done_accounts || [],
     noRoom: (r, account, side) => {        // 2026-12-13: $0 for this account; unknown amounts and accounts without limits stay
       const a = (r.account_sizes || []).find(x => x.name === account);
       return !!a && a.computed !== false && !_acctTradeAmt(a, side);
@@ -5520,7 +5522,7 @@ function renderGrid() {
       if (!open) continue;
       for (const item of g.items) {
         tb.appendChild(_buildRowEl(item.row, { section: sec.key, account: item.account, warn: item.warn, other: item.other,
-          planned: item.planned }));
+          planned: item.planned, done: item.done }));
         visible.add(item.row);
       }
       for (const u of g.unrated) tb.appendChild(_unratedRowEl(u));
@@ -5596,7 +5598,10 @@ function _groupRowEl(g, section, open, summary) {
   const count = side => g.items.filter(i => i.side === side).length;
   let counts;
   if (section === 'act' || section === 'zero') {
-    counts = [['sell', 'sell'], ['buy', 'buy']].filter(([s]) => count(s)).map(([s, w]) => `${count(s)} ${w}`).join(' · ');
+    const nDone = g.items.filter(i => i.done).length;
+    counts = section === 'zero'
+      ? [(g.items.length - nDone) ? (g.items.length - nDone) + ' $0' : '', nDone ? nDone + ' done' : ''].filter(Boolean).join(' · ')
+      : [['sell', 'sell'], ['buy', 'buy']].filter(([s]) => count(s)).map(([s, w]) => `${count(s)} ${w}`).join(' · ');
   } else if (section === 'new') {
     const others = g.items.filter(i => i.other).length;
     counts = String(g.items.length - others) + (others ? ` + ${others} other` : '');
@@ -5678,8 +5683,11 @@ function _buildRowEl(r, ctx) {
     const picked = _pickedAccountShort();
     r._ctxAcct = acct;
     if (!picked) _setRowAmt(r, acct);
+    // 2026-12-15: a Done belongs to one account, so only that account's line is dimmed and tagged
+    const keep = { ai: r._actionInfo, ua: r.last_user_action, dt: r.done_today }, notDone = r.done_today && !(ctx && ctx.done) && (r.done_accounts || []).length && !(r.done_accounts || []).includes('*');
+    if (notDone && keep.ai && keep.ai.doneOnly) { r._actionInfo = null; r.last_user_action = null; r.done_today = false; }
     try { return _rowEl(r, ctx); }
-    finally { delete r._ctxAcct; if (!picked) _setRowAmt(r, ''); }
+    finally { delete r._ctxAcct; if (!picked) _setRowAmt(r, ''); r._actionInfo = keep.ai; r.last_user_action = keep.ua; r.done_today = keep.dt; }
 }
 
 function _rowEl(r, ctx) {
@@ -5687,8 +5695,7 @@ function _rowEl(r, ctx) {
     const _ua = (r.last_user_action || '').toUpperCase();
     const isActed = r._rowActed || _ua === 'DONE' || _ua === 'SKIPPED' || _ua === 'OVERRIDDEN';
     if (isActed) tr.classList.add('row-acted');
-    // Dim only where the row stays in the main list (non-Trade views); in Trade view the
-    // parked row already sits in its own band, so no dim there (user, 2026-10-01).
+    // Actioned rows stay in place, dimmed.
     if (r._actionInfo) { tr.classList.add('row-actioned-today'); tr.style.opacity = '0.6'; }
     if (r.stop_breached) tr.classList.add('row-stop-breach');
     if (r.conviction_hold && r.conviction_direction === 'AVOID' && r._fc_side === 'buy') {
@@ -6157,6 +6164,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const amt = Number(document.getElementById('rapAmt').value);
     const acct = acctNow();
     const act = actSel.value, side = sideOf(act);
+    if (!acct) { showStatus('Pick an account for this Done first', 'error'); return; }      // 2026-12-15, user: a Done always belongs to an account
     const sug = fill(act, acct).sug;
     close();
     let _amtAcct = null;
@@ -6168,8 +6176,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
         if (acct === picked) await _fetchAcctRoom();
       } catch (e) { showStatus('Could not record the amount: ' + e.message, 'error'); return; }
     }
-    _pushUndo(sym, _amtAcct);
-    await inlineAction(sym, act.startsWith('C') ? (row._fc_code || 'DONE') : ({ BTX: 'BM', TTX: 'SS' }[act] || act), { noAsk: true });     // log what was chosen
+    _pushUndo(sym, _amtAcct, acct);
+    await inlineAction(sym, act.startsWith('C') ? (row._fc_code || 'DONE') : ({ BTX: 'BM', TTX: 'SS' }[act] || act), { noAsk: true, account: acct });     // log what was chosen
     after();
   });
   const skip = once(async () => { close(); await inlineAction(sym, 'SKIPPED', { noAsk: true }); _pushUndo(sym, null); after(); });
@@ -6187,8 +6195,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
 }
 // 2026-12-15, user: Undo in Focus mode. Takes back the last Done / Skip / Snooze (and the amount booked against the account's plan) so the
 // stock is back at its recommendation. Several clicks undo one after another, newest first.
-function _pushUndo(sym, acct) {
-  state.undoStack.push({ sym, acct });
+function _pushUndo(sym, acct, doneAcct) {
+  state.undoStack.push({ sym, acct, doneAcct: doneAcct || null });
   if (state.undoStack.length > 30) state.undoStack.shift();
   const b = document.getElementById('fcUndoBtn'); if (b) b.disabled = false;
 }
@@ -6199,7 +6207,7 @@ async function focusUndo() {
   try {
     const dq = state.date ? '&date=' + encodeURIComponent(state.date) : '';
     if (u.acct) await fetchJson('/api/builder/done?account=' + encodeURIComponent(u.acct) + '&symbol=' + encodeURIComponent(u.sym) + dq, { method: 'DELETE' });
-    await fetchJson('/api/actionable/' + encodeURIComponent(u.sym) + '/action?date=' + encodeURIComponent(state.date), { method: 'DELETE' });
+    await fetchJson('/api/actionable/' + encodeURIComponent(u.sym) + '/action?date=' + encodeURIComponent(state.date) + (u.doneAcct ? '&account=' + encodeURIComponent(u.doneAcct) : ''), { method: 'DELETE' });
   } catch (e) { showStatus('Undo failed: ' + e.message, 'error'); return; }
   await loadActionable({ preserveState: true });
   const open = $('focusBackdrop').classList.contains('open');
@@ -6237,14 +6245,15 @@ async function inlineAction(sym, action, opts) {
   const payload = { as_of_date: asOf, user_action: userAction,
                     action_code: actionCode, user_notes: 'inline' };
   if (opts.snoozeUntil) payload.snooze_until = opts.snoozeUntil;
+  if (opts.account && userAction === 'DONE') payload.account = opts.account;      // 2026-12-15, user: every Done is stored with its account
   try {
     await fetchJson('/api/actionable/' + encodeURIComponent(sym) + '/action', {
       method: 'POST', body: JSON.stringify(payload),
     });
     // Mark row visually acted; keep in grid until next reload.
     if (row) row._rowActed = true;
-    if (row && userAction === 'DONE') { row.last_user_action = 'DONE'; row.done_today = true; }
-    // Redraw so a Done row moves into the "Actioned today" band instead of just dimming.
+    if (row && userAction === 'DONE') { row.last_user_action = 'DONE'; row.done_today = true; row.done_account = opts.account || null; }
+    // Redraw so the Done row shows dimmed with its Done tag.
     renderGrid();
     showStatus(`${action}: ${sym}`, 'success', 2500);
   } catch (e) {
@@ -8359,7 +8368,8 @@ const _closeModal = () => {
     e.stopPropagation();
     const sym = t.getAttribute('data-done-undo');
     try {
-      await fetchJson(`/api/actionable/${encodeURIComponent(sym)}/action?date=${encodeURIComponent(state.date)}`, { method: 'DELETE' });
+      const ua = t.getAttribute('data-done-acct');       // undo only this account's Done
+      await fetchJson(`/api/actionable/${encodeURIComponent(sym)}/action?date=${encodeURIComponent(state.date)}` + (ua ? '&account=' + encodeURIComponent(ua) : ''), { method: 'DELETE' });
       showStatus(`Undid Done: ${sym}`, 'success', 2500);
     } catch (err) {
       showStatus(`Undo failed: ${err.message}`, 'error');

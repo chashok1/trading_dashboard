@@ -38,6 +38,7 @@ const L = require({json.dumps(str(LAYOUT))});
 const o = {json.dumps({"show": {}, "picked": "", "entries": ENTRIES,
                        "unrated": [{"account": "A", "symbol": "FUND", "value": 5}], **opts})};
 o.codeOf = r => r.code; o.qualifies = r => r.ok;
+if (o.done) {{ o.doneIn = (r, a) => o.done.includes(a + ":" + r.tos_symbol); o.doneAccounts = r => o.done.filter(d => d.endsWith(":" + r.tos_symbol)).map(d => d.split(":")[0]); }}
 if (o.full) o.noRoom = (r, a) => o.full.includes(a + ":" + r.tos_symbol);
 const out = L.build({json.dumps(ROWS)}, o).map(s => [s.key, s.groups.map(g =>
   [g.key, g.items.map(i => i.row.tos_symbol).concat(g.unrated.map(u => u.symbol))])]);
@@ -97,3 +98,22 @@ def test_zero_amount_rows_get_their_own_section_per_account_unless_todays_action
     assert out["act"] == {"act:A": ["BUY"], "act:B": ["SEL", "WRN"]}       # WRN has a warning, so it stays
     assert out["zero"] == {"zero:A": ["SEL"]}                             # SEL is full in A only
     assert _group_order(full=["A:SEL"]) == ["act:A", "zero:A", "hold:A", "act:B", "hold:B", "new"]
+
+
+def test_a_stock_marked_done_for_an_account_goes_last_in_that_accounts_nothing_to_do_section():
+    out = _build(full=["A:SEL"], done=["A:BUY"])
+    assert out["zero"]["zero:A"] == ["SEL", "BUY"]            # the $0 row first, the Done row after it
+    assert out["act"] == {"act:B": ["SEL", "WRN"]}            # BUY was A's only open row left in the main list besides none
+    assert _group_order(done=["A:BUY"]) == ["act:A", "zero:A", "hold:A", "act:B", "hold:B", "new"]
+
+
+def test_done_in_one_account_leaves_the_same_stock_open_in_the_other():
+    out = _build(done=["A:SEL"])
+    assert out["zero"] == {"zero:A": ["SEL"]}
+    assert "SEL" in out["act"]["act:B"]
+
+
+def test_a_done_new_add_moves_to_the_nothing_to_do_section_of_its_account():
+    out = _build(done=["B:MORE"])
+    assert out["zero"] == {"zero:B": ["MORE"]}
+    assert "MORE" not in out["new"]["new"]
