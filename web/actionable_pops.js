@@ -2964,6 +2964,14 @@ function _doneDiffHtml(diff, rec) { return escapeHtml(diff).replace(/ vs .*$/, m
 function _actionTagHtml(r, noOver) {
   const ai = r._actionInfo;
   const nl = String.fromCharCode(10);
+  // 2026-12-16, user: Done earlier today, and the call now asks for more (or the opposite) -- the stock is back; say so.
+  const pa = r.prior_action, pacc = (pa && pa.accounts) || [];
+  if (pa && pa.user_action === 'DONE' && pacc.length && (!r._ctxAcct || pacc.includes(r._ctxAcct) || pacc.includes('*'))) {
+    const now = String(r.final_code || '').toUpperCase();
+    return `<div class="action-tag" style="margin-top:1px;font-size:9px;font-weight:700;color:#7c3aed;white-space:nowrap;" title="${escapeHtml('• You marked this Done earlier today, when the call was ' + pa.call_code + nl + '• The call is now ' + now)}">`
+      + `Done ${escapeHtml(pa.call_code)} earlier &middot; ${_actSpan('now ' + escapeHtml(now), _actColor(now))}</div>`;
+  }
+  const nowCall = ai && r.now_call ? ' &middot; ' + _actSpan('now ' + escapeHtml(r.now_call), _actColor(r.now_call)) : '';   // still actioned, call moved
   if (ai) {
     const det = (r.done_detail || {})[r._ctxAcct];
     const diff = det ? _doneDiff(det) : '';
@@ -2979,8 +2987,8 @@ function _actionTagHtml(r, noOver) {
     ].join(nl);
     return `<div class="action-tag" ${ai.doneOnly ? `data-done-undo="${escapeHtml(r.tos_symbol)}"${r._ctxAcct ? ` data-done-acct="${escapeHtml(r._ctxAcct)}"` : ''}` : ''} `
       + `style="margin-top:1px;font-size:9px;font-weight:700;color:#7c3aed;white-space:nowrap;${ai.doneOnly ? 'cursor:pointer;' : ''}" title="${escapeHtml(tip)}">`
-      + (diff && ai.doneOnly ? `${_doneDiffHtml(diff, det.rec)} ✎`            // did something else: that replaces the Done date
-         : `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${diff ? ' · ' + _doneDiffHtml(diff, det.rec) : ''}${ai.doneOnly ? ' ✎' : ''}`)
+      + (diff && ai.doneOnly ? `${_doneDiffHtml(diff, det.rec)}${nowCall} ✎`            // did something else: that replaces the Done date
+         : `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${diff ? ' · ' + _doneDiffHtml(diff, det.rec) : ''}${nowCall}${ai.doneOnly ? ' ✎' : ''}`)
       + (ai.over && !noOver ? `<br><span style="color:#b45309;">over max ${escapeHtml(ai.over)}</span>` : '')
       + `</div>`;
   }

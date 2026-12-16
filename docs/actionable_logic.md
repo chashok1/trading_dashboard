@@ -1157,3 +1157,13 @@ A sell or buy with $0 for that account goes in a closed section under that accou
 - Left: the Done card. Right: the same Action popup as the grid, for the same stock; it follows Prev / Next.
 - On a narrow window the popup drops below the card.
 - The grid popup box (`#sourcePop`) is moved into the Focus backdrop while Focus is open (`_showFocusSide` / `closeFocusMode` in `web/actionable.js`).
+
+
+## 2026-12-16 -- Done, then the Final Call changes the same day
+
+- Back in the main list only when the new call asks for more or for the opposite (buy <-> sell, Hold -> buy/sell,
+  SS/STM -> SA). Tag: `Done SS earlier - now SA`. The recorded amount still counts against the plan.
+- Otherwise it stays in the account's "actioned" group and shows `now <call>`.
+- Already did the new action (e.g. sold all against an SS): stays actioned.
+- Skipped / Snoozed: unchanged, any call change brings them back.
+- Code: `api/_recent_buys.py::done_reopens`, `api/routers/dash.py`, `web/actionable_pops.js::_actionTagHtml`.

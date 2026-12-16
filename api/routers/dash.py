@@ -1148,6 +1148,7 @@ def get_actionable(
                u.user_action AS last_user_action,
                u.snooze_until AS snooze_until,
                u.call_code AS acted_call_code,
+               u.action_code AS acted_did_code,
                rr.td_tn_bb_action_desc AS rr_action,
                rr.tn_td_rule_desc AS tn_td_desc,
                rr.bb_rng_strk_desc AS bb_desc,
@@ -1242,7 +1243,7 @@ def get_actionable(
             ORDER BY snapshot_date DESC LIMIT 1
         ) hy ON TRUE
         LEFT JOIN LATERAL (
-            SELECT user_action, snooze_until, call_code
+            SELECT user_action, snooze_until, call_code, action_code
             FROM user_action_log
             WHERE user_action_log.as_of_date = a.as_of_date
               AND user_action_log.tos_symbol = a.tos_symbol
@@ -1370,7 +1371,7 @@ def get_actionable(
     # the day) -- see api/_recent_buys.py.
     from api._recent_buys import (trade_dates, is_today, today_flows, classify_today,
                                   current_session_day, flags_apply, done_accounts_for_session,
-                                  done_detail_for_session)
+                                  done_detail_for_session, done_reopens)
     _sess, _flows, _done_today = None, {}, set()
     _done_detail = {}
     try:
@@ -1486,10 +1487,15 @@ def get_actionable(
             classify_today(_f["pre"], _f["bought"], _f["sold"], _f["snap_post"]) if _f else None)
         d_["bought_qty_today"] = _f["bought"] if _f and _f["bought"] else None
         d_["sold_qty_today"] = _f["sold"] if _f and _f["sold"] else None
-        # 2026-12-15, user: Done / Skipped / Snoozed hides the stock, but it comes BACK if its Final Call has changed since the click.
+        # 2026-12-15, user: Skipped / Snoozed comes BACK if its Final Call has changed since the click.
+        # 2026-12-16, user: Done comes back only when the new call asks for more or the opposite (done_reopens); otherwise it
+        # stays actioned and the row says what the call is now.
         _ua, _acc, _cur = d_.get("last_user_action"), d_.get("acted_call_code"), d_.get("final_code")
-        if _ua in ("DONE", "SKIPPED", "OVERRIDDEN", "SNOOZED") and _acc and _cur and str(_acc).upper() != str(_cur).upper():
-            d_["prior_action"] = {"user_action": _ua, "call_code": _acc}
+        _changed = bool(_acc and _cur) and str(_acc).upper() != str(_cur).upper()
+        if _changed and _ua == "DONE" and not done_reopens(_acc, _cur, d_.get("acted_did_code")):
+            d_["now_call"] = str(_cur).upper()
+        elif _changed and _ua in ("DONE", "SKIPPED", "OVERRIDDEN", "SNOOZED"):
+            d_["prior_action"] = {"user_action": _ua, "call_code": _acc, "accounts": d_["done_accounts"]}
             d_["last_user_action"] = None
             d_["done_today"] = False
             d_["done_accounts"] = []

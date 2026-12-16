@@ -113,6 +113,20 @@ def done_detail_for_session(session, session_day: date, holidays=()) -> Dict[str
     return out
 
 
+_SELL_CODES = ("SA", "SS", "STM", "SO", "SW", "SWW")
+
+
+def done_reopens(acted: str, now: str, did: Optional[str] = None) -> bool:
+    """A stock marked Done comes back only when the new Final Call asks for more, or for the opposite: the side
+    turns to buy or sell from something else, or a sell grows to SELL ALL. A Hold, a weaker sell, another kind of
+    buy, or the very action already taken (did) leave it actioned."""
+    side = lambda c: "buy" if c.startswith("B") else "sell" if c in _SELL_CODES else "hold"
+    acted, now = str(acted or "").upper(), str(now or "").upper()
+    if side(now) == "hold" or now == str(did or "").upper():
+        return False
+    return side(now) != side(acted) or (now == "SA" and acted != "SA")
+
+
 def trade_dates(session, as_of: date) -> Dict[str, dict]:
     """{tos_symbol: {'bought': date|None, 'sold': date|None}}."""
     tx_lo = as_of - timedelta(days=TX_LOOKBACK_DAYS)

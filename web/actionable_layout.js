@@ -119,7 +119,7 @@
     const away = (a, i) => !!i.done && !inline(a);                 // moved out to "actioned"
     const idle = (a, i) => !i.done && !!o.noRoom && !i.warn && o.noRoom(i.row, a, i.side);
     const actionedFor = a => {
-      const items = (top[a] || []).filter(i => i.done && show(i.side)).concat(show('hold') ? (holds[a] || []).filter(i => i.done) : []);
+      const items = (top[a] || []).filter(i => i.done && show(i.side)).concat((holds[a] || []).filter(i => i.done));   // a call that turned Hold stays listed
       return items.length ? [{ key: 'done:' + a, title: a, items: inline(a) ? [] : items, all: items, inline: inline(a), unrated: [] }] : [];
     };
     const actFor = (a, wantIdle) => {
