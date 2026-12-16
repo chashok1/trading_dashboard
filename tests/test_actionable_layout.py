@@ -40,7 +40,7 @@ const o = {json.dumps({"show": {}, "picked": "", "entries": ENTRIES,
 o.codeOf = r => r.code; o.qualifies = r => r.ok;
 if (o.done) {{ o.doneIn = (r, a) => o.done.includes(a + ":" + r.tos_symbol); o.doneAccounts = r => o.done.filter(d => d.endsWith(":" + r.tos_symbol)).map(d => d.split(":")[0]); }}
 if (o.full) o.noRoom = (r, a) => o.full.includes(a + ":" + r.tos_symbol);
-const out = L.build({json.dumps(ROWS)}, o).map(s => [s.key, s.groups.map(g =>
+const out = L.build({json.dumps(ROWS)}.concat(o.extra || []), o).map(s => [s.key, s.groups.map(g =>
   [g.key, g.items.map(i => i.row.tos_symbol).concat(g.unrated.map(u => u.symbol))])]);
 console.log(JSON.stringify(out));
 """
@@ -117,3 +117,10 @@ def test_a_done_new_add_moves_to_the_nothing_to_do_section_of_its_account():
     out = _build(done=["B:MORE"])
     assert out["zero"] == {"zero:B": ["MORE"]}
     assert "MORE" not in out["new"]["new"]
+
+
+def test_a_planned_buy_of_an_unowned_stock_is_a_buy_once_the_call_is_a_buy_else_it_waits_with_the_holds():
+    out = _build(planned={"B": ["MORE", "WAIT"]}, extra=[_row("WAIT", "SA")])
+    assert out["act"]["act:B"] == ["SEL", "WRN", "MORE"]        # MORE: the call is a buy, so it is one of B's buys
+    assert out["hold"]["hold:B"] == ["HLD", "WAIT"]             # WAIT: not a buy yet, so it waits with B's holds
+    assert "MORE" in out["new"]["new"]                          # still a new add as well

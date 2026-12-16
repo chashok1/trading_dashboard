@@ -1055,7 +1055,7 @@ uses the same order):
     two small figures beside each bar: plan - held on top; under it planned buys with "(free $X)" / "(over $X)", or the
     planned sale ($1,000 or more); a gap under $1,000 = full. The cash bar: grey kept, green extra (red short), blue = extra going to buys.
   - The CALLS group (sell calls, stocks over max) was removed 2026-11-30. A planned buy of a stock the account does not
-  own is listed with that account's holds ("planned buy"); a planned name with no row shows as a "No call" line.
+  own is one of that account's buys once the Final Call is a buy (2026-12-16); until then it waits with that account's holds ("planned buy", "On hold" line); a planned name with no row shows as a "No call" line.
 - **Room / Plan** (one column since 2026-12-03, replacing the Buy $ / Plan Buy column; `_roomPlanHtml` / `_ownPlanHtml`, data
   `levels` and `max` from `plan_check.room_for`). One line per level -- asset class (cash instead when it leaves less), sector,
   this stock; another limit only when tightest. The top lines show only the room ("$X left" / "no cash" / "full" / "over $X";

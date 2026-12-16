@@ -73,14 +73,19 @@
     const isPref = i => prefs.has(i.row.tos_symbol);
     for (const r of rows) {
       const accts = heldAccounts(r);
-      // a planned buy of a stock the account does not own is listed with that account's holds
+      // a planned buy of a stock the account does not own: a buy once the call is a buy, else it waits with that account's holds
       const buying = Object.keys(planned).filter(a => planned[a].includes(r.tos_symbol) && !accts.includes(a)
         && (!o.picked || a === o.picked));
-      for (const a of buying) bucket(holds, a).push({ row: r, account: a, warn: null, side: 'hold', planned: true });
+      // 2026-12-16, user: once the call is a buy, the planned buy is a buy for that account; until then it waits with the holds
       const doneAt = a => !!o.doneIn && o.doneIn(r, a);
+      const buyCall = sideOf(String(o.codeOf(r) || '').toUpperCase()) === 'buy';
+      for (const a of buying) {
+        if (buyCall) bucket(top, a).push({ row: r, account: a, warn: null, side: 'buy', planned: true, done: doneAt(a) });
+        else bucket(holds, a).push({ row: r, account: a, warn: null, side: 'hold', planned: true });
+      }
       if (!accts.length) {
         // a new add marked Done for an account is listed in that account's "nothing to do" section
-        const doneNamed = o.doneIn ? (o.doneAccounts ? o.doneAccounts(r) : []).filter(a => a !== '*' && (!o.picked || a === o.picked)) : [];
+        const doneNamed = o.doneIn ? (o.doneAccounts ? o.doneAccounts(r) : []).filter(a => a !== '*' && !buying.includes(a) && (!o.picked || a === o.picked)) : [];
         if (doneNamed.length) { for (const a of doneNamed) bucket(top, a).push({ row: r, account: a, warn: null, side: 'buy', done: true }); continue; }
         if (isNewAdd(r, o)) adds.push({ row: r, account: '', warn: null, side: 'buy' });
         else if (!buying.length) rest.push({ row: r, account: '', warn: null, side: '', other: true });
