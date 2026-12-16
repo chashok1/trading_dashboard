@@ -4385,14 +4385,7 @@ function _gridActHtml(r) {
   if (r._amt_acct != null) return `<span class="amt-primary" ${col} title="${escapeHtml('• ' + act(r._amt_acct) + ': ' + (finalCall(r).side === 'buy' ? 'Plan limit, ' : '') + r._amt_acct_why + '\n• Suggested trade before that limit: ' + _amtK(r._amt))}">${act(r._amt_acct)}</span><div style="font-size:9px;color:#9ca3af;white-space:nowrap;" title="${escapeHtml(r._amt_acct_why)}">of ${_amtK(r._amt)} &middot; ${escapeHtml(r._amt_acct_why)}</div>`;
   if (!r._amt) {
     const sn = r._ctxAcct || _pickedAccountShort();
-    // 2026-12-15, user: a sell call on a stock this account doesn't own -- say so beside the $0 and name where it is held.
-    const sz = (r.account_sizes || []).find(x => x.name === sn);
-    const held = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0);
-    const notHeld = finalCall(r).side === 'sell' && !!sn && !r._amtUnknown && held.length > 0 && !held.some(h => h.name === sn);
-    const tag = notHeld ? ' <span style="font-size:9px;font-weight:600;color:#94a3b8;white-space:nowrap;">not held</span>' : '';
-    const tip = _zeroTip(sz, finalCall(r).side, r.tos_symbol)
-      + (notHeld ? '\n• ' + sn + " doesn't own " + r.tos_symbol + ', so there is nothing to sell here\n• The sell call applies to: ' + held.map(h => h.name + ' (' + Math.round(h.qty).toLocaleString() + ' sh)').join(', ') : '');
-    return `<span class="amt-primary" ${col} title="${escapeHtml(tip)}">${r._amtUnknown ? 'Act $—' : 'Act $0'}${tag}</span>`;
+    return `<span class="amt-primary" ${col} title="${escapeHtml(_zeroTip((r.account_sizes || []).find(a => a.name === sn), finalCall(r).side, r.tos_symbol))}">${r._amtUnknown ? 'Act $—' : 'Act $0'}</span>`;
   }
   return `<span class="amt-primary" ${col}>${act(r._amt)}</span>`;
 }
@@ -4477,13 +4470,24 @@ function _hoverAttr(lines) { return escapeHtml(lines.map(t => '• ' + t).join('
 // 2026-12-03, user: the This stock line carries the one instruction (the separate Plan Buy column is gone):
 // "Sell $X" (planned sale), "Buy $X · as planned / plan $Y", "Can buy $X · in plan / not in your plan / not planned", or "No buy · ...".
 // A buy of tol or less counts as none (same cut-off as "full" / "no cash").
-function _ownPlanHtml(x, tol) { return _ownPlanHtmlBase(x, tol) + _gateChipHtml(x); }
+// 2026-12-16, user: a planned buy that is not ready yet reads "On hold: <reasons> · then Buy $X ..." -- the reasons first, as a block that wraps
+// (wrapped lines indented) so it does not widen the column. hold = reasons from the call (e.g. 'needs a Buy call'); the sector wait is added here.
+function _ownPlanHtml(x, tol, hold, noGate) {
+  const base = _ownPlanHtmlBase(x, tol);
+  const gate = noGate ? '' : _gateChipHtml(x);       // 2026-12-16, user: the sector wait shows on the sector line instead (noGate)
+  if (!hold || !hold.length) return base + gate;
+  const tip = _hoverAttr(['Nothing is bought yet: the plan buys once it can', ...hold.map(h => h === 'needs a Buy call' ? "The Final Call is not a buy yet" : h), 'The Final Call is unchanged']);
+  return `<span style="display:inline-block;white-space:normal;max-width:260px;padding-left:12px;text-indent:-12px;vertical-align:top;line-height:1.3;">`
+    + `<span title="${tip}" style="color:#b45309;font-weight:600;font-size:11px;">On hold: ${escapeHtml(hold.join(', '))}</span>`
+    + ` <span style="color:#64748b;font-size:10px;">&middot; then</span> ${base}${gate}</span>`;
+}
 // 2026-12-06, user: sector risk rules. 'Waiting #n' = no room in the sector (or too many stocks already at Max); a sector 80%+ full gets an early warning. Information only; the Final Call is unchanged.
-function _gateChipHtml(x) {
+function _gateChipHtml(x, bare) {
   const g = x && x.gate;
   if (!g) return '';
-  const chip = (txt, col, tip) => ` <span style="color:${col};font-size:10px;font-weight:600;" title="${_hoverAttr(tip)}">&middot; ${escapeHtml(txt)}</span>`;
-  if (g.state === 'wait') return chip('Waiting #' + (g.pos || 1), '#b45309', [g.why, 'Sector ' + Math.round(g.pct_full) + '% full, ' + g.at_max + ' of ' + g.cap + ' stocks at Max', 'Sells at the top free room for the waiting list (order set in the Builder)']);
+  const chip = (txt, col, tip) => `${bare ? '' : ' '}<span style="color:${col};font-size:10px;font-weight:600;" title="${_hoverAttr(tip)}">${bare ? '' : '&middot; '}${escapeHtml(txt)}</span>`;
+  const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) ? 0 : (n % 10 < 4 ? n % 10 : 0)]);
+  if (g.state === 'wait') return chip(ord(g.pos || 1) + ' in line for room', '#b45309', [g.why, 'Sector ' + Math.round(g.pct_full) + '% full, ' + g.at_max + ' of ' + g.cap + ' stocks at Max', 'Sells at the top free room for the waiting list (order set in the Builder)']);
   if (g.pct_full >= 80) return chip('sector ' + Math.round(g.pct_full) + '% full', '#b45309', ['Early warning: this sector is about full', g.at_max + ' of ' + g.cap + ' stocks at Max']);
   return '';
 }
@@ -4528,9 +4532,10 @@ function _roomWords(left, cash, tol) {
   if (left < -tol) return 'over ' + _planUsd(-left);
   return left <= tol ? 'full' : _planUsd(left) + ' left';
 }
-function _roomPlanHtml(x, doneHtml, value) {
+function _roomPlanHtml(x, doneHtml, value, hold) {
   const tol = Math.min(500, 0.005 * (value || 0)) || 500;
-  const own = _ownPlanHtml(x, tol) + (doneHtml || '');
+  const hasSector = _canBuy(x) != null && _chainLevels(x).some(l => l.kind === 'sector');      // its wait is shown on the sector line
+  const own = _ownPlanHtml(x, tol, hold, hasSector) + (doneHtml || '');
   if (_canBuy(x) == null) return own ? _roomGrid('<span style="color:#9ca3af;">This stock</span><span></span><span>' + own + '</span>') : '<span style="color:#9ca3af">-</span>';
   const levels = _chainLevels(x), tight = _tightLine(x);
   const row = (label, num, bold, third, tip) => `<span style="color:#9ca3af;">${escapeHtml(label)}</span>`
@@ -4542,7 +4547,7 @@ function _roomPlanHtml(x, doneHtml, value) {
   // 2026-12-14, user: this stock first (level with the Action button), then its sector, then the asset class (or cash)
   const rank = l => l.kind === 'sector' ? 0 : (l.kind === 'cls' || l.kind === 'cash' ? 1 : 2);
   const groups = levels.slice().sort((a, b) => rank(a) - rank(b))
-    .map(l => row(_levelName(l), _roomWords(_remaining(l), l.kind === 'cash', tol), l === tight, l === levels[0] ? co : '', _hoverAttr([_levelTip(l)]))).join('');
+    .map(l => row(_levelName(l), _roomWords(_remaining(l), l.kind === 'cash', tol), l === tight, (l === levels[0] ? co : '') + (l.kind === 'sector' ? _gateChipHtml(x, true) : ''), _hoverAttr([_levelTip(l)]))).join('');
   const body = (x.over_max > 0
       ? row('This stock', 'over ' + _planUsd(x.over_max), tight === 'own', own, _hoverAttr(['You hold ' + _planUsd(x.over_max) + " more than this stock's maximum"]))
       : row('This stock', x.stock == null ? 'no limit' : (x.stock <= tol ? 'at max' : _planUsd(x.stock) + ' left'), tight === 'own', own,
@@ -4567,19 +4572,6 @@ function _groupName(b) {
   return short[b] || String(b || '').replace(/ favored \(Bull\)/, '') || 'Group';
 }
 function _acctWhy(b) { return b === 'Cash to spend' ? 'no cash' : (b === "The stock's own Max" ? 'own max' : String(b || '').replace(/ favored \(Bull\)/, '') + ' full'); }
-// 2026-12-15, user: a sell call on a stock this account does not own (it is held in another account). A line under "This stock" says so,
-// and flags it in amber when this account's plan wants to buy the stock. Information only: the Final Call is unchanged.
-function _notHeldCallNote(r, acct, x) {
-  const fc = finalCall(r);
-  const held = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0);
-  if (fc.side !== 'sell' || !held.length || held.some(h => h.name === acct)) return '';
-  const where = held.map(h => h.name).join(', ');
-  const clash = x && x.planned > 0;
-  const tip = _hoverAttr([acct + " doesn't own " + r.tos_symbol, 'The sell call applies to: ' + held.map(h => h.name + ' (' + Math.round(h.qty).toLocaleString() + ' sh)').join(', '),
-    ...(clash ? ["This account's plan has a planned buy of " + _planUsd(x.planned) + ', the opposite of the call'] : []), 'The Final Call is unchanged']);
-  return `<div style="font-size:10px;line-height:1.3;white-space:nowrap;color:${clash ? '#b45309' : '#64748b'};${clash ? 'font-weight:600;' : ''}" title="${tip}">`
-    + `${clash ? '&#9888; ' : ''}Call: ${escapeHtml(fc.label || actionText(fc) || 'Sell')} &middot; held in ${escapeHtml(where)}${clash ? ' &middot; plan buys' : ''}</div>`;
-}
 function _acctCellHtml(r, kind) {
   const acct = r._ctxAcct || state.acctRoom.short;     // the row's own account, else the picked one
   const dash = '<span style="color:#9ca3af">-</span>';
@@ -4602,7 +4594,8 @@ function _acctCellHtml(r, kind) {
     const done = (v, word) => v > 0 ? ' <span style="color:#9ca3af;font-size:9px" title="Marked Done today for ' + _planUsd(v) + ' (' + word + '); it clears when the positions file shows it">done ' + _planUsd(v) + '</span>' : '';
     const doneTxt = done(x.done_buy, 'bought') + done(x.done_sell, 'sold');
     const undo = acct === state.acctRoom.short && (x.done_buy > 0 || x.done_sell > 0) ? ' <a href="#" data-planundo="' + sym + '" style="font-size:9px;color:#9ca3af" title="Remove today\'s Done amounts for this stock">undo</a>' : '';
-    return _roomPlanHtml(x, doneTxt ? doneTxt + undo : '', d.value) + _notHeldCallNote(r, acct, x);
+    const hold = x.planned > 0 && finalCall(r).side !== 'buy' ? ['needs a Buy call'] : [];      // the plan buys only once the Final Call says buy
+    return _roomPlanHtml(x, doneTxt ? doneTxt + undo : '', d.value, hold);
   }
   return dash;
 }
@@ -5838,6 +5831,9 @@ function _rowEl(r, ctx) {
       posStr = _posAcctAmt(_selAmt);
       if (ActLayout.heldAccounts(r).length > 1) posStr += ` (${_posAcctAmt(Number(r.current_position_dollar) || 0)})`;
     }
+    // 2026-12-16, user: everything is by account -- a row for an account that holds none of the stock must not show another account's $
+    const _acctCtx = r._ctxAcct || _pickedAccountShort(), _noneHere = !!_acctCtx && _selAmt == null;
+    if (_noneHere) posStr = '0K' + (Number(r.current_position_dollar) ? ` (${_posAcctAmt(Number(r.current_position_dollar))})` : '');      // $0 (total)
     const _hReason = _hiddenReason(r);
     tr.innerHTML = `
       <td data-col="bulk" style="padding:4px 4px; text-align:center; line-height:1.5;">
@@ -5895,7 +5891,7 @@ function _rowEl(r, ctx) {
       <td data-col="amt" class="num">
         <div class="hdr-anchor-box"${_sizePopAttrs(r)}>
         <div class="amt-act">${_sizePopAttrs(r) ? _gridActHtml(r).replace(/ title="[^"]*"/g, '') : _gridActHtml(r)}</div>
-        <div style="font-size:11px; color:#475569;" ${r.held_accounts ? `title="${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).title : 'Held in: ' + _heldAccountsDisplay(r.held_accounts))}"` : ''}>${posStr || (r.held_accounts ? '<span style="color:#cbd5e1;">—</span>' : '<span style="color:#94a3b8;white-space:nowrap;">Not held</span>')}${r.held_accounts && !r._ctxAcct ? `<div style="font-size:8px;line-height:1.2;color:#94a3b8;white-space:normal;">${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).line : _heldAccountsDisplay(r.held_accounts))}</div>` : ''}</div>
+        <div style="font-size:11px; color:#475569;" ${r.held_accounts && !_noneHere ? `title="${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).title : 'Held in: ' + _heldAccountsDisplay(r.held_accounts))}"` : ''}>${posStr || (r.held_accounts && !_noneHere ? '<span style="color:#cbd5e1;">—</span>' : '<span style="color:#94a3b8;white-space:nowrap;">Not held</span>')}${r.held_accounts && !r._ctxAcct ? `<div style="font-size:8px;line-height:1.2;color:#94a3b8;white-space:normal;">${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).line : _heldAccountsDisplay(r.held_accounts))}</div>` : ''}</div>
         ${_sizeLineHtml(r)}
         ${r.stop_signal ? (
           // 2026-08-12: color by the SIGN of stop_signal itself (TD STM/TN SA
