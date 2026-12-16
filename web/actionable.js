@@ -5971,6 +5971,7 @@ function _rowEl(r, ctx) {
       <td data-col="rules" class="rules-link-cell" data-sym="${escapeHtml(r.tos_symbol)}" style="padding:4px 6px; max-width:219px; overflow:hidden; cursor:pointer;" title="Open Rule Flow for ${escapeHtml(r.tos_symbol)}"><div style="max-width:219px;line-height:1.35;">${firesCellHtml(r, 4)}</div></td>
       <td data-col="bullprob" class="num" style="padding:4px 6px; white-space:nowrap;">${_bullProbCellHtml(r)}</td>
       <td data-col="agree" style="padding:4px 6px; white-space:nowrap;">${_agreementCellHtml(r)}</td>
+      <td data-col="todo" style="padding:4px 8px; font-size:11px; line-height:1.35; text-align:left;">${_todoCellHtml(r, ctx && ctx.done)}</td>
     `;
     // 2026-12-03, user: clicking a row no longer opens the detail window. Only the Rules cell is still a link.
     tr.onclick = (e) => {
@@ -6009,10 +6010,54 @@ async function _recordPlanDone(sym, ask, amtOverride) {
 // 2026-11-20, user: one button per row (replaces the checkbox) opens a popup for THAT stock: Done (with the amount, if the plan buys or sells it), Skip or Snooze.
 // host: Focus mode shows the same fields inside its own card (its buttons call the returned done / skip / snooze);
 // without a host they open as the popup with its own buttons. onDone runs after Done / Skip / Snooze.
+// Dollar amount as shown in the Done popup's box: 15,674 (blank when nothing).
+// 2026-12-16, user: "what to do" in plain words -- used by the Done card and the grid's last column.
+function _todayLineFor(sym, acct) {                       // Today's actions' line for this account, if it has one
+  const d = state.live && state.live.data;
+  const e = d ? ActLayout.todaysEntries(d)[sym] : null;
+  return e ? (e.lines || []).find(l => l.account === acct) || null : null;
+}
+function _callAmtFor(r, acct) {                           // the call's own amount; null = not worked out
+  const side = finalCall(r).side, a = (r.account_sizes || []).find(z => z.name === acct);
+  if (side !== 'buy' && side !== 'sell') return 0;
+  return a && a.computed !== false ? _acctTradeAmt(a, side) : null;
+}
+function _todayText(l) {
+  const what = { SELL_ALL: 'selling all', TRIM: 'trimming', TRIM_TO_MAX: 'trimming', SELL_SOME: 'selling', BUY_BACK: 'buying back', DIP_BUY_STRONG: 'buying the dip:', DIP_BUY_LIGHT: 'buying the dip:' }[l.signal]
+    || (l.side === 'sell' ? 'selling' : 'buying');
+  const n = Number(l.shares) > 0 ? ' ' + Math.round(l.shares).toLocaleString() + ' sh' : '';
+  const at = Number(l.price) > 0 ? ' at ' + fmtUsd(l.price) + (/_ge$/.test(l.price_kind || '') ? ' or higher' : /_le$/.test(l.price_kind || '') ? ' or lower' : '') : '';
+  return 'Consider ' + what + n + at;
+}
+// {main, today}: what the call asks for in this account, and Today's actions' suggestion when it adds something.
+function _todoParts(r, acct) {
+  const fc = finalCall(r), l = _todayLineFor(r.tos_symbol, acct), amt = _callAmtFor(r, acct), buy = fc.side === 'buy';
+  let main;
+  if (fc.side !== 'buy' && fc.side !== 'sell') main = 'Nothing to do: the call is Hold';
+  else if (amt == null) main = 'Amount not worked out yet';
+  else if (!amt) main = buy ? 'Nothing to buy' : 'Nothing to sell';
+  else { const n = _sharesFor(r, amt, acct, fc.side.toUpperCase()); main = (buy ? 'Buy ' : 'Sell ') + (n == null ? '' : n.toLocaleString() + ' sh, about ') + _planUsd(amt); }
+  return { main, today: l && (!amt || l.side !== fc.side) ? _todayText(l) : '' };
+}
+// The grid cell. A line without an account (New adds) lists each account's amount.
+function _todoCellHtml(r, done) {
+  if (done) return '<span style="color:#94a3b8;">Done</span>';
+  const acct = r._ctxAcct || _pickedAccountShort(), fc = finalCall(r), col = _rowActColor(r);
+  if (!acct) {
+    const list = (r.account_sizes || []).filter(a => (fc.side === 'buy' || fc.side === 'sell') && _acctTradeAmt(a, fc.side) > 0)
+      .map(a => a.name + ' ' + _planUsd(_acctTradeAmt(a, fc.side)));
+    return list.length ? '<b style="color:' + col + '">' + (fc.side === 'buy' ? 'Buy: ' : 'Sell: ') + '</b>' + escapeHtml(list.join(' · ')) : '';
+  }
+  const t = _todoParts(r, acct), idle = /^Nothing|^Amount/.test(t.main);
+  const main = fc.side !== 'buy' && fc.side !== 'sell' ? '<span style="color:#94a3b8;">Hold</span>'
+    : '<b style="color:' + (idle ? '#64748b' : col) + '">' + escapeHtml(t.main) + '</b>';
+  return main + (t.today ? '<div style="color:#b45309;">' + escapeHtml(t.today) + '</div>' : '');
+}
+function _commaAmt(v) { return v > 0 ? Math.round(v).toLocaleString('en-US') : ''; }
 function _openRowActPopup(sym, rowAcct, onDone, host) {
   const row = state.allRows.find(r => r.tos_symbol === sym);
   if (!row) return;
-  const old = document.getElementById('rowActPop'); if (old) old.remove();
+  const old = document.getElementById('rowActPop'); if (old) { _releaseSidePop(); old.remove(); }
   const picked = _roomAccountShort();
   const accts = Array.from(new Set((state.allAccounts || []).map(a => a.short_name).filter(Boolean)));
   const _heldFirst = (Array.isArray(row.held_by_account) ? row.held_by_account : []).filter(h => Number(h.qty) > 0).sort((a, b) => Number(b.qty) - Number(a.qty));
@@ -6036,28 +6081,67 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const trading = fc.side === 'buy' || fc.side === 'sell';
     const a = (row.account_sizes || []).find(z => z.name === acct);
     const name = !fc.feasible || fc.confidence === 'none' ? '—' : (fc.label || actionText(fc));
-    // 2026-12-15, user: only the action is coloured; the account, amount and shares stay plain.
-    let head = (acct ? escapeHtml(acct) + ': ' : '') + '<b style="color:' + _rowActColor(row) + '">' + escapeHtml(name) + '</b>', tail = '', sizes = '';
+    // 2026-12-15, user: only the action is coloured; amount and shares stay plain.
+    // 2026-12-16, user: the call on its own line, bigger ("BUY SOME 10 sh $2K"); Held and then Min / Max / Unit under it.
+    let head = (acct ? '<span class="rap-acct">' + escapeHtml(acct) + '</span> &nbsp;' : '') + '<b class="rap-act" style="color:' + _rowActColor(row) + '">' + escapeHtml(name) + '</b>', tail = '';
     if (a && a.computed !== false) {
       if (trading) {
         const amt = _acctTradeAmt(a, fc.side);
-        head += ' · ' + _planUsd(amt) + (shTxt(amt, acct, fc.side.toUpperCase()) ? ' · ' + shTxt(amt, acct, fc.side.toUpperCase()) : '');
-        if (!amt) tail = ', ' + escapeHtml(_zeroWhy(a, fc.side));
+        const sh = shTxt(amt, acct, fc.side.toUpperCase());
+        head += (sh ? ' &nbsp;' + sh : '') + ' &nbsp;' + _planUsd(amt);
+        if (!amt) tail = '<div class="rap-why">' + escapeHtml(_zeroWhy(a, fc.side)) + '</div>';     // the reason on its own line
       }
-      sizes = a.max > 0 ? '<div class="rap-sizes">Min ' + _planUsd(a.min) + ' / Max ' + _planUsd(a.max) + ' / Unit ' + _planUsd(a.unit) + '</div>' : '';
     }
-    return head + tail + sizes;
+    return head + tail;
+  };
+  const sizesLine = acct => {
+    const a = (row.account_sizes || []).find(z => z.name === acct);
+    return a && a.computed !== false && a.max > 0 ? 'Min ' + _planUsd(a.min) + ' / Max ' + _planUsd(a.max) + ' / Unit ' + _planUsd(a.unit) : '';
+  };
+  // 2026-12-16, user: the card says what to do and why.
+  const todayLine = acct => _todayLineFor(sym, acct);
+  const callAmt = acct => _callAmtFor(row, acct);
+  // Nothing to do on the call, but Today's actions suggests a sell: the boxes start on that sell.
+  const trimFor = acct => {
+    const l = todayLine(acct), px = Number(row.last_price);
+    if (!l || l.side !== 'sell' || callAmt(acct) !== 0 || !(heldQty(acct) > 0) || !(Number(l.shares) > 0) || !(px > 0)) return null;
+    return { act: l.signal === 'SELL_ALL' ? 'SA' : 'SS', amt: Math.min(Number(l.shares), heldQty(acct)) * px };
+  };
+  const todoLine = acct => {
+    const t = _todoParts(pxRow, acct);
+    return escapeHtml(t.main + (t.today ? '. ' + t.today : ''));
+  };
+  const whyLines = acct => {
+    const side = fc.side, want = side === 'buy' ? ['ADD', 'INCREASE'] : side === 'sell' ? ['REMOVE', 'REDUCE'] : ['HOLD'];
+    const word = a => String(a || '').charAt(0) + String(a || '').slice(1).toLowerCase();
+    let srcs = row.source_actions || [];
+    if (typeof srcs === 'string') { try { srcs = JSON.parse(srcs); } catch (_) { srcs = []; } }
+    const lists = srcs.filter(a => !a.warning_only && want.includes(String(a.action).toUpperCase())).map(a => a.source + ' says ' + word(a.action));
+    const tech = ACTS.find(o => o[0] === String(row.rr_action || '').toUpperCase());
+    if (tech) lists.push('Technical says ' + tech[1]);
+    const l = todayLine(acct), d = v => { const p = String(v || '').split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : ''; };
+    const pct = row.pct_change == null ? null : Number(row.pct_change);
+    const now = [Number(row.last_price) > 0 ? fmtUsd(row.last_price) + (pct == null ? '' : ' (' + (pct > 0 ? '+' : '') + pct.toFixed(1) + '%)') : '',
+      row.last_bought_date ? 'last bought ' + d(row.last_bought_date) : '', row.last_sold_date ? 'last sold ' + d(row.last_sold_date) : ''].filter(Boolean).join(' · ');
+    const line = (k, v) => v ? '<div><span>' + escapeHtml(k) + '</span> ' + escapeHtml(v) + '</div>' : '';
+    return line(side === 'buy' ? 'Why buy:' : side === 'sell' ? 'Why sell:' : 'Why hold:', lists.join(' · '))
+      + (l && l.reason ? line(l.side === 'sell' ? "Today's sell:" : "Today's buy:", l.reason) : '')
+      + line('Now:', now);
   };
   // 2026-12-14, user: one dropdown with every action and its amount for the chosen account, plus custom buy / sell.
   const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['BTX', 'Buy to Max'], ['TTX', 'Trim to Max'], ['CBUY', 'Custom buy'], ['CSELL', 'Custom sell']];
   const sideOf = act => ['BMN', 'BS', 'BM', 'BTX', 'CBUY'].includes(act) ? 'BUY' : 'SELL';
   const callCode = String(fc.code || '').toUpperCase();
-  const act0 = (fc.side === 'buy' || fc.side === 'sell') && ACTS.some(o => o[0] === callCode) ? callCode : (side0 === 'BUY' ? 'CBUY' : 'CSELL');
+  const callAct = (fc.side === 'buy' || fc.side === 'sell') && ACTS.some(o => o[0] === callCode) ? callCode : (side0 === 'BUY' ? 'CBUY' : 'CSELL');
+  const defaultAct = acct => { const t = trimFor(acct); return t ? t.act : callAct; };
+  const act0 = defaultAct(defAcct);
   const sizeOf = acct => (row.account_sizes || []).find(a => a.name === acct);
   // The amount of one action in one account; null = not known. The call's own amount is the screen's (etl/account_sizing.py).
   const actAmt = (act, acct) => {
     const size = sizeOf(acct);
     if (!size || size.computed === false || act.startsWith('C')) return null;
+    const trim = trimFor(acct);
+    if (trim && act === trim.act) return trim.amt;
     if (act === callCode && (fc.side === 'buy' || fc.side === 'sell')) return _acctTradeAmt(size, fc.side);   // the recommended action keeps the recommended amount
     // 2026-12-15, user: these four go exactly to the account's own Min / Max, whatever the call says: Buy to Min, Sell to Min, Buy to Max, Trim to Max.
     const mn = Number(size.min) || 0, mx = Number(size.max) || 0, hd = Number(size.held) || 0;
@@ -6077,13 +6161,14 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   // buy, the room the plan leaves. The call's own suggestion is saved with the record.
   const fill = (act, acct) => {
     const side = sideOf(act), size = sizeOf(acct);
-    const sug = size && fc.side === side.toLowerCase() ? _acctTradeAmt(size, fc.side) : 0;
+    const trim = trimFor(acct);
+    const sug = trim && act === trim.act ? trim.amt : size && fc.side === side.toLowerCase() ? _acctTradeAmt(size, fc.side) : 0;
     const planLeft = x && acct === picked ? Number(side === 'BUY' ? x.planned : x.planned_sell) || 0 : 0;
     const own = actAmt(act, acct);
     let amt = own == null ? planLeft : own, why = '';
     if (own > 0 && planLeft > 0 && planLeft < amt) { amt = planLeft; why = 'the plan has only ' + _planUsd(planLeft) + ' left'; }
     if (own > 0 && side === 'BUY' && x && acct === picked && x.max != null && x.max < amt) { amt = Math.max(0, x.max); why = 'room is ' + _planUsd(x.max) + (x.binding ? ' (' + x.binding + ')' : ''); }
-    return { sug, amt, note: why ? 'Filled with ' + _planUsd(amt) + ' because ' + why + '.' : '' };
+    return { sug, amt, note: why ? 'Filled with ' + _planUsd(amt) + ' because ' + why + '.' : trim && act === trim.act ? "Filled with the sell that Today's actions suggests." : '' };
   };
   const first = fill(act0, defAcct);
   // 2026-12-15, user: quick snooze. Today = through today's session; This week = through that week's Friday (next Friday from a weekend).
@@ -6098,8 +6183,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const sz = sizeOf(acct);
     if (!sz || sz.computed === false) return '';
     const hd = Number(sz.held) || 0, a = Number(amt) || 0;
-    if (!(a > 0)) return 'Held: ' + _planUsd(hd);
-    return 'Held: ' + _planUsd(hd) + ' → ' + _planUsd(side === 'BUY' ? hd + a : Math.max(0, hd - a));
+    const sh = heldQty(acct) > 0 ? ' · ' + Math.round(heldQty(acct)).toLocaleString() + ' sh' : '';
+    if (!(a > 0)) return 'Held: ' + _planUsd(hd) + sh;
+    return 'Held: ' + _planUsd(hd) + sh + ' → ' + _planUsd(side === 'BUY' ? hd + a : Math.max(0, hd - a));
   };
   const ov = host || document.createElement('div');
   if (!host) {
@@ -6114,22 +6200,23 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   ov.innerHTML = (host ? '<div class="rap-inline">' + listWord
       : '<div class="rap-box" role="dialog" aria-modal="true" aria-label="' + escapeHtml(sym) + '">'
         + '<div class="rap-head"><span class="rap-sym">' + escapeHtml(sym) + '</span>' + listWord + '</div><div class="rap-body">')
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapAfter" class="rap-call" style="font-weight:700;margin-top:4px;">' + escapeHtml(afterLine(defAcct, sideOf(act0), first.amt)) + '</div>' + planLine + '</div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapAfter" class="rap-call" style="font-weight:700;margin-top:12px;">' + escapeHtml(afterLine(defAcct, sideOf(act0), first.amt)) + '</div><div id="rapSizes" class="rap-sizes">' + sizesLine(defAcct) + '</div>' + planLine + '</div>'
     + '<div class="rap-resetrow"><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
     + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
-    + field('Amount ($)', '<input type="number" id="rapAmt" min="0" step="100" value="' + (first.amt > 0 ? Math.round(first.amt) : '') + '" placeholder="amount"><span class="rap-hint">a part is fine</span>')
-    + field('Shares', '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><span class="rap-hint">or type shares</span>')
+    + field('Amount ($)', '<input type="text" inputmode="numeric" id="rapAmt" value="' + _commaAmt(first.amt) + '" placeholder="amount"><a href="#" class="rap-add" id="rapTtmAmt" hidden></a>')
+    + field('Shares', '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><a href="#" class="rap-add" id="rapTtmSh" hidden></a>')
     + field('Price ($)', '<input type="number" id="rapPx" min="0" step="0.01" value="' + (Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '') + '" placeholder="price"><span class="rap-hint">' + (Number(row.last_price) > 0 ? 'latest ' + fmtUsd(row.last_price) + ' · ' : '') + 'enter your fill</span>')
     + '</div>'
     + '<div id="rapSug" class="rap-sug">' + escapeHtml(first.note) + '</div>'
     + '<div class="rap-chips"><span class="rap-lbl">Snooze</span><button type="button" class="rap-chip" data-snz="today" title="' + snzDate('today') + '">Today</button><button type="button" class="rap-chip" data-snz="week" title="' + snzDate('week') + '">This week</button><span class="rap-hint">or pick a date:</span></div>'
-    + '<label class="rap-snooze">Snooze until <input type="date" id="rapSnz"> <button type="button" class="rap-snz-icon" id="rapSnzIcon" title="Snooze">&#128164;</button><span class="rap-hint" style="line-height:1.25;">blank =<br>no resume date</span></label>'
+    + '<label class="rap-snooze">Snooze until <input type="date" id="rapSnz"> <button type="button" class="rap-snz-icon" id="rapSnzIcon" title="Snooze">&#128164;</button><span class="rap-hint" style="line-height:1.25;">blank =<br>until call changes</span></label>'
     + (host ? '</div>' : '</div><div class="rap-foot"><button class="btn-done" id="rapDone" type="button">&#10003; Done</button><button class="btn-skip" id="rapSkip" type="button">&#10007; Skip</button><button class="btn-dismiss" id="rapCancel" type="button">Cancel</button></div></div>');
-  const close = () => { if (!host) ov.remove(); };
+  const close = () => { if (!host) { _releaseSidePop(); ov.remove(); } };     // the Action popup goes back before the overlay goes
   if (!host) {
     document.body.appendChild(ov);
+    _showFocusSide(row, ov);                                 // 2026-12-16, user: the Action popup beside it, placed as in Focus mode
     ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
     document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
     document.getElementById('rapCancel').onclick = close;
@@ -6137,35 +6224,75 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const acctNow = () => picked || (document.getElementById('rapAcct') ? document.getElementById('rapAcct').value : '');
   const actSel = document.getElementById('rapAct'), amtBox = document.getElementById('rapAmt');
   const sharesBox = document.getElementById('rapShares');
+  const amtNum = () => Number(amtBox.value.replace(/,/g, '')) || 0;     // the box shows 15,674
   const pxBox = document.getElementById('rapPx');
-  const shHint = () => { const n = _sharesFor(pxRow, Number(amtBox.value), acctNow(), sideOf(actSel.value)); sharesBox.value = n || ''; };
-  const showAfter = () => { const el = document.getElementById('rapAfter'); if (el) el.textContent = afterLine(acctNow(), sideOf(actSel.value), Number(amtBox.value)); };
+  const shHint = () => { const n = _sharesFor(pxRow, amtNum(), acctNow(), sideOf(actSel.value)); sharesBox.value = n || ''; };
+  const showAfter = () => { const el = document.getElementById('rapAfter'); if (el) el.textContent = afterLine(acctNow(), sideOf(actSel.value), amtNum()); };
+  // 2026-12-16, user: an account over its max can add the trim-to-max amount on top of a Sell Some / custom sell.
+  let ttmOn = false;
+  const ttmAmt = () => ['SS', 'CSELL'].includes(actSel.value) ? actAmt('TTX', acctNow()) || 0 : 0;
+  const showTtm = () => {
+    const v = ttmAmt(), n = v > 0 ? _sharesFor(pxRow, v, acctNow(), 'SELL') : null;
+    [['rapTtmAmt', _planUsd(v)], ['rapTtmSh', n == null ? '' : n.toLocaleString() + ' sh']].forEach(([id, what]) => {
+      const a = document.getElementById(id);
+      if (!a) return;
+      a.hidden = !(v > 0) || !what;
+      a.textContent = (ttmOn ? '− remove trim to max ' : '+ trim to max ') + what;
+    });
+  };
+  const toggleTtm = e => {
+    e.preventDefault();
+    const v = ttmAmt(), held = Number((sizeOf(acctNow()) || {}).held) || 0;
+    if (!(v > 0)) return;
+    const next = ttmOn ? amtNum() - v : amtNum() + v;
+    amtBox.value = _commaAmt(Math.max(0, held > 0 ? Math.min(next, held) : next));
+    ttmOn = !ttmOn;
+    shHint(); showAfter(); showTtm();
+  };
   const refill = () => {                                     // another action or account has its own amount
     const f = fill(actSel.value, acctNow());
-    amtBox.value = f.amt > 0 ? Math.round(f.amt) : '';
+    amtBox.value = _commaAmt(f.amt);
     document.getElementById('rapSug').textContent = f.note;
     shHint();
     showAfter();
+    ttmOn = false; showTtm();
   };
   actSel.onchange = refill;
+  let lastDef = act0;                                        // an action you have not changed follows the account
+  const showWords = acct => {
+    document.getElementById('rapTodo').innerHTML = todoLine(acct);
+    document.getElementById('rapWhy').innerHTML = whyLines(acct);
+  };
   if (document.getElementById('rapAcct')) document.getElementById('rapAcct').onchange = () => {
-    actSel.innerHTML = actOptions(acctNow(), actSel.value);
+    const next = defaultAct(acctNow());
+    actSel.innerHTML = actOptions(acctNow(), actSel.value === lastDef ? next : actSel.value);
+    lastDef = next;
     document.getElementById('rapCall').innerHTML = callLine(acctNow());
+    document.getElementById('rapSizes').innerHTML = sizesLine(acctNow());
+    showWords(acctNow());
     refill();
   };
   amtBox.oninput = () => {                                   // your own amount: a custom buy / sell on the same side
+    // commas as you type; the cursor stays after the same digit
+    const before = amtBox.value.slice(0, amtBox.selectionStart).replace(/\D/g, '').length;
+    amtBox.value = _commaAmt(Number(amtBox.value.replace(/\D/g, '')));
+    let at = 0;
+    for (let n = 0; at < amtBox.value.length && n < before; at++) if (amtBox.value[at] !== ',') n++;
+    amtBox.setSelectionRange(at, at);
     actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
     document.getElementById('rapSug').textContent = '';
     shHint();
     showAfter();
+    ttmOn = false; showTtm();
   };
   sharesBox.oninput = () => {                                // shares typed: the dollars follow (shares x last price)
     const px = Number(pxBox.value) || Number(row.last_price), n = Number(sharesBox.value);
     if (!(px > 0)) return;
-    amtBox.value = n > 0 ? Math.round(n * px) : '';
+    amtBox.value = _commaAmt(n * px);
     actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
     document.getElementById('rapSug').textContent = '';
     showAfter();
+    ttmOn = false; showTtm();
   };
   // your fill price: shares typed -> dollars = shares x price; otherwise the shares follow the dollars
   pxBox.oninput = () => {
@@ -6182,20 +6309,28 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     pxBox.value = Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '';
     actSel.innerHTML = actOptions(defAcct, act0);
     document.getElementById('rapCall').innerHTML = callLine(defAcct);
+    document.getElementById('rapSizes').innerHTML = sizesLine(defAcct);
+    showWords(defAcct);
+    lastDef = act0;
     const f0 = fill(act0, defAcct);
-    amtBox.value = f0.amt > 0 ? Math.round(f0.amt) : '';
+    amtBox.value = _commaAmt(f0.amt);
     document.getElementById('rapSug').textContent = f0.note;
     document.getElementById('rapSnz').value = '';
     shHint();
     showAfter();
+    ttmOn = false; showTtm();
   };
+  ['rapTtmAmt', 'rapTtmSh'].forEach(id => { const a = document.getElementById(id); if (a) a.onclick = toggleTtm; });
+  showTtm();
   const after = () => { if (onDone) onDone(); };
   let busy = false;                                          // one Done / Skip / Snooze per stock, even on a double key press
   const once = fn => async () => { if (busy) return; busy = true; try { await fn(); } finally { busy = false; } };
   const done = once(async () => {
-    const amt = Number(document.getElementById('rapAmt').value);
+    const amt = amtNum();
     const acct = acctNow();
     const act = actSel.value, side = sideOf(act);
+    // 2026-12-16: a custom amount logs the call's code only when it is on the call's side
+    const logCode = act.startsWith('C') ? (side === fc.side.toUpperCase() ? row._fc_code : (side === 'SELL' ? 'SS' : 'BS')) : ({ BTX: 'BM', TTX: 'SS' }[act] || act);
     if (!acct) { showStatus('Pick an account for this Done first', 'error'); return; }      // 2026-12-15, user: a Done always belongs to an account
     const sug = fill(act, acct).sug;
     close();
@@ -6209,8 +6344,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
       } catch (e) { showStatus('Could not record the amount: ' + e.message, 'error'); return; }
     }
     _pushUndo(sym, _amtAcct, acct);
-    await inlineAction(sym, act.startsWith('C') ? (row._fc_code || 'DONE') : ({ BTX: 'BM', TTX: 'SS' }[act] || act), { noAsk: true, account: acct,     // log what was chosen
-      detail: { did: act.startsWith('C') ? row._fc_code : ({ BTX: 'BM', TTX: 'SS' }[act] || act), rec: row._fc_code, amt: amt, sug: sug, shares: Number(sharesBox.value) || null, price: Number(pxBox.value) || null } });
+    await inlineAction(sym, logCode || 'DONE', { noAsk: true, account: acct,     // log what was chosen
+      detail: { did: logCode, rec: row._fc_code, amt: amt, sug: sug, shares: Number(sharesBox.value) || null, price: Number(pxBox.value) || null } });
     after();
   });
   const skip = once(async () => { close(); await inlineAction(sym, 'SKIPPED', { noAsk: true }); _pushUndo(sym, null); after(); });
@@ -6355,10 +6490,10 @@ function openFocusMode() {
 
 // 2026-12-14, user: Focus mode is two panels -- the Done card on the left, the stock's Action popup on the right. The grid's
 // own popup box (#sourcePop) is moved into the backdrop, so the popup's chart / money-table loaders find it as usual.
-function _showFocusSide(row) {
+function _showFocusSide(row, into) {
   const pop = $('sourcePop');
   if (!pop) return;
-  const back = $('focusBackdrop');
+  const back = into || $('focusBackdrop');
   if (pop.parentElement !== back) back.appendChild(pop);
   _popWatchStop();                               // it does not close when the mouse leaves
   pop.classList.add('focus-side');
@@ -6374,6 +6509,9 @@ function _showFocusSide(row) {
 
 function closeFocusMode() {
   $('focusBackdrop').classList.remove('open');
+  _releaseSidePop();
+}
+function _releaseSidePop() {
   const pop = $('sourcePop');
   if (pop && pop.classList.contains('focus-side')) {
     pop.classList.remove('focus-side');

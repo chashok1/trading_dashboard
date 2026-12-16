@@ -53,8 +53,14 @@ def target_holding(consolidated: Optional[str], held: float, mn: float, mx: floa
     return held
 
 
+def lists_add(source_actions: Optional[Iterable[dict]]) -> bool:
+    """True when any list asks to add or increase the stock (warning-only entries do not count)."""
+    return any((a.get("action") or "").upper() in ("ADD", "INCREASE") and not a.get("warning_only")
+               for a in (source_actions or []))
+
+
 def account_trade(final_code: Optional[str], consolidated: Optional[str], held: float, mn: float, mx: float,
-                  unit: float) -> tuple[float, float, Optional[str]]:
+                  unit: float, list_says_add: bool = False) -> tuple[float, float, Optional[str]]:
     """(buy $, sell $, note) for one account under the stock's Final Call. note says why a call has no amount."""
     code = (final_code or "").upper()
     held, mn, mx, unit = (float(v or 0) for v in (held, mn, mx, unit))
@@ -69,6 +75,10 @@ def account_trade(final_code: Optional[str], consolidated: Optional[str], held: 
             return 0.0, 0.0, "at or below minimum" if above_min <= 0 else "no unit size"
         return 0.0, sell, None
     if code in BUY_CODES:
+        # 2026-12-16, user: the call is a buy, the winning list says Hold but another list says Add -- an account that
+        # already holds the stock is sized as an Add (the Hold alone would give $0).
+        if list_says_add and held > 0 and (consolidated or "").upper() == "HOLD":
+            consolidated = "ADD"
         buy = max(0.0, target_holding(consolidated, held, mn, mx, unit, code) - held)
         if buy > 0:
             return buy, 0.0, None

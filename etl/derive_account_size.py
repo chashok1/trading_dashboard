@@ -26,6 +26,7 @@ their sizes are $0.
 Idempotent: DELETE WHERE as_of_date=D then INSERT. tos_symbol only.
 Runs in derive_all right after derive_actionable.
 """
+import json
 import logging
 from datetime import date
 from decimal import Decimal, ROUND_FLOOR
@@ -35,7 +36,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from etl._derive_common import position_ceiling
-from etl.account_sizing import account_trade
+from etl.account_sizing import account_trade, lists_add
 from etl.position_value import latest_quotes, revalue
 
 log = logging.getLogger(__name__)
@@ -200,13 +201,14 @@ def _derive_account_size_impl(session: Session, as_of_date: date, run_id=None) -
 
     sizes = account_sizer(session, d)
     syms = session.execute(text(
-        "SELECT tos_symbol, position_category, final_code, consolidated_action FROM drv_actionable "
+        "SELECT tos_symbol, position_category, final_code, consolidated_action, source_actions FROM drv_actionable "
         "WHERE as_of_date = :d AND position_category IS NOT NULL"), {"d": d}).fetchall()
 
     out = []
-    for sym, cat, code, consolidated in syms:
+    for sym, cat, code, consolidated, srca in syms:
+        adds = lists_add(json.loads(srca) if isinstance(srca, str) else srca)
         for a in sizes(sym, cat):
-            buy, sell, note = account_trade(code, consolidated, a["held"], a["mn"], a["mx"], a["un"])
+            buy, sell, note = account_trade(code, consolidated, a["held"], a["mn"], a["mx"], a["un"], adds)
             out.append({**a, "d": d, "sym": sym, "cat": cat, "buy": buy, "sell": sell, "note": note})
     if out:
         session.execute(text("""

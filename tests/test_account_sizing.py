@@ -32,6 +32,14 @@ def test_buys_follow_the_account_limits():
     assert trade("BM", "ADD", 0)[:2] == (4000, 0.0)               # ...but an account that does not hold it only fills to the minimum
 
 
+def test_a_buy_call_over_a_winning_hold_is_an_add_when_another_list_says_add():
+    from etl.account_sizing import account_trade
+    buy = lambda held, adds: account_trade("BM", "HOLD", held, 8000, 24000, 8000, adds)[0]
+    assert buy(8300, True) == 15700       # held: Buy More fills to the maximum
+    assert buy(8300, False) == 0          # no list says add
+    assert buy(0, True) == 0              # not held: unchanged
+
+
 def test_hold_has_no_amount():
     assert trade("HOLD", "REDUCE", 9000) == (0.0, 0.0, None)
 

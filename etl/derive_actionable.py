@@ -14,7 +14,7 @@ from typing import Optional
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from etl.account_sizing import account_trade, stock_suppression
+from etl.account_sizing import account_trade, lists_add, stock_suppression
 from etl._derive_common import position_ceiling, _ps_drop_verdicts, _setting_num
 from etl.position_value import latest_quotes, revalue
 from etl.size_class import size_class, STOCKS, STOCKS_LOW_BETA
@@ -1528,12 +1528,13 @@ def _derive_actionable_impl(session: Session, as_of_date: date, run_id: int) -> 
             suppressed = None
         # 2026-12-15, user: an ADD with a Buy More Final Call buys on up to the maximum, so "already established" no longer applies.
         if suppressed and suppressed.startswith("ALREADY ESTABLISHED") and (fc["final_code"] or "").upper() == "BM" \
-                and any(account_trade(fc["final_code"], consolidated, x["held"], x["min"], x["max"], x["unit"])[0] > 0 for x in _accts):
+                and any(account_trade(fc["final_code"], consolidated, x["held"], x["min"], x["max"], x["unit"],
+                                  lists_add(source_actions_payload))[0] > 0 for x in _accts):
             suppressed = None
         # priority_rank mirrors JS _computePriority: seq * 1e6 + amt.
         # amt = the largest single-account buy or sell (ordering only; amounts are never added).
         _amt = max((max(account_trade(fc["final_code"], consolidated, x["held"], x["min"], x["max"],
-                                      x["unit"])[:2]) for x in _accts), default=0.0)
+                                      x["unit"], lists_add(source_actions_payload))[:2]) for x in _accts), default=0.0)
         fc_code_upper = (fc["final_code"] or "").upper()
         if fc_code_upper == "SO":  # OVER_MAX synthetic maps to SO for seq lookup
             _seq_key = "SO"

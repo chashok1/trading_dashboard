@@ -1243,11 +1243,18 @@ def get_actionable(
             ORDER BY snapshot_date DESC LIMIT 1
         ) hy ON TRUE
         LEFT JOIN LATERAL (
-            SELECT user_action, snooze_until, call_code, action_code
-            FROM user_action_log
-            WHERE user_action_log.as_of_date = a.as_of_date
-              AND user_action_log.tos_symbol = a.tos_symbol
-            ORDER BY acted_at DESC LIMIT 1
+            -- the latest click: it counts on its own day; a snooze also counts until its date, or (no date) until the call changes
+            SELECT * FROM (
+                SELECT user_action, snooze_until, call_code, action_code, as_of_date
+                FROM user_action_log
+                WHERE user_action_log.tos_symbol = a.tos_symbol AND user_action_log.as_of_date <= a.as_of_date
+                ORDER BY acted_at DESC LIMIT 1) last_click
+            WHERE last_click.as_of_date = a.as_of_date
+               OR (last_click.user_action = 'SNOOZED' AND last_click.snooze_until >= a.as_of_date)
+               OR (last_click.user_action = 'SNOOZED' AND last_click.snooze_until IS NULL AND NOT EXISTS (
+                   SELECT 1 FROM drv_actionable x WHERE x.tos_symbol = a.tos_symbol
+                     AND x.as_of_date > last_click.as_of_date AND x.as_of_date < a.as_of_date
+                     AND UPPER(x.final_code) <> UPPER(last_click.call_code)))
         ) u ON TRUE
         LEFT JOIN LATERAL (
             -- 2026-08-15: live override for a.conviction_hold/conviction_note
@@ -1490,6 +1497,10 @@ def get_actionable(
         # 2026-12-15, user: Skipped / Snoozed comes BACK if its Final Call has changed since the click.
         # 2026-12-16, user: Done comes back only when the new call asks for more or the opposite (done_reopens); otherwise it
         # stays actioned and the row says what the call is now.
+        # 2026-12-17, user: a dated snooze holds until its date, measured against today's session (the data date lags)
+        _snz = d_.get("snooze_until")
+        if d_.get("last_user_action") == "SNOOZED" and _snz is not None and _snz < (_sess or d):
+            d_["last_user_action"] = None
         _ua, _acc, _cur = d_.get("last_user_action"), d_.get("acted_call_code"), d_.get("final_code")
         _changed = bool(_acc and _cur) and str(_acc).upper() != str(_cur).upper()
         if _changed and _ua == "DONE" and not done_reopens(_acc, _cur, d_.get("acted_did_code")):
@@ -1503,7 +1514,7 @@ def get_actionable(
         if not show_acted and d_.get("last_user_action") in _hide:
             continue
         snooze = d_.get("snooze_until")
-        if not show_acted and d_.get("last_user_action") == "SNOOZED" and (snooze is None or snooze >= d):
+        if not show_acted and d_.get("last_user_action") == "SNOOZED" and (snooze is None or snooze >= (_sess or d)):
             continue
         sym = d_.get("tos_symbol", "")
         rac = d_.get("real_asset_class")
@@ -3415,9 +3426,10 @@ def clear_actionable_action(symbol: str, date: str = Query(...), account: Option
     with session_scope() as s:
         res = s.execute(text("""
             DELETE FROM user_action_log
-            WHERE as_of_date = :d AND tos_symbol = :sym
+            WHERE tos_symbol = :sym
+              AND ((user_action = 'SNOOZED' AND (snooze_until >= :d OR (snooze_until IS NULL AND as_of_date <= :d))) OR (as_of_date = :d
               AND (user_action IN ('SKIPPED', 'SNOOZED') OR (user_action = 'DONE' AND (CAST(:acct AS TEXT) IS NULL
-                   OR account IS NULL OR account = :acct)))
+                   OR account IS NULL OR account = :acct)))))
         """), {"d": as_of, "sym": sym, "acct": account or None})
         cleared = res.rowcount or 0
         # DONE clicked this market session but stored under an earlier screen date.

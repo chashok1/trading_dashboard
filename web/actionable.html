@@ -986,27 +986,34 @@
     .rap-sizes, .rap-muted, .rap-hint, .rap-sug { font-size: 11px; color: #6b7280; }
     #fcForm .rap-list { display: inline-block; margin-bottom: 12px; }
 
-    #rowActPop { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,23,42,.45); }
-    #rowActPop .rap-box { width: 480px; max-width: 100%; max-height: 100%; overflow-y: auto; background: #fff; border-radius: 16px; box-shadow: 0 24px 60px rgba(15,23,42,.30); }
+    #rowActPop { position: fixed; inset: 0; z-index: 9999; display: flex; flex-wrap: wrap; align-items: center; align-content: safe center; justify-content: flex-end; gap: 16px; overflow-y: auto; padding: 16px; background: rgba(15,23,42,.45); }
+    #rowActPop .rap-box { width: 400px; max-width: 100%; max-height: 100%; overflow-y: auto; background: #fff; border-radius: 16px; box-shadow: 0 24px 60px rgba(15,23,42,.30); }
     #rowActPop .rap-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 24px 14px; border-bottom: 1px solid #e2e8f0; }
     #rowActPop .rap-sym { font-size: 20px; font-weight: 800; color: #0f172a; }
     :is(#rowActPop, #fcForm) .rap-list { background: #f1f5f9; border-radius: 999px; padding: 4px 12px; }
     #rowActPop .rap-body { padding: 18px 24px 20px; }
     :is(#rowActPop, #fcForm) .rap-callbox { margin: 0 0 18px; padding: 14px 16px; background: #f8fafc; border-left-width: 4px; border-radius: 10px; }
     :is(#rowActPop, #fcForm) .rap-call { font-size: 15px; line-height: 1.6; }
+    :is(#rowActPop, #fcForm) .rap-act { font-size: 24px; }
+    :is(#rowActPop, #fcForm) .rap-acct { font-size: 12px; font-weight: 600; color: #6b7280; }
+    :is(#rowActPop, #fcForm) .rap-todo { font-size: 15px; font-weight: 800; color: #111827; margin-bottom: 10px; line-height: 1.4; }
+    :is(#rowActPop, #fcForm) .rap-why-list { font-size: 12px; margin-top: 10px; line-height: 1.6; }
+    :is(#rowActPop, #fcForm) .rap-why-list span { color: #6b7280; }
     :is(#rowActPop, #fcForm) .rap-sizes { font-size: 12px; margin-top: 4px; }
     :is(#rowActPop, #fcForm) .rap-plan { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 12px; line-height: 1.5; }
     :is(#rowActPop, #fcForm) .rap-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin: 0; }
-    :is(#rowActPop, #fcForm) .rap-field { display: grid; grid-template-columns: 84px 1fr auto; gap: 10px; }
+    :is(#rowActPop, #fcForm) .rap-field { display: grid; grid-template-columns: 84px 90px 1fr; gap: 10px; }   /* narrow boxes; the links and hints sit beside them */
     :is(#rowActPop, #fcForm) .rap-lbl { font-size: 12px; font-weight: 600; color: #475569; }
-    :is(#rowActPop, #fcForm) select, :is(#rowActPop, #fcForm) input { box-sizing: border-box; height: 36px; padding: 6px 10px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
-    :is(#rowActPop, #fcForm) select { grid-column: 2 / -1; width: 100%; }
+    :is(#rowActPop .rap-body, #fcForm) select, :is(#rowActPop .rap-body, #fcForm) input { box-sizing: border-box; height: 36px; padding: 6px 10px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
+    :is(#rowActPop .rap-body, #fcForm) select { grid-column: 2 / -1; width: 100%; }
     :is(#rowActPop, #fcForm) .rap-grid input { width: 100%; }
+    :is(#rowActPop, #fcForm) .rap-add { align-self: center; font-size: 11px; font-weight: 700; color: #2563eb; white-space: nowrap; }
+    :is(#rowActPop, #fcForm) .rap-add[hidden] { display: none; }
     :is(#rowActPop, #fcForm) .rap-sug { margin-top: 8px; }
     :is(#rowActPop, #fcForm) .rap-sug:empty { display: none; }
     :is(#rowActPop, #fcForm) .rap-snooze { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 18px 0 0; padding-top: 16px; border-top: 1px dashed #e2e8f0; font-size: 12px; font-weight: 600; color: #475569; }
     :is(#rowActPop, #fcForm) .rap-snooze .rap-hint { font-weight: 400; }
-    /* 2026-12-15, user: keep "blank = no resume date" on the same row as the date box */
+    /* 2026-12-15, user: keep "blank = until call changes" on the same row as the date box */
     :is(#rowActPop, #fcForm) .rap-snooze { flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
     :is(#rowActPop, #fcForm) .rap-snooze input[type=date] { width: 128px; min-width: 0; padding: 6px 6px; }
     :is(#rowActPop, #fcForm) .rap-snooze .rap-hint { font-size: 10px; }
@@ -1514,6 +1521,7 @@
               <th data-col="rules" style="width:219px;max-width:219px;">Rules (edge)</th>
               <th data-col="bullprob" class="num sortable" data-key="bull_prob" data-type="num" title="Bull Prob: P(up 20d) from calibrated logistic model (TASK_66). Sortable — rank by probability. Agreement badge = share of signals pointing bullish." style="width:72px;min-width:72px;">P(↑20d)</th>
               <th data-col="agree" class="sortable" data-key="agreement_class" data-type="str" title="Agreement class (TASK_69): agree_bull / agree_bear / split_tech_bull / split_tech_bear / neutral — bull_prob direction vs consolidated action direction." style="width:100px;min-width:100px;">Agree</th>
+              <th data-col="todo" data-label="What to do" title="What the call asks for in this line's account, in plain words. The amber line is what Today's actions suggests when the call has nothing to do or points the other way." style="width:260px;min-width:220px;text-align:left;">What to do</th>
             </tr>
           </thead>
           <tbody id="actBody"></tbody>
@@ -1746,7 +1754,7 @@
   <script src="/static/technical_graphs.js?v=20261127a"></script>
   <script src="/static/actionable_pops.js?v=20261216t"></script>
   <script src="/static/actionable_layout.js?v=20261216t"></script>
-  <script src="/static/actionable.js?v=20261216p"></script>
+  <script src="/static/actionable.js?v=20261217d"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261126a" defer></script>
   <script src="/static/today_strip.js?v=20261216a" defer></script>

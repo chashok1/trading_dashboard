@@ -1167,3 +1167,15 @@ A sell or buy with $0 for that account goes in a closed section under that accou
 - Already did the new action (e.g. sold all against an SS): stays actioned.
 - Skipped / Snoozed: unchanged, any call change brings them back.
 - Code: `api/_recent_buys.py::done_reopens`, `api/routers/dash.py`, `web/actionable_pops.js::_actionTagHtml`.
+
+## 2026-12-16 -- Buy call, winning list says Hold
+
+The amount normally follows the winning list's action. When the Final Call is a buy, that action is HOLD and another
+list says ADD / INCREASE (not warning-only), accounts that already hold the stock are sized as an ADD (Buy More fills
+to the maximum). Accounts that do not hold it are unchanged. Code: `etl/account_sizing.py::account_trade`.
+
+## 2026-12-17 -- A dated snooze holds until its date
+
+A snooze with a date hides the stock across later data days until that date (compared with the current session day),
+unless the Final Call changes (then it comes back) or a later click replaces it. A snooze with no date holds until the Final Call changes; once a later data day
+shows a different call, it is over. Code: the `u` join and the SNOOZED checks in `api/routers/dash.py::get_actionable`.
