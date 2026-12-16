@@ -39,6 +39,7 @@ const o = {json.dumps({"show": {}, "picked": "", "entries": ENTRIES,
                        "unrated": [{"account": "A", "symbol": "FUND", "value": 5}], **opts})};
 o.codeOf = r => r.code; o.qualifies = r => r.ok;
 if (o.done) {{ o.doneIn = (r, a) => o.done.includes(a + ":" + r.tos_symbol); o.doneAccounts = r => o.done.filter(d => d.endsWith(":" + r.tos_symbol)).map(d => d.split(":")[0]); }}
+if (o.shown) o.inline = a => o.shown.includes(a);
 if (o.full) o.noRoom = (r, a) => o.full.includes(a + ":" + r.tos_symbol);
 const out = L.build({json.dumps(ROWS)}.concat(o.extra || []), o).map(s => [s.key, s.groups.map(g =>
   [g.key, g.items.map(i => i.row.tos_symbol).concat(g.unrated.map(u => u.symbol))])]);
@@ -106,6 +107,12 @@ def test_a_stock_marked_done_for_an_account_goes_to_that_accounts_actioned_secti
     assert out["zero"] == {"zero:A": ["SEL"]}
     assert out["act"] == {"act:B": ["SEL", "WRN"]}            # BUY was A's only open row left in the main list besides none
     assert _group_order(done=["A:BUY"]) == ["act:A", "done:A", "hold:A", "act:B", "hold:B", "new"]
+
+
+def test_shown_actioned_rows_go_back_to_the_main_list_and_the_actioned_header_stays():
+    out = _build(done=["A:BUY"], shown=["A"], full=["A:BUY"])
+    assert "BUY" in out["act"]["act:A"]
+    assert out["done"] == {"done:A": []}
 
 
 def test_done_in_one_account_leaves_the_same_stock_open_in_the_other():

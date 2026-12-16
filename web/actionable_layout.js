@@ -61,6 +61,7 @@
 
   /* rows: already filtered and sorted. o: {codeOf(r), qualifies(r), picked: account short name or '',
    * doneIn(r, account): true when the stock was marked Done today for that account (optional; such rows go in a closed 'done' (actioned) section of that account),
+   * inline(account): true to keep that account's Done rows in the main list (the 'done' section stays, empty, with its count),
    * noRoom(r, account, side): true when this account's amount is $0 (optional; such rows go in a closed 'zero' section),
    * planned: {account: [symbols with a planned buy]}, show: {sell, buy, neu, hold} (a part shows unless false), entries: todaysEntries(), unrated: [{account, symbol, value}]}.
    * Returns [{key, groups: [{key, title, items: [{row, account, warn, side, other}], unrated: []}]}]. */
@@ -114,16 +115,18 @@
     // 2026-12-13, user: a sell or buy this account has $0 to do on goes in its own closed section. A row that Today's
     // actions disagrees with stays in the main list.
     // 2026-12-16, user: a stock marked Done for this account has its own closed "actioned" section, above the $0 one
-    const idle = (a, i) => !!o.noRoom && !i.warn && o.noRoom(i.row, a, i.side);
+    const inline = a => !!o.inline && !!o.inline(a);
+    const away = (a, i) => !!i.done && !inline(a);                 // moved out to "actioned"
+    const idle = (a, i) => !i.done && !!o.noRoom && !i.warn && o.noRoom(i.row, a, i.side);
     const actionedFor = a => {
       const items = (top[a] || []).filter(i => i.done && show(i.side)).concat(show('hold') ? (holds[a] || []).filter(i => i.done) : []);
-      return items.length ? [{ key: 'done:' + a, title: a, items: items, unrated: [] }] : [];
+      return items.length ? [{ key: 'done:' + a, title: a, items: inline(a) ? [] : items, all: items, inline: inline(a), unrated: [] }] : [];
     };
     const actFor = (a, wantIdle) => {
       const g = {
         key: (wantIdle ? 'zero:' : 'act:') + a, title: a, unrated: [],
         items: ['sell', 'buy'].filter(show).reduce((all, s) => {
-          const part = (top[a] || []).filter(i => i.side === s && !i.done && idle(a, i) === wantIdle);
+          const part = (top[a] || []).filter(i => i.side === s && !away(a, i) && idle(a, i) === wantIdle);
           return all.concat(s === 'buy' ? prefFirst(part, i => String(o.codeOf(i.row) || '').toUpperCase(), isPref) : part);
         }, []),
       };
@@ -134,7 +137,7 @@
       section('act', actFor(a, false));
       section('done', actionedFor(a));
       section('zero', actFor(a, true));
-      const held = (holds[a] || []).filter(i => !i.done);
+      const held = (holds[a] || []).filter(i => !away(a, i));
       if (show('hold') && (held.length || unrated[a])) section('hold', [{ key: 'hold:' + a, title: a, items: held, unrated: unrated[a] || [] }]);
     }
     if (show('neu')) {

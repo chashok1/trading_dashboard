@@ -87,6 +87,7 @@ const state = {
   unrated: [],               // holdings with no row (e.g. mutual funds), from /api/actionable/unrated
   acctHeader: {},            // per account: cash, plan limits and planned trades, from /api/builder/header
   acctChange: {},            // per account: today's change in $, from /api/portfolio/summary
+  doneInline: {},            // account -> true while its actioned rows are shown in the main list
   actionLines: [],           // Sells, buys and New adds as {row, account}, in grid order (Focus mode)
   current: null,
   sourceMethods: {},   // source_code -> base_weight_method (Metric-column sort)
@@ -2183,6 +2184,7 @@ function _layoutSections(rows) {
     pref: state.prefBuys,       // 2026-12-02: Builder's Preferred buys go first inside each action
     doneIn: (r, account) => { const d = r.done_accounts || []; return d.includes('*') || d.includes(account); },    // 2026-12-15: Done for this account today
     doneAccounts: r => r.done_accounts || [],
+    inline: a => !!state.doneInline[a],   // 2026-12-16, user: the actioned header's link shows Done rows in the main list again
     noRoom: (r, account, side) => {        // 2026-12-13: $0 for this account; unknown amounts and accounts without limits stay
       const a = (r.account_sizes || []).find(x => x.name === account);
       return !!a && a.computed !== false && !_acctTradeAmt(a, side);
@@ -5526,7 +5528,7 @@ function renderGrid() {
 
   // 2026-12-16, user: Focus follows the grid -- one card per line, top to bottom (read after the sort above).
   state.actionLines = sections.filter(s => s.key === 'act' || s.key === 'new')
-    .flatMap(s => s.groups.flatMap(g => g.items.filter(i => !i.other).map(i => ({ row: i.row, account: i.account || '' }))));
+    .flatMap(s => s.groups.flatMap(g => g.items.filter(i => !i.other && !i.done).map(i => ({ row: i.row, account: i.account || '' }))));
 
   // Cached so copySymbols() can copy exactly what's on screen right now.
   const visible = new Set(), summed = new Set();
@@ -5617,7 +5619,7 @@ function _groupRowEl(g, section, open, summary) {
   const count = side => g.items.filter(i => i.side === side).length;
   let counts;
   if (section === 'act' || section === 'zero' || section === 'done') {
-    counts = section === 'done' ? String(g.items.length)
+    counts = section === 'done' ? String(g.all.length) + (g.inline ? ', shown in the main list' : '')
       : section === 'zero' ? g.items.length + ' $0'
       : [['sell', 'sell'], ['buy', 'buy']].filter(([s]) => count(s)).map(([s, w]) => `${count(s)} ${w}`).join(' · ');
   } else if (section === 'new') {
@@ -5629,10 +5631,11 @@ function _groupRowEl(g, section, open, summary) {
   const tr = _bandRowEl(
     // width:0 + min-width:100% keeps a long header line from widening the table
     `<div style="display:flex;align-items:center;width:0;min-width:100%;"><span style="flex:none;">`
-    + `<span style="display:inline-block;width:14px;">${open ? '&#9660;' : '&#9654;'}</span>`
+    + `<span style="display:inline-block;width:14px;">${g.inline ? '' : open ? '&#9660;' : '&#9654;'}</span>`
     + `${escapeHtml(g.title)}${section === 'hold' ? ' holds' : section === 'zero' ? ' &ndash; nothing to do' : section === 'done' ? ' &ndash; actioned' : ''} <span style="font-weight:400;color:#64748b;">(${counts})</span></span>`
     + (summary || '')
-    + `<button type="button" class="grp-copy-btn" style="flex:none;margin-left:auto;cursor:pointer;border:1px solid #cbd5e1;`
+    + (section === 'done' ? `<a href="#" class="grp-inline-link" style="flex:none;margin-left:auto;margin-right:10px;font-weight:600;color:#2563eb;">${g.inline ? 'Move back to actioned' : 'Show in main list'}</a>` : '')
+    + `<button type="button" class="grp-copy-btn" style="flex:none;margin-left:${section === 'done' ? '0' : 'auto'};cursor:pointer;border:1px solid #cbd5e1;`
     + `background:#fff;border-radius:3px;font-size:11px;padding:0 5px;" title="Copy the symbols in this section">&#10697;</button></div>`,
     'padding:5px 10px;font-size:11px;font-weight:700;color:#1e293b;cursor:pointer;background:#f1f5f9;'
     + 'border-bottom:1px solid #e2e8f0;');
@@ -5640,14 +5643,22 @@ function _groupRowEl(g, section, open, summary) {
   const cbtn = tr.querySelector('.grp-copy-btn');
   if (cbtn) cbtn.addEventListener('click', ev => {
     ev.stopPropagation();
-    const syms = [...new Set([...g.items.map(i => i.row && i.row.tos_symbol), ...(g.unrated || []).map(u => u.symbol)].filter(Boolean))];
+    const syms = [...new Set([...(g.all || g.items).map(i => i.row && i.row.tos_symbol), ...(g.unrated || []).map(u => u.symbol)].filter(Boolean))];
     const done = () => { cbtn.textContent = '✓'; setTimeout(() => { cbtn.innerHTML = '&#10697;'; }, 1200); };
     const text = syms.join(', ');
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => {});
     else { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
       try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); }
   });
-  tr.addEventListener('click', () => { state.secOpen[g.key] = !open; renderGrid(); });
+  const link = tr.querySelector('.grp-inline-link');
+  if (link) link.addEventListener('click', ev => {
+    ev.preventDefault(); ev.stopPropagation();
+    const show = !g.inline;
+    state.doneInline[g.title] = show;
+    if (show) for (const i of g.all) state.secOpen[(i.side === 'hold' ? 'hold:' : 'act:') + g.title] = true;   // open where they land
+    renderGrid();
+  });
+  tr.addEventListener('click', () => { if (g.inline) return; state.secOpen[g.key] = !open; renderGrid(); });
   return tr;
 }
 
