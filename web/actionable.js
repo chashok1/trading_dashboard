@@ -4385,7 +4385,14 @@ function _gridActHtml(r) {
   if (r._amt_acct != null) return `<span class="amt-primary" ${col} title="${escapeHtml('• ' + act(r._amt_acct) + ': ' + (finalCall(r).side === 'buy' ? 'Plan limit, ' : '') + r._amt_acct_why + '\n• Suggested trade before that limit: ' + _amtK(r._amt))}">${act(r._amt_acct)}</span><div style="font-size:9px;color:#9ca3af;white-space:nowrap;" title="${escapeHtml(r._amt_acct_why)}">of ${_amtK(r._amt)} &middot; ${escapeHtml(r._amt_acct_why)}</div>`;
   if (!r._amt) {
     const sn = r._ctxAcct || _pickedAccountShort();
-    return `<span class="amt-primary" ${col} title="${escapeHtml(_zeroTip((r.account_sizes || []).find(a => a.name === sn), finalCall(r).side, r.tos_symbol))}">${r._amtUnknown ? 'Act $—' : 'Act $0'}</span>`;
+    // 2026-12-15, user: a sell call on a stock this account doesn't own -- say so beside the $0 and name where it is held.
+    const sz = (r.account_sizes || []).find(x => x.name === sn);
+    const held = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0);
+    const notHeld = finalCall(r).side === 'sell' && !!sn && !r._amtUnknown && held.length > 0 && !held.some(h => h.name === sn);
+    const tag = notHeld ? ' <span style="font-size:9px;font-weight:600;color:#94a3b8;white-space:nowrap;">not held</span>' : '';
+    const tip = _zeroTip(sz, finalCall(r).side, r.tos_symbol)
+      + (notHeld ? '\n• ' + sn + " doesn't own " + r.tos_symbol + ', so there is nothing to sell here\n• The sell call applies to: ' + held.map(h => h.name + ' (' + Math.round(h.qty).toLocaleString() + ' sh)').join(', ') : '');
+    return `<span class="amt-primary" ${col} title="${escapeHtml(tip)}">${r._amtUnknown ? 'Act $—' : 'Act $0'}${tag}</span>`;
   }
   return `<span class="amt-primary" ${col}>${act(r._amt)}</span>`;
 }
