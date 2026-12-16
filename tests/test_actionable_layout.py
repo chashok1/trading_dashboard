@@ -95,6 +95,18 @@ def test_picked_account_limits_the_account_sections_but_not_new_adds():
     assert out["new"] == {"new": ["MORE", "BUY", "MIN", "CSH", "/FUT", "NOPE"]}
 
 
+def test_a_stock_held_only_in_another_account_comes_in_only_as_a_buy():
+    out = _build(picked="B", extra=[_row("OTHSELL", "SA", ["A"], ok=False)])
+    assert "OTHSELL" not in out["new"]["new"]
+    assert "OTHSELL" in _build(extra=[_row("OTHSELL", "SA", ["A"], ok=False)])["act"]["act:A"]
+
+
+def test_a_stock_held_elsewhere_with_nothing_to_buy_here_is_not_a_new_add():
+    other = [_row("OTHBUY", "BS", ["A"])]
+    assert "OTHBUY" in _build(picked="B", extra=other)["new"]["new"]
+    assert "OTHBUY" not in _build(picked="B", extra=other, full=["B:OTHBUY"])["new"]["new"]
+
+
 def test_zero_amount_rows_get_their_own_section_per_account_unless_todays_actions_differs():
     out = _build(full=["A:SEL", "B:WRN"])
     assert out["act"] == {"act:A": ["BUY"], "act:B": ["SEL", "WRN"]}       # WRN has a warning, so it stays

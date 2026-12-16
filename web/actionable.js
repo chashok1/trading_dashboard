@@ -4335,7 +4335,7 @@ async function _fetchAcctRoom() {
 function _setAcctAmt(r, x, sn) {
   r._amt_acct = null; r._amt_acct_why = ''; r._amt_noroom = false;
   const amt = Math.abs(Number(r._amt) || 0);
-  if (!sn || !amt) return;
+  if (!sn) return;
   const d = state.acctRoom && state.acctRoom.data;
   let sell = false;
   try { sell = finalCall(r).side === 'sell'; } catch (e) { sell = ['REMOVE', 'REDUCE'].includes(String(r.consolidated_action || '').toUpperCase()); }
@@ -4349,7 +4349,14 @@ function _setAcctAmt(r, x, sn) {
   }
   // 2026-12-16, user: $500 or less of room counts as none
   // 2026-11-23, user: a buy with NO room keeps showing the suggested amount, with a red "no room" note, instead of $0
-  if (!sell && cap != null && cap <= 500) { r._amt_noroom = true; r._amt_acct_why = why; return; }
+  // 2026-12-16, user: an Act $0 buy with no room is shown the same way (struck, with the note)
+  if (!sell && cap != null && cap <= 500) {
+    let buy = false;
+    try { buy = finalCall(r).side === 'buy'; } catch (e) { /* no call: nothing to mark */ }
+    if (amt || (buy && !r._amtUnknown)) { r._amt_noroom = true; r._amt_acct_why = why; }
+    return;
+  }
+  if (!amt) return;
   if (cap != null && cap < amt) { r._amt_acct = cap; r._amt_acct_why = why; }
 }
 // What the picked account's Builder plan still allows for this stock ('' without an active plan).
@@ -4382,7 +4389,7 @@ function _gridActHtml(r) {
   const _sn = r._ctxAcct || _pickedAccountShort(), _sd = finalCall(r).side;
   const act = v => 'Act $' + _amtK(v) + (_sd === 'buy' || _sd === 'sell' ? _shTag(r, v, _sn, _sd) : '');
   const col = `style="color:${_rowActColor(r)}"`;       // same colour as the Action button
-  if (r._amt_noroom) return `<span class="amt-primary" style="color:#dc2626;text-decoration:line-through;">${act(r._amt)}</span><div style="font-size:9px;color:#dc2626;font-weight:600;white-space:nowrap;" title="${escapeHtml('• Plan limit: ' + r._amt_acct_why + ', so this account cannot buy it now\n• Suggested trade: ' + _amtK(r._amt))}">${escapeHtml(r._amt_acct_why)}</div>`;
+  if (r._amt_noroom) return `<span class="amt-primary" style="color:#dc2626;text-decoration:line-through;">${act(r._amt)}</span><div style="font-size:9px;color:#dc2626;font-weight:600;white-space:nowrap;" title="${escapeHtml('• Plan limit: ' + r._amt_acct_why + ', so this account cannot buy it now\n• ' + (r._amt ? 'Suggested trade: ' + _amtK(r._amt) : _zeroTip((r.account_sizes || []).find(a => a.name === _sn), _sd, r.tos_symbol)))}">${escapeHtml(r._amt_acct_why)}</div>`;
   if (r._amt_acct != null) return `<span class="amt-primary" ${col} title="${escapeHtml('• ' + act(r._amt_acct) + ': ' + (finalCall(r).side === 'buy' ? 'Plan limit, ' : '') + r._amt_acct_why + '\n• Suggested trade before that limit: ' + _amtK(r._amt))}">${act(r._amt_acct)}</span><div style="font-size:9px;color:#9ca3af;white-space:nowrap;" title="${escapeHtml(r._amt_acct_why)}">of ${_amtK(r._amt)} &middot; ${escapeHtml(r._amt_acct_why)}</div>`;
   if (!r._amt) {
     const sn = r._ctxAcct || _pickedAccountShort();
@@ -4404,7 +4411,7 @@ function _sizePopAttrs(r) {
   const sn = r._ctxAcct || _pickedAccountShort();
   const a = (r.account_sizes || []).find(x => x.name === sn);
   const side = finalCall(r).side;
-  const note = r._amt_noroom || r._amt_acct != null ? 'Plan limit: ' + r._amt_acct_why
+  const note = (r._amt_noroom && r._amt) || r._amt_acct != null ? 'Plan limit: ' + r._amt_acct_why
     : ((side === 'buy' || side === 'sell') && !_acctTradeAmt(a, side) ? '$0 now: ' + _zeroWhy(a, side) : '');
   return ` data-sizepop="${escapeHtml(r.tos_symbol)}" data-sizeacct="${escapeHtml(sn)}" data-sizenote="${escapeHtml(note)}"`;
 }

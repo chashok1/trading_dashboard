@@ -1188,5 +1188,5 @@ Plan room of $500 or less counts as no room.
 
 ## 2026-12-16 -- With an account picked, New adds means "not held in that account"
 
-A stock held only in other accounts is listed under New adds (or with the other unowned stocks below them) for the
-picked account. With no account picked, New adds is still "nobody holds it". `web/actionable_layout.js::ownedIn`.
+A stock held only in other accounts is listed under New adds for the picked account only when it qualifies as a buy
+and that account has an amount above $0. With no account picked, New adds is still "nobody holds it". `web/actionable_layout.js::ownedIn`.

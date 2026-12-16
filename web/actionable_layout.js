@@ -94,8 +94,11 @@
         // a new add marked Done for an account is listed in that account's "actioned" section
         const doneNamed = o.doneIn ? (o.doneAccounts ? o.doneAccounts(r) : []).filter(a => a !== '*' && !buying.includes(a) && (!o.picked || a === o.picked)) : [];
         if (doneNamed.length) { for (const a of doneNamed) bucket(top, a).push({ row: r, account: a, warn: null, side: 'buy', done: true }); continue; }
-        if (isNewAdd(r, o) && !(buying.length && heldAccounts(r).length)) adds.push({ row: r, account: '', warn: null, side: 'buy' });
-        else if (!buying.length) rest.push({ row: r, account: '', warn: null, side: '', other: true });
+        // held only elsewhere: it comes in only when THIS account has an amount to buy (and is not already a planned line)
+        const elsewhere = !!o.picked && heldAccounts(r).length > 0;
+        if (isNewAdd(r, o) && !(elsewhere && (buying.length || (!!o.noRoom && o.noRoom(r, o.picked, 'buy'))))) adds.push({ row: r, account: '', warn: null, side: 'buy' });
+        // 2026-12-16, user: a stock held only in other accounts comes in only as a buy
+        else if (!buying.length && !heldAccounts(r).length) rest.push({ row: r, account: '', warn: null, side: '', other: true });
         continue;
       }
       const code = String(o.codeOf(r) || '').toUpperCase();
