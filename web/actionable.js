@@ -6209,7 +6209,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
       } catch (e) { showStatus('Could not record the amount: ' + e.message, 'error'); return; }
     }
     _pushUndo(sym, _amtAcct, acct);
-    await inlineAction(sym, act.startsWith('C') ? (row._fc_code || 'DONE') : ({ BTX: 'BM', TTX: 'SS' }[act] || act), { noAsk: true, account: acct });     // log what was chosen
+    await inlineAction(sym, act.startsWith('C') ? (row._fc_code || 'DONE') : ({ BTX: 'BM', TTX: 'SS' }[act] || act), { noAsk: true, account: acct,     // log what was chosen
+      detail: { did: act.startsWith('C') ? row._fc_code : ({ BTX: 'BM', TTX: 'SS' }[act] || act), rec: row._fc_code, amt: amt, sug: sug, shares: Number(sharesBox.value) || null, price: Number(pxBox.value) || null } });
     after();
   });
   const skip = once(async () => { close(); await inlineAction(sym, 'SKIPPED', { noAsk: true }); _pushUndo(sym, null); after(); });
@@ -6288,6 +6289,7 @@ async function inlineAction(sym, action, opts) {
     if (row && userAction === 'DONE') {
       row.last_user_action = 'DONE'; row.done_today = true; row.done_account = opts.account || null;
       row.done_accounts = Array.from(new Set((row.done_accounts || []).concat(opts.account || '*')));   // moves it to "actioned" at once
+      if (opts.account && opts.detail) row.done_detail = Object.assign({}, row.done_detail, { [opts.account]: opts.detail });
     }
     if (row && userAction === 'SKIPPED') row.last_user_action = 'SKIPPED';
     if (row && userAction === 'SNOOZED') row._snoozed = true;

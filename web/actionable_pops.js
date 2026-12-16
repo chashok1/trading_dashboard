@@ -2948,11 +2948,25 @@ function _buildActionPopHtmlV2(row) {
   return `<div class="actpop-wrap">${h}<div class="actpop-studies" data-sym="${escapeHtml(sym)}"></div>${_notesBlock}</div>`;
 }
 
+// 2026-12-16, user: what you did against what was advised, shown only when they differ: "SA $13.4K vs SS" (other action)
+// or "$6.1K vs $10.1K" (same action, amount more than 5% off).
+function _doneUsd(v) { return v >= 1000 ? '$' + (v / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : '$' + Math.round(v); }
+function _doneDiff(d) {
+  const did = String(d.did || '').toUpperCase(), rec = String(d.rec || '').toUpperCase();
+  if (did && rec && did !== rec) return did + (d.amt > 0 ? ' ' + _doneUsd(d.amt) : '') + ' vs ' + rec;
+  if (d.amt > 0 && d.sug > 0 && Math.abs(d.amt - d.sug) / d.sug > 0.05) return _doneUsd(d.amt) + ' vs ' + _doneUsd(d.sug);
+  return '';
+}
+
 function _actionTagHtml(r, noOver) {
   const ai = r._actionInfo;
   const nl = String.fromCharCode(10);
   if (ai) {
+    const det = (r.done_detail || {})[r._ctxAcct];
+    const diff = det ? _doneDiff(det) : '';
     const tip = [
+      ...(det ? [`• You did: ${det.did || '—'}${det.amt > 0 ? ' ' + _doneUsd(det.amt) : ''}${det.shares > 0 ? ', ' + Math.round(det.shares).toLocaleString() + ' sh' : ''}${det.price > 0 ? ' at ' + fmtUsd(det.price) : ''}`,
+                  `• Advised when you clicked: ${det.rec || '—'}${det.did === det.rec && det.sug > 0 ? ' ' + _doneUsd(det.sug) : ''}`] : []),
       `• You ${ai.doneOnly ? 'marked this Done' : ai.label.toLowerCase()} on ${ai.date}`,
       ...((ai.bq || ai.sq) ? [`• Today: ${ai.bq ? 'bought ' + Math.round(ai.bq).toLocaleString() + ' sh' : ''}${ai.bq && ai.sq ? ', ' : ''}${ai.sq ? 'sold ' + Math.round(ai.sq).toLocaleString() + ' sh' : ''}`] : []),
       '• The row stays in place, dimmed',
@@ -2962,7 +2976,8 @@ function _actionTagHtml(r, noOver) {
     ].join(nl);
     return `<div class="action-tag" ${ai.doneOnly ? `data-done-undo="${escapeHtml(r.tos_symbol)}"${r._ctxAcct ? ` data-done-acct="${escapeHtml(r._ctxAcct)}"` : ''}` : ''} `
       + `style="margin-top:1px;font-size:9px;font-weight:700;color:#7c3aed;white-space:nowrap;${ai.doneOnly ? 'cursor:pointer;' : ''}" title="${escapeHtml(tip)}">`
-      + `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${ai.doneOnly ? ' ✎' : ''}`
+      + (diff && ai.doneOnly ? `${escapeHtml(diff)} ✎`            // did something else: that replaces the Done date
+         : `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${diff ? ' · ' + escapeHtml(diff) : ''}${ai.doneOnly ? ' ✎' : ''}`)
       + (ai.over && !noOver ? `<br><span style="color:#b45309;">over max ${escapeHtml(ai.over)}</span>` : '')
       + `</div>`;
   }

@@ -92,6 +92,27 @@ def done_accounts_for_session(session, session_day: date, holidays=()) -> Dict[s
     return out
 
 
+def done_detail_for_session(session, session_day: date, holidays=()) -> Dict[str, dict]:
+    """{symbol: {account: {did, rec, amt, sug, shares, price}}} -- what was done against what was advised at the
+    click (latest Done per stock and account). Display only."""
+    from etl.market_date import market_date_for
+    args = {"lo": session_day - timedelta(days=4)}
+    out: Dict[str, dict] = {}
+    for sym, at, acct, did, rec in session.execute(text("""
+            SELECT tos_symbol, acted_at, account, action_code, call_code FROM user_action_log
+            WHERE user_action = 'DONE' AND account IS NOT NULL AND acted_at >= :lo ORDER BY acted_at"""), args).all():
+        if market_date_for(at, holidays) == session_day:
+            out.setdefault(sym, {})[acct] = {"did": did, "rec": rec}
+    for sym, at, acct, amt, sug, shares, price in session.execute(text("""
+            SELECT tos_symbol, created_at, account_short, amount_usd, suggested_usd, shares, price FROM user_plan_done
+            WHERE created_at >= :lo ORDER BY created_at"""), args).all():
+        d = out.get(sym, {}).get(acct)
+        if d is not None and market_date_for(at.replace(tzinfo=None), holidays) == session_day:
+            d.update({k: None if v is None else float(v)
+                      for k, v in (("amt", amt), ("sug", sug), ("shares", shares), ("price", price))})
+    return out
+
+
 def trade_dates(session, as_of: date) -> Dict[str, dict]:
     """{tos_symbol: {'bought': date|None, 'sold': date|None}}."""
     tx_lo = as_of - timedelta(days=TX_LOOKBACK_DAYS)

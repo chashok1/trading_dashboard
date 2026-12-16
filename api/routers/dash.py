@@ -1369,8 +1369,10 @@ def get_actionable(
     # "Today" = the current market session (not the screen/anchor date, which lags during
     # the day) -- see api/_recent_buys.py.
     from api._recent_buys import (trade_dates, is_today, today_flows, classify_today,
-                                  current_session_day, flags_apply, done_accounts_for_session)
+                                  current_session_day, flags_apply, done_accounts_for_session,
+                                  done_detail_for_session)
     _sess, _flows, _done_today = None, {}, set()
+    _done_detail = {}
     try:
         with session_scope() as _rs:
             _sd, _hol = current_session_day(_rs)
@@ -1380,6 +1382,7 @@ def get_actionable(
             if _sess:
                 _flows = today_flows(_rs, _sess)
                 _done_today = done_accounts_for_session(_rs, _sess, _hol)
+                _done_detail = done_detail_for_session(_rs, _sess, _hol)
     except Exception:
         _trades, _flows = {}, {}
 
@@ -1476,6 +1479,7 @@ def get_actionable(
         d_["done_today"] = bool(_sess) and d_.get("tos_symbol") in _done_today
         # accounts this stock was marked Done for today; "*" = a Done saved before accounts were stored (counts for every account)
         d_["done_accounts"] = sorted(_done_today.get(d_.get("tos_symbol"), ())) if d_["done_today"] else []
+        d_["done_detail"] = _done_detail.get(d_.get("tos_symbol"), {}) if d_["done_today"] else {}
         d_["actioned_today"] = bool(_sess) and (is_today(_lb, _sess) or is_today(_ls, _sess))
         _f = _flows.get(d_.get("tos_symbol"))
         d_["trade_kind_today"] = (
