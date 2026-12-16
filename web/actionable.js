@@ -5738,6 +5738,7 @@ function _rowEl(r, ctx) {
     }
     if (r.watch_triggered && !r.watch_reviewed) tr.classList.add('row-watch-triggered');
     tr.dataset.sym = r.tos_symbol;
+    tr.dataset.acct = (ctx && ctx.account) || '';
 
     const hitRateBadge = ctx && (ctx.section === 'act' || ctx.section === 'new') && !ctx.other ? _sourceHitRateBadge(r) : '';
     const otherHtml = ctx && ctx.other
@@ -6189,6 +6190,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   if (!host) {
     ov.id = 'rowActPop';
   }
+  // 2026-12-16, user: what Skip and Snooze do, on hover
+  const SKIP_TIP = '• Skip: not today, but keep it in sight\n• Recorded as skipped; dimmed, stays in the grid\n• Drops out of Focus\n• Until the next day\'s data, or sooner if the call changes\n• Applies to every account';
+  const SNZ_TIP = '• Snooze: do not show it for a while\n• Hidden from the grid and Focus\n• Until your date; with no date, until the call changes\n• Comes back early if the call changes\n• Applies to every account';
   // 2026-12-14, user: roomier popup. Styles are .rap-* in actionable.html; the Focus card (host) shares them.
   const planLine = planned
     ? '<div class="rap-plan">Plan (' + escapeHtml(picked) + '): <b>' + (planned === 'BUY' ? 'Buy' : 'Sell') + ' ' + _planUsd(planned === 'BUY' ? x.planned : x.planned_sell) + '</b> still to do.</div>'
@@ -6208,9 +6212,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     + field('Price ($)', '<input type="number" id="rapPx" min="0" step="0.01" value="' + (Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '') + '" placeholder="price"><span class="rap-hint">' + (Number(row.last_price) > 0 ? 'latest ' + fmtUsd(row.last_price) + ' · ' : '') + 'enter your fill</span>')
     + '</div>'
     + '<div id="rapSug" class="rap-sug">' + escapeHtml(first.note) + '</div>'
-    + '<div class="rap-chips"><span class="rap-lbl">Snooze</span><button type="button" class="rap-chip" data-snz="today" title="' + snzDate('today') + '">Today</button><button type="button" class="rap-chip" data-snz="week" title="' + snzDate('week') + '">This week</button><span class="rap-hint">or pick a date:</span></div>'
-    + '<label class="rap-snooze">Snooze until <input type="date" id="rapSnz"> <button type="button" class="rap-snz-icon" id="rapSnzIcon" title="Snooze">&#128164;</button><span class="rap-hint" style="line-height:1.25;">blank =<br>until call changes</span></label>'
-    + (host ? '</div>' : '</div><div class="rap-foot"><button class="btn-done" id="rapDone" type="button">&#10003; Done</button><button class="btn-skip" id="rapSkip" type="button">&#10007; Skip</button><button class="btn-dismiss" id="rapCancel" type="button">Cancel</button></div></div>');
+    + '<div class="rap-chips"><span class="rap-lbl">Snooze</span><button type="button" class="rap-chip" data-snz="today" title="' + SNZ_TIP + '\n• Today: through ' + snzDate('today') + '">Today</button><button type="button" class="rap-chip" data-snz="week" title="' + SNZ_TIP + '\n• This week: through ' + snzDate('week') + '">This week</button><span class="rap-hint">or pick a date:</span></div>'
+    + '<label class="rap-snooze" title="' + SNZ_TIP + '">Snooze until <input type="date" id="rapSnz"> <button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '">&#128164;</button><span class="rap-hint" style="line-height:1.25;">blank =<br>until call changes</span></label>'
+    + (host ? '</div>' : '</div><div class="rap-foot"><button class="btn-done" id="rapDone" type="button">&#10003; Done</button><button class="btn-skip" id="rapSkip" type="button" title="' + SKIP_TIP + '">&#10007; Skip</button><button class="btn-dismiss" id="rapCancel" type="button">Cancel</button></div></div>');
   const close = () => { if (!host) { _releaseSidePop(); ov.remove(); } };     // the Action popup goes back before the overlay goes
   if (!host) {
     document.body.appendChild(ov);
@@ -6512,6 +6516,7 @@ function _showFocusSide(row, into) {
 }
 
 function closeFocusMode() {
+  _clearFocusRow();
   state.newAddAcct = '';          // 2026-12-16, user: Focus asks for the new-add account again next time
   $('focusBackdrop').classList.remove('open');
   _releaseSidePop();
@@ -6597,8 +6602,20 @@ function _renderFocusCard() {
     _renderFocusCard();
   }, $('fcForm'));
   _showFocusSide(r);
+  _showFocusRow(r.tos_symbol, line.account || '');
 }
 
+// 2026-12-16, user: the grid behind Focus scrolls to the card's row and marks it.
+function _showFocusRow(sym, acct) {
+  _clearFocusRow();
+  if (!sym) return;
+  const rows = Array.from($('actBody').querySelectorAll('tr[data-sym]')).filter(t => t.dataset.sym === sym);
+  const tr = rows.find(t => t.dataset.acct === acct) || rows[0];
+  if (!tr) return;                                   // its section is closed: nothing to scroll to
+  tr.classList.add('row-focus-now');
+  tr.scrollIntoView({ block: 'center', inline: 'nearest' });
+}
+function _clearFocusRow() { document.querySelectorAll('tr.row-focus-now').forEach(t => t.classList.remove('row-focus-now')); }
 function focusAdvance(action) {
   if (!_focusLines().length) return;
   if (action) {                  // the card's own fields do the work (amount, account, snooze date)

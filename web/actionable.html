@@ -1032,13 +1032,15 @@
     #rowActPop #rapCancel { margin-left: auto; }
     .seg-ctrl button.filter-ignored { opacity:.45; text-decoration:line-through; }
     tr.row-acted { opacity: 0.45; }
+    tr.row-focus-now { opacity: 1 !important; outline: 3px solid #2563eb; outline-offset: -3px; }
+    tr.row-focus-now > td { background: #dbeafe !important; }
     .hold-why { font-size: 9px; line-height: 1.25; text-align: center; color: #64748b; margin-top: 2px; cursor: help; }
 
     /* ── Pass 3: Bulk bar ────────────────────────────────────────────────── */
 
     /* ── Pass 3: Focus mode overlay ──────────────────────────────────────── */
     .focus-backdrop {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+      position: fixed; inset: 0; background: rgba(0,0,0,0.3);      /* light, so the grid row behind can be read */
       display: none; z-index: 900;
       align-items: center; justify-content: center;
     }
@@ -1565,10 +1567,10 @@
       <div id="fcForm" style="margin-bottom:8px;"></div>
       <div class="fc-btns">
         <button class="fc-btn-done" id="fcDoneBtn">&#10003; Done</button>
-        <button class="fc-btn-skip" id="fcSkipBtn">&#10007; Skip</button>
+        <button class="fc-btn-skip" id="fcSkipBtn" title="• Skip: not today, but keep it in sight&#10;• Recorded as skipped; dimmed, stays in the grid&#10;• Drops out of Focus&#10;• Until the next day&#39;s data, or sooner if the call changes&#10;• Applies to every account">&#10007; Skip</button>
         <button class="fc-btn-next" id="fcUndoBtn" title="Undo the last Done / Skip / Snooze and bring that stock back (U)" disabled>&#8630; Undo</button>
       </div>
-      <div><button class="fc-btn-next" id="fcPrevBtn">&#8249; Prev</button> <button class="fc-btn-next" id="fcNextBtn">Next &#8250;</button> <button class="fc-btn-next" id="fcCloseBtn">&#8592; Back to grid</button></div>
+      <div><button class="fc-btn-next" id="fcPrevBtn">&#8249; Prev</button> <button class="fc-btn-next" id="fcNextBtn" title="• Next: decide later&#10;• Records nothing&#10;• Stays in the Focus list">Next &#8250;</button> <button class="fc-btn-next" id="fcCloseBtn">&#8592; Back to grid</button></div>
       <div class="fc-esc">Enter Done &middot; S Skip &middot; Z Snooze &middot; U Undo &middot; &#8592;/&#8594; Prev/Next &middot; Esc Close</div>
     </div>
   </div>
@@ -1754,7 +1756,7 @@
   <script src="/static/technical_graphs.js?v=20261127a"></script>
   <script src="/static/actionable_pops.js?v=20261217b"></script>
   <script src="/static/actionable_layout.js?v=20261217c"></script>
-  <script src="/static/actionable.js?v=20261217n"></script>
+  <script src="/static/actionable.js?v=20261217q"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261126a" defer></script>
   <script src="/static/today_strip.js?v=20261216a" defer></script>
