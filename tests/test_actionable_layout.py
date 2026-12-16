@@ -40,6 +40,7 @@ const o = {json.dumps({"show": {}, "picked": "", "entries": ENTRIES,
 o.codeOf = r => r.code; o.qualifies = r => r.ok;
 if (o.done) {{ o.doneIn = (r, a) => o.done.includes(a + ":" + r.tos_symbol); o.doneAccounts = r => o.done.filter(d => d.endsWith(":" + r.tos_symbol)).map(d => d.split(":")[0]); }}
 if (o.shown) o.inline = a => o.shown.includes(a);
+if (o.snz) o.snoozed = (r, a) => o.snz.includes(a + ":" + r.tos_symbol);
 if (o.full) o.noRoom = (r, a) => o.full.includes(a + ":" + r.tos_symbol);
 const out = L.build({json.dumps(ROWS)}.concat(o.extra || []), o).map(s => [s.key, s.groups.map(g =>
   [g.key, g.items.map(i => i.row.tos_symbol).concat(g.unrated.map(u => u.symbol))])]);
@@ -105,6 +106,11 @@ def test_a_stock_held_elsewhere_with_nothing_to_buy_here_is_not_a_new_add():
     other = [_row("OTHBUY", "BS", ["A"])]
     assert "OTHBUY" in _build(picked="B", extra=other)["new"]["new"]
     assert "OTHBUY" not in _build(picked="B", extra=other, full=["B:OTHBUY"])["new"]["new"]
+
+
+def test_a_snooze_hides_only_that_accounts_line():
+    out = _build(snz=["A:SEL"])
+    assert out["act"] == {"act:A": ["BUY"], "act:B": ["SEL", "WRN"]}
 
 
 def test_zero_amount_rows_get_their_own_section_per_account_unless_todays_actions_differs():

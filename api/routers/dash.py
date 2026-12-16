@@ -1248,6 +1248,7 @@ def get_actionable(
                 SELECT user_action, snooze_until, call_code, action_code, as_of_date
                 FROM user_action_log
                 WHERE user_action_log.tos_symbol = a.tos_symbol AND user_action_log.as_of_date <= a.as_of_date
+                  AND NOT (user_action_log.account IS NOT NULL AND user_action_log.user_action IN ('SKIPPED','SNOOZED'))
                 ORDER BY acted_at DESC LIMIT 1) last_click
             WHERE last_click.as_of_date = a.as_of_date
                OR (last_click.user_action = 'SNOOZED' AND last_click.snooze_until >= a.as_of_date)
@@ -1394,6 +1395,22 @@ def get_actionable(
     except Exception:
         _trades, _flows = {}, {}
 
+    # 2026-12-17, user: Skip and Snooze belong to one account. The latest click per account decides; same life as the
+    # stock-level ones (Skip: its data day; Snooze: to its date, or until the call changes). A call change ends both.
+    _acct_clicks = {}
+    with session_scope() as _cs:
+        for _c in _cs.execute(text("""
+            SELECT DISTINCT ON (l.tos_symbol, l.account) l.tos_symbol, l.account, l.user_action, l.snooze_until,
+                   l.call_code, l.as_of_date,
+                   EXISTS (SELECT 1 FROM drv_actionable x WHERE x.tos_symbol = l.tos_symbol AND x.as_of_date > l.as_of_date
+                           AND x.as_of_date < :d AND UPPER(x.final_code) <> UPPER(l.call_code)) AS moved
+            FROM user_action_log l
+            WHERE l.account IS NOT NULL AND l.as_of_date <= :d
+            ORDER BY l.tos_symbol, l.account, l.acted_at DESC
+        """), {"d": d}).mappings():
+            if _c["user_action"] in ("SKIPPED", "SNOOZED"):
+                _acct_clicks.setdefault(_c["tos_symbol"], []).append(dict(_c))
+
     # 2026-10-03: shares held per account (short_name from ref_accounts) for the Action popup's
     # "F-A: 10K (700 sh)" line. Same snapshot + active-account filter as the held_qty join above.
     _by_acct = {}
@@ -1494,6 +1511,21 @@ def get_actionable(
         # accounts this stock was marked Done for today; "*" = a Done saved before accounts were stored (counts for every account)
         d_["done_accounts"] = sorted(_done_today.get(d_.get("tos_symbol"), ())) if d_["done_today"] else []
         d_["done_detail"] = _done_detail.get(d_.get("tos_symbol"), {}) if d_["done_today"] else {}
+        _state = {}
+        for _c in _acct_clicks.get(d_.get("tos_symbol"), []):
+            _was, _is = str(_c["call_code"] or "").upper(), str(d_.get("final_code") or "").upper()
+            if _was and _is and _was != _is:
+                continue
+            if _c["user_action"] == "SNOOZED" and _c["snooze_until"] is not None:
+                if _c["snooze_until"] < (_sess or d):
+                    continue
+            elif _c["user_action"] == "SNOOZED":
+                if _c["moved"]:
+                    continue
+            elif _c["as_of_date"] != d:
+                continue
+            _state[_c["account"]] = _c["user_action"]
+        d_["acct_state"] = _state
         d_["actioned_today"] = bool(_sess) and (is_today(_lb, _sess) or is_today(_ls, _sess))
         _f = _flows.get(d_.get("tos_symbol"))
         d_["trade_kind_today"] = (
@@ -3343,7 +3375,7 @@ def _log_actionable_action(s, sym_u: str, as_of, user_action: str, payload: dict
         "snooze": snooze_until,
         "notes":  payload.get("user_notes"),
         "cc":     a.get("final_code"),
-        "acct":   (str(payload.get("account")).strip() or None) if payload.get("account") and user_action == "DONE" else None,
+        "acct":   (str(payload.get("account")).strip() or None) if payload.get("account") and user_action != "OVERRIDDEN" else None,
         "ca":     a.get("consolidated_action"),
         "ws":     a.get("winning_source"),
         "wp":     a.get("winning_priority"),
@@ -3433,6 +3465,7 @@ def clear_actionable_action(symbol: str, date: str = Query(...), account: Option
         res = s.execute(text("""
             DELETE FROM user_action_log
             WHERE tos_symbol = :sym
+              AND (CAST(:acct AS TEXT) IS NULL OR account IS NULL OR account = :acct)
               AND ((user_action = 'SNOOZED' AND (snooze_until >= :d OR (snooze_until IS NULL AND as_of_date <= :d))) OR (as_of_date = :d
               AND (user_action IN ('SKIPPED', 'SNOOZED') OR (user_action = 'DONE' AND (CAST(:acct AS TEXT) IS NULL
                    OR account IS NULL OR account = :acct)))))

@@ -1190,3 +1190,13 @@ Plan room of $500 or less counts as no room.
 
 A stock held only in other accounts is listed under New adds for the picked account only when it qualifies as a buy
 and that account has an amount above $0. With no account picked, New adds is still "nobody holds it". `web/actionable_layout.js::ownedIn`.
+
+## 2026-12-17 -- Skip and Snooze are per account
+
+The popup and Focus store the account with a Skip or Snooze (`user_action_log.account`); `get_actionable` returns
+`acct_state` {account: SKIPPED|SNOOZED}. A skipped account line is dimmed and leaves Focus; a snoozed one is hidden
+for that account only. Rows without an account (bulk buttons, older clicks) still apply to every account.
+
+## 2026-12-17 -- One card for Done and Focus
+
+A row's Done (tick) button opens the Focus card on that row; Prev / Next move on in grid order. The clicked row is shown even if it is a Hold or already actioned. Bottom buttons: Prev, Undo, Done, Next. Skip today, Hide today and 💤 (hide until the call changes) sit above the reset line; there is no date box on the card. Screen wording says "Hide"; stored values stay SNOOZED. The separate Done popup, "Back to grid" and the key hint line are removed (keys still work).

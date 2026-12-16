@@ -89,6 +89,8 @@ const state = {
   acctChange: {},            // per account: today's change in $, from /api/portfolio/summary
   doneInline: {},            // account -> true while its actioned rows are shown in the main list
   actionLines: [],           // Sells, buys and New adds as {row, account}, in grid order (Focus mode)
+  gridLines: [],             // every grid line in order, so the card can start on any row
+  focusStart: null,          // the line whose Done button opened the card
   current: null,
   sourceMethods: {},   // source_code -> base_weight_method (Metric-column sort)
   mySymbols: new Set(), // 2026-09-13: upper-cased tos_symbol set from ref_my_stocks
@@ -2139,7 +2141,7 @@ function _passesElseRules(r) {
   const picked = _pickedAccountShort();
   if (ActLayout.ownedIn(r, picked).length || ActLayout.isNewAdd(r, { qualifies: _isTradeModeQualifyingBuyLoose, picked: picked })) return true;
   if (_plannedBuy(r.tos_symbol)) return true;
-  if (r.last_user_action === 'SKIPPED' || (r.done_accounts || []).some(a => a !== '*')) return true;
+  if (r.last_user_action === 'SKIPPED' || Object.keys(r.acct_state || {}).length || (r.done_accounts || []).some(a => a !== '*')) return true;
   if (!f.show_hidden && _hiddenReason(r)) return false;
   if (f.actionable_only) {
     const a = _chipAction(r);
@@ -2180,6 +2182,7 @@ function _layoutSections(rows) {
     pref: state.prefBuys,       // 2026-12-02: Builder's Preferred buys go first inside each action
     doneIn: (r, account) => { const d = r.done_accounts || []; return d.includes('*') || d.includes(account); },    // 2026-12-15: Done for this account today
     doneAccounts: r => r.done_accounts || [],
+    snoozed: (r, account) => !state.filters.show_hidden && (r.acct_state || {})[account] === 'SNOOZED',
     inline: a => !!state.doneInline[a],   // 2026-12-16, user: the actioned header's link shows Done rows in the main list again
     noRoom: (r, account, side) => {        // 2026-12-13: $0 for this account; unknown amounts and accounts without limits stay
       const a = (r.account_sizes || []).find(x => x.name === account);
@@ -2580,7 +2583,7 @@ function renderAccountFilter() {
 // Toolbar tooltips for the two filter groups: a name line, bullet lines, then the live
 // state (ON/OFF, or why the button is being ignored). Rendered by the [data-tip].tip-rich CSS.
 const _BTN_TIPS = {
-  showHidden: ['Hidden', ['Adds the other stocks left out under New adds', 'Done, Skipped, Snoozed, no-action and $0-buy rows']],
+  showHidden: ['Hidden', ['Adds the other stocks left out under New adds', 'Done, Skipped, hidden, no-action and $0-buy rows']],
   actionableOnlyBtn: ['Actionable', ['Narrows the other stocks under New adds to ones with something to act on', 'Your holdings and the New adds always show']],
   watchlistOnlyBtn: ['WL (waiting list)', ['Unheld buy ideas waiting for better entry timing', 'Technical not yet ready (not BS/BM)', 'Never includes positions you hold']],
   myOnlyBtn: ['My', ['Only symbols on your tracked list', 'Narrows whatever view is on', 'Use the + button to edit the list']],
@@ -2994,7 +2997,7 @@ function _acctNotAtTarget(r) {
 function _hiddenReason(r) {
   if (_heldAtTarget(r) && !r.last_user_action) return null;
   const _isSell = finalCall(r).side === 'sell';
-  if (!_isSell && r.suppressed_reason && !_acctNotAtTarget(r)) return 'Snoozed: ' + r.suppressed_reason;
+  if (!_isSell && r.suppressed_reason && !_acctNotAtTarget(r)) return 'Hidden: ' + r.suppressed_reason;
   const ua = (r.last_user_action || '').toUpperCase();
   if (ua === 'DONE' || ua === 'SKIPPED' || ua === 'OVERRIDDEN') return 'Acted: ' + ua;
   if (ua === 'SNOOZED' && (!r.snooze_until || r.snooze_until >= state.date)) return 'Acted: SNOOZED';
@@ -5533,6 +5536,7 @@ function renderGrid() {
   // 2026-12-16, user: Focus follows the grid -- one card per line, top to bottom (read after the sort above).
   state.actionLines = sections.filter(s => s.key === 'act' || s.key === 'new')
     .flatMap(s => s.groups.flatMap(g => g.items.filter(i => !i.other && !i.done).map(i => ({ row: i.row, account: i.account || '' }))));
+  state.gridLines = sections.flatMap(s => s.groups.flatMap(g => g.items.filter(i => !i.other).map(i => ({ row: i.row, account: i.account || '', act: (s.key === 'act' || s.key === 'new') && !i.done }))));
 
   // Cached so copySymbols() can copy exactly what's on screen right now.
   const visible = new Set(), summed = new Set();
@@ -5726,7 +5730,7 @@ function _buildRowEl(r, ctx) {
 function _rowEl(r, ctx) {
     const tr = document.createElement('tr');
     const _ua = (r.last_user_action || '').toUpperCase();
-    const isActed = r._rowActed || _ua === 'DONE' || _ua === 'SKIPPED' || _ua === 'OVERRIDDEN';
+    const isActed = r._rowActed || (r.acct_state || {})[(ctx && ctx.account) || ''] === 'SKIPPED' || _ua === 'DONE' || _ua === 'SKIPPED' || _ua === 'OVERRIDDEN';
     if (isActed) tr.classList.add('row-acted');
     // Actioned rows stay in place, dimmed.
     if (r._actionInfo) { tr.classList.add('row-actioned-today'); tr.style.opacity = '0.6'; }
@@ -5858,7 +5862,7 @@ function _rowEl(r, ctx) {
     const _hReason = _hiddenReason(r);
     tr.innerHTML = `
       <td data-col="bulk" style="padding:4px 4px; text-align:center; line-height:1.5;">
-        <button type="button" class="row-act-btn${r._actionInfo ? ' row-act-done' : ''}" data-sym="${escapeHtml(r.tos_symbol)}" data-acct="${escapeHtml(r._ctxAcct || '')}" title="Done / Skip / Snooze this stock, with an amount if it is part of a planned buy or sell">&#10003;</button>
+        <button type="button" class="row-act-btn${r._actionInfo ? ' row-act-done' : ''}" data-sym="${escapeHtml(r.tos_symbol)}" data-acct="${escapeHtml(r._ctxAcct || '')}" title="Done / Skip / Hide this stock, with an amount if it is part of a planned buy or sell">&#10003;</button>
         <div>${r.conviction_hold
           ? `<span class="lt-quick-btn lt-scope-btn lt-scope-active" data-sym="${escapeHtml(r.tos_symbol)}" title="Long-term conviction ${r.conviction_direction === 'AVOID' ? 'avoid' : r.conviction_direction === 'PIPELINE' ? 'pipeline (plan to buy)' : 'hold'} — ${escapeHtml(r.conviction_note || '')}\n\nClick to view/close.">${_convictionDirIcon(r.conviction_direction)}</span>`
           : `<span class="lt-quick-btn lt-scope-btn" data-sym="${escapeHtml(r.tos_symbol)}" title="Add a long-term conviction note (analyst call note) — a reminder only. Hold badges this row so a SELL/REDUCE signal doesn't get mistaken for a reason to abandon the thesis; Avoid badges it so a BUY/ADD/INCREASE signal doesn't get mistaken for a reason to chase it. Doesn't suppress or change the signal itself.">🔭</span>`}</div>
@@ -6044,10 +6048,10 @@ function _todoParts(r, acct) {
   return { main, today: l && (!amt || l.side !== fc.side) ? _todayText(l) : '' };
 }
 function _commaAmt(v) { return v > 0 ? Math.round(v).toLocaleString('en-US') : ''; }
+// 2026-12-17, user: one card for the grid's Done button and Focus; this fills the card's fields.
 function _openRowActPopup(sym, rowAcct, onDone, host) {
   const row = state.allRows.find(r => r.tos_symbol === sym);
   if (!row) return;
-  const old = document.getElementById('rowActPop'); if (old) { _releaseSidePop(); old.remove(); }
   const picked = _roomAccountShort();
   const accts = Array.from(new Set((state.allAccounts || []).map(a => a.short_name).filter(Boolean)));
   const _heldFirst = (Array.isArray(row.held_by_account) ? row.held_by_account : []).filter(h => Number(h.qty) > 0).sort((a, b) => Number(b.qty) - Number(a.qty));
@@ -6170,11 +6174,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     return { sug, amt, note: noRoom ? noRoom : why ? 'Filled with ' + _planUsd(amt) + ' because ' + why + '.' : trim && act === trim.act ? "Filled with the sell that Today's actions suggests." : '' };
   };
   const first = fill(act0, defAcct);
-  // 2026-12-15, user: quick snooze. Today = through today's session; This week = through that week's Friday (next Friday from a weekend).
-  const snzDate = which => {
+  // The session day, which the Snooze button uses as "today".
+  const snzToday = () => {
     const sd = row.session_day ? new Date(row.session_day + 'T12:00:00') : new Date();
-    const dow = sd.getDay();
-    if (which === 'week') sd.setDate(sd.getDate() + (dow === 6 ? 6 : dow === 0 ? 5 : 5 - dow));
     return sd.getFullYear() + '-' + String(sd.getMonth() + 1).padStart(2, '0') + '-' + String(sd.getDate()).padStart(2, '0');
   };
   // 2026-12-15, user: one line on what happens to the stock's total in this account: if you hold, and if you do what the boxes say.
@@ -6186,23 +6188,18 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     if (!(a > 0)) return 'Held: ' + _planUsd(hd) + sh;
     return 'Held: ' + _planUsd(hd) + sh + ' → ' + _planUsd(side === 'BUY' ? hd + a : Math.max(0, hd - a));
   };
-  const ov = host || document.createElement('div');
-  if (!host) {
-    ov.id = 'rowActPop';
-  }
   // 2026-12-16, user: what Skip and Snooze do, on hover
-  const SKIP_TIP = '• Skip: not today, but keep it in sight\n• Recorded as skipped; dimmed, stays in the grid\n• Drops out of Focus\n• Until the next day\'s data, or sooner if the call changes\n• Applies to every account';
-  const SNZ_TIP = '• Snooze: do not show it for a while\n• Hidden from the grid and Focus\n• Until your date; with no date, until the call changes\n• Comes back early if the call changes\n• Applies to every account';
-  // 2026-12-14, user: roomier popup. Styles are .rap-* in actionable.html; the Focus card (host) shares them.
+  const SKIP_TIP = '• Skip: not today, but keep it in sight\n• Recorded as skipped; dimmed, stays in the grid\n• Drops out of Focus\n• Until the next day\'s data, or sooner if the call changes\n• Applies to the chosen account only';
+  const SNZ_TIP = '• Hide: removed from the grid and Focus\n• "Show hidden" brings it back into view\n• Comes back early if the call changes\n• Applies to the chosen account only';
+  // 2026-12-14, user: roomier popup. Styles are .rap-* in actionable.html.
   const planLine = planned
     ? '<div class="rap-plan">Plan (' + escapeHtml(picked) + '): <b>' + (planned === 'BUY' ? 'Buy' : 'Sell') + ' ' + _planUsd(planned === 'BUY' ? x.planned : x.planned_sell) + '</b> still to do.</div>'
     : '<div class="rap-plan rap-muted">Nothing is planned for this stock' + (picked ? ' in ' + escapeHtml(picked) : '') + '. You can still record what you did.</div>';
   const listWord = '';      // 2026-12-15, user: the "List: ADD" line is gone
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
-  ov.innerHTML = (host ? '<div class="rap-inline">' + listWord
-      : '<div class="rap-box" role="dialog" aria-modal="true" aria-label="' + escapeHtml(sym) + '">'
-        + '<div class="rap-head"><span class="rap-sym">' + escapeHtml(sym) + '</span>' + listWord + '</div><div class="rap-body">')
+  host.innerHTML = '<div class="rap-inline">' + listWord
     + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapAfter" class="rap-call" style="font-weight:700;margin-top:12px;">' + escapeHtml(afterLine(defAcct, sideOf(act0), first.amt)) + '</div><div id="rapSizes" class="rap-sizes">' + sizesLine(defAcct) + '</div>' + planLine + '</div>'
+    + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until call changes</span></div>'
     + '<div class="rap-resetrow"><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
@@ -6212,17 +6209,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     + field('Price ($)', '<input type="number" id="rapPx" min="0" step="0.01" value="' + (Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '') + '" placeholder="price"><span class="rap-hint">' + (Number(row.last_price) > 0 ? 'latest ' + fmtUsd(row.last_price) + ' · ' : '') + 'enter your fill</span>')
     + '</div>'
     + '<div id="rapSug" class="rap-sug">' + escapeHtml(first.note) + '</div>'
-    + '<div class="rap-chips"><span class="rap-lbl">Snooze</span><button type="button" class="rap-chip" data-snz="today" title="' + SNZ_TIP + '\n• Today: through ' + snzDate('today') + '">Today</button><button type="button" class="rap-chip" data-snz="week" title="' + SNZ_TIP + '\n• This week: through ' + snzDate('week') + '">This week</button><span class="rap-hint">or pick a date:</span></div>'
-    + '<label class="rap-snooze" title="' + SNZ_TIP + '">Snooze until <input type="date" id="rapSnz"> <button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '">&#128164;</button><span class="rap-hint" style="line-height:1.25;">blank =<br>until call changes</span></label>'
-    + (host ? '</div>' : '</div><div class="rap-foot"><button class="btn-done" id="rapDone" type="button">&#10003; Done</button><button class="btn-skip" id="rapSkip" type="button" title="' + SKIP_TIP + '">&#10007; Skip</button><button class="btn-dismiss" id="rapCancel" type="button">Cancel</button></div></div>');
-  const close = () => { if (!host) { _releaseSidePop(); ov.remove(); } };     // the Action popup goes back before the overlay goes
-  if (!host) {
-    document.body.appendChild(ov);
-    _showFocusSide(row, ov);                                 // 2026-12-16, user: the Action popup beside it, placed as in Focus mode
-    ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
-    document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
-    document.getElementById('rapCancel').onclick = close;
-  }
+    + '</div>';
   const acctNow = () => picked || (document.getElementById('rapAcct') ? document.getElementById('rapAcct').value : '');
   const actSel = document.getElementById('rapAct'), amtBox = document.getElementById('rapAmt');
   const sharesBox = document.getElementById('rapShares');
@@ -6319,7 +6306,6 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const f0 = fill(act0, defAcct);
     amtBox.value = _commaAmt(f0.amt);
     document.getElementById('rapSug').textContent = f0.note;
-    document.getElementById('rapSnz').value = '';
     shHint();
     showAfter();
     ttmOn = false; showTtm();
@@ -6337,7 +6323,6 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const logCode = act.startsWith('C') ? (side === fc.side.toUpperCase() ? row._fc_code : (side === 'SELL' ? 'SS' : 'BS')) : ({ BTX: 'BM', TTX: 'SS' }[act] || act);
     if (!acct) { showStatus('Pick an account for this Done first', 'error'); const sel = document.getElementById('rapAcct'); if (sel) { sel.classList.add('rap-need'); sel.focus(); } return; }      // 2026-12-15, user: a Done always belongs to an account
     const sug = fill(act, acct).sug;
-    close();
     let _amtAcct = null;
     if (amt > 0 && acct) {                                   // the amount (a part is fine) goes against that account's plan for today
       try {
@@ -6352,18 +6337,21 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
       detail: { did: logCode, rec: row._fc_code, amt: amt, sug: sug, shares: Number(sharesBox.value) || null, price: Number(pxBox.value) || null } });
     after();
   });
-  const skip = once(async () => { close(); await inlineAction(sym, 'SKIPPED', { noAsk: true }); _pushUndo(sym, null); after(); });
-  const snooze = once(async () => { const d = document.getElementById('rapSnz').value || null; close(); await inlineAction(sym, 'SNOOZED', { noAsk: true, snoozeUntil: d }); _pushUndo(sym, null); after(); });
-  document.getElementById('rapSnzIcon').onclick = snooze;
-  ov.querySelectorAll('.rap-chip').forEach(b => { b.onclick = () => { document.getElementById('rapSnz').value = snzDate(b.dataset.snz); snooze(); }; });
-  if (host) {
-    amtBox.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); done(); } };
-  } else {
-    document.getElementById('rapDone').onclick = done;
-    document.getElementById('rapSkip').onclick = skip;
-    document.getElementById('rapDone').focus();              // Enter = Done
-  }
-  return { done, skip, snooze };
+  const needAcct = () => {                                   // Skip / Snooze belong to an account too
+    if (acctNow()) return false;
+    showStatus('Pick an account first', 'error');
+    const sel = document.getElementById('rapAcct'); if (sel) { sel.classList.add('rap-need'); sel.focus(); }
+    return true;
+  };
+  const skip = once(async () => { const acct = acctNow(); if (needAcct()) return; await inlineAction(sym, 'SKIPPED', { noAsk: true, account: acct }); _pushUndo(sym, null, acct); after(); });
+  const snooze = d => once(async () => { const acct = acctNow(); if (needAcct()) return; await inlineAction(sym, 'SNOOZED', { noAsk: true, account: acct, snoozeUntil: d }); _pushUndo(sym, null, acct); after(); })();
+  document.getElementById('rapSnzIcon').onclick = () => snooze(null);      // until the call changes
+  amtBox.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); done(); } };
+  // 2026-12-17, user: Skip and Snooze sit on the card above the reset line. Snooze = today only.
+  const snoozeToday = () => snooze(snzToday());
+  document.getElementById('fcSkipBtn').onclick = skip;
+  document.getElementById('fcSnzBtn').onclick = snoozeToday;
+  return { done, skip, snooze: snoozeToday };
 }
 // 2026-12-15, user: Undo in Focus mode. Takes back the last Done / Skip / Snooze (and the amount booked against the account's plan) so the
 // stock is back at its recommendation. Several clicks undo one after another, newest first.
@@ -6418,23 +6406,26 @@ async function inlineAction(sym, action, opts) {
   const payload = { as_of_date: asOf, user_action: userAction,
                     action_code: actionCode, user_notes: 'inline' };
   if (opts.snoozeUntil) payload.snooze_until = opts.snoozeUntil;
-  if (opts.account && userAction === 'DONE') payload.account = opts.account;      // 2026-12-15, user: every Done is stored with its account
+  if (opts.account && userAction !== 'OVERRIDDEN') payload.account = opts.account;      // 2026-12-15, user: every Done is stored with its account
   try {
     await fetchJson('/api/actionable/' + encodeURIComponent(sym) + '/action', {
       method: 'POST', body: JSON.stringify(payload),
     });
     // Mark row visually acted; keep in grid until next reload.
-    if (row) row._rowActed = true;
+    // 2026-12-17: a Skip / Snooze for one account marks only that account's line
+    const one = !!opts.account && (userAction === 'SKIPPED' || userAction === 'SNOOZED');
+    if (row && one) row.acct_state = Object.assign({}, row.acct_state, { [opts.account]: userAction });
+    if (row && !one) row._rowActed = true;
     if (row && userAction === 'DONE') {
       row.last_user_action = 'DONE'; row.done_today = true; row.done_account = opts.account || null;
       row.done_accounts = Array.from(new Set((row.done_accounts || []).concat(opts.account || '*')));   // moves it to "actioned" at once
       if (opts.account && opts.detail) row.done_detail = Object.assign({}, row.done_detail, { [opts.account]: opts.detail });
     }
-    if (row && userAction === 'SKIPPED') row.last_user_action = 'SKIPPED';
-    if (row && userAction === 'SNOOZED') row._snoozed = true;
+    if (row && !one && userAction === 'SKIPPED') row.last_user_action = 'SKIPPED';
+    if (row && !one && userAction === 'SNOOZED') row._snoozed = true;
     // Redraw so the Done row shows dimmed with its Done tag.
     renderGrid();
-    showStatus(`${action}: ${sym}`, 'success', 2500);
+    showStatus(`${action === 'SNOOZED' ? 'HIDDEN' : action}: ${sym}`, 'success', 2500);
   } catch (e) {
     showStatus(`${action} failed: ${e.message}`, 'error');
   }
@@ -6460,11 +6451,18 @@ function _buyFor(r, set) {
 function _newAddFor(r, set) {
   return (r.account_sizes || []).some(a => set.has(a.name) && !_heldIn(r, new Set([a.name])) && _acctTradeAmt(a, 'buy') > 0);
 }
-function _focusOpen(l) { return !l.row._snoozed && l.row.last_user_action !== 'SKIPPED'; }
+function _focusOpen(l) {
+  if (l.row._snoozed || l.row.last_user_action === 'SKIPPED') return false;
+  const by = l.row.acct_state || {};                     // Skip / Snooze per account
+  const names = l.account ? [l.account] : _pickedAccountShort() ? [_pickedAccountShort()] : Array.from(_focusAcctSet());
+  return !(names.length ? names : Object.keys(by)).some(n => by[n]);
+}
 function _focusLines() {
   const set = _focusAcctSet(), seen = new Set();
-  return state.actionLines.filter(l => {
-    if (!_focusOpen(l)) return false;
+  const at = state.focusStart;                              // the row whose Done button opened the card is always in the list
+  return state.gridLines.filter(l => {
+    if (at && l.row.tos_symbol === at.sym && l.account === at.acct) { seen.add(l.row); return true; }
+    if (!l.act || !_focusOpen(l)) return false;
     if (l.account) { if (set.size && !set.has(l.account)) return false; }
     else if (seen.has(l.row) || (set.size && !_buyFor(l.row, set) && !_newAddFor(l.row, set))) return false;     // a New add already listed under an account
     seen.add(l.row);
@@ -6486,11 +6484,21 @@ document.addEventListener('click', (e) => {
   if (set.has(c.dataset.acct)) set.delete(c.dataset.acct); else set.add(c.dataset.acct);
   try { localStorage.setItem('actFocusAccts', JSON.stringify(Array.from(set))); } catch (_) { /* optional */ }
   state.focusIdx = 0;
+  state.focusStart = null;
   _renderFocusCard();
 });
 
-function openFocusMode() {
+function openFocusMode(sym, acct) {
+  // 2026-12-17, user: from a row's Done button the card starts on that row; from the Focus button, at the top
+  state.focusStart = null;
   state.focusIdx = 0;
+  if (typeof sym === 'string') {
+    const line = state.gridLines.find(l => l.row.tos_symbol === sym && l.account === (acct || '')) || state.gridLines.find(l => l.row.tos_symbol === sym);
+    if (line) {
+      state.focusStart = { sym, acct: line.account };
+      state.focusIdx = Math.max(0, _focusLines().indexOf(line));
+    }
+  }
   $('fcUndoBtn').disabled = !state.undoStack.length;
   $('focusBackdrop').classList.add('open');      // open first: the Action panel's charts need a visible size
   _renderFocusCard();
@@ -6517,6 +6525,7 @@ function _showFocusSide(row, into) {
 
 function closeFocusMode() {
   _clearFocusRow();
+  state.focusStart = null;
   state.newAddAcct = '';          // 2026-12-16, user: Focus asks for the new-add account again next time
   $('focusBackdrop').classList.remove('open');
   _releaseSidePop();
@@ -6545,7 +6554,7 @@ function _renderFocusNotes() {
   if (pa) {
     const was = (typeof actionDisplay === 'function' && actionDisplay(pa.call_code).label) || pa.call_code;
     const now = finalCall(r).label || r.final_code || '';
-    el.innerHTML += `<div style="flex-basis:100%;font-size:11px;color:#b45309;">${pa.user_action === 'SKIPPED' ? 'Skipped' : pa.user_action === 'SNOOZED' ? 'Snoozed' : 'Done'} earlier on ${escapeHtml(was)} &middot; call is now ${escapeHtml(now)}</div>`;
+    el.innerHTML += `<div style="flex-basis:100%;font-size:11px;color:#b45309;">${pa.user_action === 'SKIPPED' ? 'Skipped' : pa.user_action === 'SNOOZED' ? 'Hidden' : 'Done'} earlier on ${escapeHtml(was)} &middot; call is now ${escapeHtml(now)}</div>`;
     el.style.flexWrap = 'wrap';
   }
 }
@@ -6598,6 +6607,7 @@ function _renderFocusCard() {
   // 2026-12-14, user: the card carries the Done popup's own fields (call, action, amount, account), no second popup.
   const side = finalCall(r).side;
   state.focusForm = _openRowActPopup(r.tos_symbol, line.account || (ActLayout.heldAccounts(r).length ? _focusAccountFor(r, side) : ''), () => {
+    state.focusStart = null;                        // actioned: it now follows the normal Focus rules
     state.focusIdx = Math.max(0, Math.min(state.focusIdx, _focusLines().length - 1));
     _renderFocusCard();
   }, $('fcForm'));
@@ -7688,7 +7698,7 @@ function initLtBulk() {
   const names = a => a.length ? a.join(', ') : 'none';
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (pop.style.display === 'block') { close(); return; }
+    if (pop.style.display === 'block') { return; }
     pop.innerHTML = `<div class="cp-title">&#128301; Add a long-term note to many stocks</div>
       <textarea id="ltbSyms" placeholder="Stocks: DHI, RCL, HD ... (commas, spaces or one per line)"></textarea>
       <div style="display:flex;gap:6px;margin:6px 0;">
@@ -8211,7 +8221,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   // focus card → click-popovers) + focus-mode rapid-triage keys (U8). A
   // single delegated listener — no per-open/close attach/detach.
   document.addEventListener('keydown', (e) => {
-    if (document.getElementById('rowActPop')) return;      // the Done popup is on top: it takes the keys
     if (e.key === 'Escape') {
       if (_cpSym || _wpSym) { closeConvictionPop(); closeWatchPop(); return; }   // the note / watch form closes first, not Focus mode
       _closeClickPops();
@@ -8315,18 +8324,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   // kept — Focus Mode (focusAdvance) still calls it.
   $('actBody').addEventListener('click', (e) => {
     const rab = e.target.closest('.row-act-btn');
-    if (rab) { e.stopPropagation(); _openRowActPopup(rab.dataset.sym, rab.dataset.acct); return; }
+    if (rab) { e.stopPropagation(); openFocusMode(rab.dataset.sym, rab.dataset.acct); return; }
   });
 
   // Focus mode
   $('focusModeBtn').addEventListener('click', openFocusMode);
   $('fcX').addEventListener('click', closeFocusMode);
   $('fcDoneBtn').addEventListener('click', () => focusAdvance('DONE'));
-  $('fcSkipBtn').addEventListener('click', () => focusAdvance('SKIPPED'));
   $('fcUndoBtn').addEventListener('click', focusUndo);
   $('fcNextBtn').addEventListener('click', () => focusAdvance(null));
   $('fcPrevBtn').addEventListener('click', focusPrev);
-  $('fcCloseBtn').addEventListener('click', closeFocusMode);
 
   // ── Filter zone wire-ups ────────────────────────────────────────────────────
   const sideEl = $('sideFilter');

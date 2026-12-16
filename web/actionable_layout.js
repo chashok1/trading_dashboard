@@ -82,7 +82,7 @@
       const accts = ownedIn(r, o.picked);
       // a planned buy of a stock the account does not own: a buy once the call is a buy, else it waits with that account's holds
       const buying = Object.keys(planned).filter(a => planned[a].includes(r.tos_symbol) && !accts.includes(a)
-        && (!o.picked || a === o.picked));
+        && (!o.picked || a === o.picked) && !(o.snoozed && o.snoozed(r, a)));
       // 2026-12-16, user: once the call is a buy, the planned buy is a buy for that account; until then it waits with the holds
       const doneAt = a => !!o.doneIn && o.doneIn(r, a);
       const buyCall = sideOf(String(o.codeOf(r) || '').toUpperCase()) === 'buy';
@@ -91,6 +91,7 @@
         else bucket(holds, a).push({ row: r, account: a, warn: null, side: 'hold', planned: true });
       }
       if (!accts.length) {
+        if (o.picked && o.snoozed && o.snoozed(r, o.picked)) continue;    // snoozed for the picked account
         // a new add marked Done for an account is listed in that account's "actioned" section
         const doneNamed = o.doneIn ? (o.doneAccounts ? o.doneAccounts(r) : []).filter(a => a !== '*' && !buying.includes(a) && (!o.picked || a === o.picked)) : [];
         if (doneNamed.length) { for (const a of doneNamed) bucket(top, a).push({ row: r, account: a, warn: null, side: 'buy', done: true }); continue; }
@@ -104,6 +105,7 @@
       const code = String(o.codeOf(r) || '').toUpperCase();
       for (const acct of accts) {
         if (o.picked && acct !== o.picked) continue;
+        if (o.snoozed && o.snoozed(r, acct)) continue;      // 2026-12-17: Snooze is per account
         const warn = warnFor((o.entries || {})[r.tos_symbol], acct, code);
         let side = sideOf(code);
         if (side === 'hold' && warn) side = warn.side;      // a hold with a warning stays with the sells and buys

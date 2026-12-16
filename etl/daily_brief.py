@@ -221,6 +221,11 @@ def held_line(pos: dict, row: Optional[dict], entry: Optional[dict], anchor: dat
     if row.get("last_user_action") == "DONE" and row.get("done_today") and group != "hold" and ("*" in done_accts or acct in done_accts):
         return {"symbol": sym, "group": group, "top": "zero", "code": code, "action": "Done",
                 "held": _money(held), "act": act, "row": row, "notes": []}
+    # 2026-12-17: Skip / Snooze are per account
+    mine = (row.get("acct_state") or {}).get(acct)
+    if mine and group != "hold":
+        return {"symbol": sym, "group": group, "top": "zero", "code": code, "action": "Hidden" if mine == "SNOOZED" else mine.capitalize(),
+                "held": _money(held), "act": act, "row": row, "notes": []}
     # 2026-12-13, user: a sell / buy with $0 for this account is listed apart ("Nothing to do"), as on the grid
     if top in ("sell", "buy") and not warned and size and size.get("computed") is not False and not _num(size.get(top)):
         top = "zero"
