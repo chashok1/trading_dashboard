@@ -100,22 +100,23 @@ def test_zero_amount_rows_get_their_own_section_per_account_unless_todays_action
     assert _group_order(full=["A:SEL"]) == ["act:A", "zero:A", "hold:A", "act:B", "hold:B", "new"]
 
 
-def test_a_stock_marked_done_for_an_account_goes_last_in_that_accounts_nothing_to_do_section():
+def test_a_stock_marked_done_for_an_account_goes_to_that_accounts_actioned_section():
     out = _build(full=["A:SEL"], done=["A:BUY"])
-    assert out["zero"]["zero:A"] == ["SEL", "BUY"]            # the $0 row first, the Done row after it
+    assert out["done"] == {"done:A": ["BUY"]}
+    assert out["zero"] == {"zero:A": ["SEL"]}
     assert out["act"] == {"act:B": ["SEL", "WRN"]}            # BUY was A's only open row left in the main list besides none
-    assert _group_order(done=["A:BUY"]) == ["act:A", "zero:A", "hold:A", "act:B", "hold:B", "new"]
+    assert _group_order(done=["A:BUY"]) == ["act:A", "done:A", "hold:A", "act:B", "hold:B", "new"]
 
 
 def test_done_in_one_account_leaves_the_same_stock_open_in_the_other():
     out = _build(done=["A:SEL"])
-    assert out["zero"] == {"zero:A": ["SEL"]}
+    assert out["done"] == {"done:A": ["SEL"]}
     assert "SEL" in out["act"]["act:B"]
 
 
-def test_a_done_new_add_moves_to_the_nothing_to_do_section_of_its_account():
+def test_a_done_new_add_moves_to_the_actioned_section_of_its_account():
     out = _build(done=["B:MORE"])
-    assert out["zero"] == {"zero:B": ["MORE"]}
+    assert out["done"] == {"done:B": ["MORE"]}
     assert "MORE" not in out["new"]["new"]
 
 

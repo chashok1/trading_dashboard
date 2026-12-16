@@ -1087,6 +1087,7 @@ def get_actionable(
     my_list_only: bool = Query(False),
     show_acted: bool = Query(False),
     show_suppressed: bool = Query(False),
+    keep_acted: bool = False,   # keep Done and Skipped rows (the grid lists them); plain default so direct callers get False
 ):
     d = _resolve_date(date)
     where = ["a.as_of_date = :d"]
@@ -1488,7 +1489,8 @@ def get_actionable(
             d_["last_user_action"] = None
             d_["done_today"] = False
             d_["done_accounts"] = []
-        if not show_acted and d_.get("last_user_action") in ("DONE", "SKIPPED", "OVERRIDDEN"):
+        _hide = ("OVERRIDDEN",) if keep_acted else ("DONE", "SKIPPED", "OVERRIDDEN")
+        if not show_acted and d_.get("last_user_action") in _hide:
             continue
         snooze = d_.get("snooze_until")
         if not show_acted and d_.get("last_user_action") == "SNOOZED" and (snooze is None or snooze >= d):
@@ -1569,9 +1571,10 @@ def get_actionable_http(
     my_list_only: bool = Query(False),
     show_acted: bool = Query(False),
     show_suppressed: bool = Query(False),
+    keep_acted: bool = Query(False),
 ):
     # 2026-12-15: ~9 MB of rows -- FastAPI's generic encoder spent ~1.2 s on them; plain json.dumps with a type hook is ~5x faster.
-    out = get_actionable(date, action, category, my_list_only, show_acted, show_suppressed)
+    out = get_actionable(date, action, category, my_list_only, show_acted, show_suppressed, keep_acted)
     return Response(content=json.dumps(out, default=_json_default, separators=(",", ":")), media_type="application/json")
 
 @router.get("/api/portfolio/beta-map")

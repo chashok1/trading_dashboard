@@ -60,7 +60,7 @@
   }
 
   /* rows: already filtered and sorted. o: {codeOf(r), qualifies(r), picked: account short name or '',
-   * doneIn(r, account): true when the stock was marked Done today for that account (optional; such rows go last in that account's 'zero' section),
+   * doneIn(r, account): true when the stock was marked Done today for that account (optional; such rows go in a closed 'done' (actioned) section of that account),
    * noRoom(r, account, side): true when this account's amount is $0 (optional; such rows go in a closed 'zero' section),
    * planned: {account: [symbols with a planned buy]}, show: {sell, buy, neu, hold} (a part shows unless false), entries: todaysEntries(), unrated: [{account, symbol, value}]}.
    * Returns [{key, groups: [{key, title, items: [{row, account, warn, side, other}], unrated: []}]}]. */
@@ -84,7 +84,7 @@
         else bucket(holds, a).push({ row: r, account: a, warn: null, side: 'hold', planned: true });
       }
       if (!accts.length) {
-        // a new add marked Done for an account is listed in that account's "nothing to do" section
+        // a new add marked Done for an account is listed in that account's "actioned" section
         const doneNamed = o.doneIn ? (o.doneAccounts ? o.doneAccounts(r) : []).filter(a => a !== '*' && !buying.includes(a) && (!o.picked || a === o.picked)) : [];
         if (doneNamed.length) { for (const a of doneNamed) bucket(top, a).push({ row: r, account: a, warn: null, side: 'buy', done: true }); continue; }
         if (isNewAdd(r, o)) adds.push({ row: r, account: '', warn: null, side: 'buy' });
@@ -113,24 +113,29 @@
     // (Section keys repeat: one 'act' and one 'hold' section per account; every consumer goes by key, never by position.)
     // 2026-12-13, user: a sell or buy this account has $0 to do on goes in its own closed section. A row that Today's
     // actions disagrees with stays in the main list.
-    // 2026-12-15, user: a stock marked Done for this account goes there too, after the $0 rows
-    const idle = (a, i) => !!i.done || (!!o.noRoom && !i.warn && o.noRoom(i.row, a, i.side));
+    // 2026-12-16, user: a stock marked Done for this account has its own closed "actioned" section, above the $0 one
+    const idle = (a, i) => !!o.noRoom && !i.warn && o.noRoom(i.row, a, i.side);
+    const actionedFor = a => {
+      const items = (top[a] || []).filter(i => i.done && show(i.side)).concat(show('hold') ? (holds[a] || []).filter(i => i.done) : []);
+      return items.length ? [{ key: 'done:' + a, title: a, items: items, unrated: [] }] : [];
+    };
     const actFor = (a, wantIdle) => {
       const g = {
         key: (wantIdle ? 'zero:' : 'act:') + a, title: a, unrated: [],
         items: ['sell', 'buy'].filter(show).reduce((all, s) => {
-          const part = (top[a] || []).filter(i => i.side === s && idle(a, i) === wantIdle);
+          const part = (top[a] || []).filter(i => i.side === s && !i.done && idle(a, i) === wantIdle);
           return all.concat(s === 'buy' ? prefFirst(part, i => String(o.codeOf(i.row) || '').toUpperCase(), isPref) : part);
         }, []),
       };
-      if (wantIdle) g.items = g.items.filter(i => !i.done).concat(g.items.filter(i => i.done));
       return g.items.length ? [g] : [];
     };
     const names = Array.from(new Set(Object.keys(top).concat(Object.keys(holds), Object.keys(unrated)))).sort();
     for (const a of names) {
       section('act', actFor(a, false));
+      section('done', actionedFor(a));
       section('zero', actFor(a, true));
-      if (show('hold') && (holds[a] || unrated[a])) section('hold', [{ key: 'hold:' + a, title: a, items: holds[a] || [], unrated: unrated[a] || [] }]);
+      const held = (holds[a] || []).filter(i => !i.done);
+      if (show('hold') && (held.length || unrated[a])) section('hold', [{ key: 'hold:' + a, title: a, items: held, unrated: unrated[a] || [] }]);
     }
     if (show('neu')) {
       const rank = i => { const n = NEW_ORDER[String(o.codeOf(i.row) || '').toUpperCase()]; return n === undefined ? 9 : n; };

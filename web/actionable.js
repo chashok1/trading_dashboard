@@ -87,7 +87,7 @@ const state = {
   unrated: [],               // holdings with no row (e.g. mutual funds), from /api/actionable/unrated
   acctHeader: {},            // per account: cash, plan limits and planned trades, from /api/builder/header
   acctChange: {},            // per account: today's change in $, from /api/portfolio/summary
-  actionRows: [],            // Sells and buys + real New adds (Focus mode)
+  actionLines: [],           // Sells, buys and New adds as {row, account}, in grid order (Focus mode)
   current: null,
   sourceMethods: {},   // source_code -> base_weight_method (Metric-column sort)
   mySymbols: new Set(), // 2026-09-13: upper-cased tos_symbol set from ref_my_stocks
@@ -1743,6 +1743,7 @@ async function loadActionable(opts) {
   if (!state.filters.show_hidden) {
     params.append('show_suppressed', 'true');
   }
+  params.append('keep_acted', 'true');   // 2026-12-16, user: Done rows fill "actioned", Skipped rows stay in place; Snoozed stays hidden
   try {
     const dateParam = state.date ? `?date=${encodeURIComponent(state.date)}` : '';
     // 2026-12-15, user: faster load. The sector-ETF / volatility-zone lookup (macro-areas) and the unrated list are not needed to draw
@@ -2141,6 +2142,7 @@ function _passesElseRules(r) {
   if (f.act_only || f.plan_only || f.watchlist_only) return true;     // these pick their own rows
   if (ActLayout.heldAccounts(r).length || ActLayout.isNewAdd(r, { qualifies: _isTradeModeQualifyingBuyLoose })) return true;
   if (_plannedBuy(r.tos_symbol)) return true;
+  if (r.last_user_action === 'SKIPPED' || (r.done_accounts || []).some(a => a !== '*')) return true;
   if (!f.show_hidden && _hiddenReason(r)) return false;
   if (f.actionable_only) {
     const a = _chipAction(r);
@@ -5514,7 +5516,6 @@ function renderGrid() {
     emptyEl.style.display = sections.length === 0 ? 'block' : 'none';
     if (sections.length === 0) emptyEl.innerHTML = _emptyStateHtml();
   }
-  state.actionRows = ActLayout.rowsIn(sections, ['act', 'new'], i => !i.other);
   if (state.sort.key === '_a_plan') {
     const rank = i => (i.side === 'sell' ? 0 : 1);        // sells stay above buys
     for (const g of sections.filter(x => x.key !== 'new').flatMap(x => x.groups)) {
@@ -5522,6 +5523,10 @@ function renderGrid() {
       g.items.sort((p, q) => rank(p) - rank(q) || (val(p) - val(q)) * state.sort.dir);
     }
   }
+
+  // 2026-12-16, user: Focus follows the grid -- one card per line, top to bottom (read after the sort above).
+  state.actionLines = sections.filter(s => s.key === 'act' || s.key === 'new')
+    .flatMap(s => s.groups.flatMap(g => g.items.filter(i => !i.other).map(i => ({ row: i.row, account: i.account || '' }))));
 
   // Cached so copySymbols() can copy exactly what's on screen right now.
   const visible = new Set(), summed = new Set();
@@ -5588,7 +5593,7 @@ function _groupOpen(key, section) {
   if (state.secOpen[key] !== undefined) return state.secOpen[key];
   if (section === 'act' || section === 'new') return true;
   const f = state.filters;
-  if (section === 'zero') {                 // $0 rows stay closed unless the user is looking for particular stocks
+  if (section === 'zero' || section === 'done') {   // actioned and $0 rows stay closed unless the user is looking for particular stocks
     return !!(f.symbol_search || (f.symbols_multi && f.symbols_multi.length) || f.watch_only || f.act_only || f.plan_only);
   }
   const holdOnly = f.chk_hold && !f.chk_sell && !f.chk_buy && !f.chk_new;
@@ -5611,10 +5616,9 @@ function _bandRowEl(html, cssText) {
 function _groupRowEl(g, section, open, summary) {
   const count = side => g.items.filter(i => i.side === side).length;
   let counts;
-  if (section === 'act' || section === 'zero') {
-    const nDone = g.items.filter(i => i.done).length;
-    counts = section === 'zero'
-      ? [(g.items.length - nDone) ? (g.items.length - nDone) + ' $0' : '', nDone ? nDone + ' done' : ''].filter(Boolean).join(' · ')
+  if (section === 'act' || section === 'zero' || section === 'done') {
+    counts = section === 'done' ? String(g.items.length)
+      : section === 'zero' ? g.items.length + ' $0'
       : [['sell', 'sell'], ['buy', 'buy']].filter(([s]) => count(s)).map(([s, w]) => `${count(s)} ${w}`).join(' · ');
   } else if (section === 'new') {
     const others = g.items.filter(i => i.other).length;
@@ -5626,7 +5630,7 @@ function _groupRowEl(g, section, open, summary) {
     // width:0 + min-width:100% keeps a long header line from widening the table
     `<div style="display:flex;align-items:center;width:0;min-width:100%;"><span style="flex:none;">`
     + `<span style="display:inline-block;width:14px;">${open ? '&#9660;' : '&#9654;'}</span>`
-    + `${escapeHtml(g.title)}${section === 'hold' ? ' holds' : section === 'zero' ? ' &ndash; nothing to do' : ''} <span style="font-weight:400;color:#64748b;">(${counts})</span></span>`
+    + `${escapeHtml(g.title)}${section === 'hold' ? ' holds' : section === 'zero' ? ' &ndash; nothing to do' : section === 'done' ? ' &ndash; actioned' : ''} <span style="font-weight:400;color:#64748b;">(${counts})</span></span>`
     + (summary || '')
     + `<button type="button" class="grp-copy-btn" style="flex:none;margin-left:auto;cursor:pointer;border:1px solid #cbd5e1;`
     + `background:#fff;border-radius:3px;font-size:11px;padding:0 5px;" title="Copy the symbols in this section">&#10697;</button></div>`,
@@ -6229,7 +6233,8 @@ async function focusUndo() {
   await loadActionable({ preserveState: true });
   const open = $('focusBackdrop').classList.contains('open');
   if (open) {
-    const i = _focusRows().findIndex(r => r.tos_symbol === u.sym);
+    const lines = _focusLines(), at = lines.findIndex(l => l.row.tos_symbol === u.sym && l.account === u.doneAcct);
+    const i = at >= 0 ? at : lines.findIndex(l => l.row.tos_symbol === u.sym);
     if (i >= 0) state.focusIdx = i;
     _renderFocusCard();
   }
@@ -6269,7 +6274,12 @@ async function inlineAction(sym, action, opts) {
     });
     // Mark row visually acted; keep in grid until next reload.
     if (row) row._rowActed = true;
-    if (row && userAction === 'DONE') { row.last_user_action = 'DONE'; row.done_today = true; row.done_account = opts.account || null; }
+    if (row && userAction === 'DONE') {
+      row.last_user_action = 'DONE'; row.done_today = true; row.done_account = opts.account || null;
+      row.done_accounts = Array.from(new Set((row.done_accounts || []).concat(opts.account || '*')));   // moves it to "actioned" at once
+    }
+    if (row && userAction === 'SKIPPED') row.last_user_action = 'SKIPPED';
+    if (row && userAction === 'SNOOZED') row._snoozed = true;
     // Redraw so the Done row shows dimmed with its Done tag.
     renderGrid();
     showStatus(`${action}: ${sym}`, 'success', 2500);
@@ -6293,9 +6303,17 @@ function _buyFor(r, set) {
   return Array.from(set).some(a => ((state.acctHeader && state.acctHeader[a] && state.acctHeader[a].lines) || [])
     .some(l => l.side === 'BUY' && l.sym === r.tos_symbol));
 }
-function _focusRows() {
-  const set = _focusAcctSet();
-  return state.actionRows.filter(r => !r._rowActed && (!set.size || _heldIn(r, set) || _buyFor(r, set)));
+// A Done line has already left these sections for "actioned"; Skipped and Snoozed stocks are passed over.
+function _focusOpen(l) { return !l.row._snoozed && l.row.last_user_action !== 'SKIPPED'; }
+function _focusLines() {
+  const set = _focusAcctSet(), seen = new Set();
+  return state.actionLines.filter(l => {
+    if (!_focusOpen(l)) return false;
+    if (l.account) { if (set.size && !set.has(l.account)) return false; }
+    else if (seen.has(l.row) || (set.size && !_buyFor(l.row, set))) return false;     // a New add already listed under an account
+    seen.add(l.row);
+    return true;
+  });
 }
 function _renderFocusAccts() {
   const el = $('fcAccts');
@@ -6353,7 +6371,7 @@ function closeFocusMode() {
 }
 
 // 2026-12-15, user: long-term note and watch buttons on the Focus card. They open the grid's own forms (above the overlay).
-function _focusCurrentRow() { return _focusRows()[state.focusIdx] || null; }
+function _focusCurrentRow() { const l = _focusLines()[state.focusIdx]; return l ? l.row : null; }
 function _renderFocusNotes() {
   const el = $('fcNotes');
   const r = _focusCurrentRow();
@@ -6393,10 +6411,10 @@ function _focusAccountFor(r, side) {
 }
 
 function _renderFocusCard() {
-  const rows = _focusRows();
+  const lines = _focusLines();
   _renderFocusAccts();
-  if (!rows.length) {
-    if (_focusAcctSet().size && state.actionRows.some(r => !r._rowActed)) {      // rows exist, just not for the ticked accounts: stay open so the ticks can change
+  if (!lines.length) {
+    if (_focusAcctSet().size && state.actionLines.some(_focusOpen)) {      // rows exist, just not for the ticked accounts: stay open so the ticks can change
       $('fcProg').textContent = '0 of 0';
       $('fcSym').textContent = '—';
       $('fcNotes').innerHTML = '';
@@ -6409,35 +6427,33 @@ function _renderFocusCard() {
     showStatus('All done! No more rows.', 'success', 3000);
     return;
   }
-  if (state.focusIdx >= rows.length) state.focusIdx = rows.length - 1;
-  const r = rows[state.focusIdx];
-  $('fcProg').textContent = `${state.focusIdx + 1} of ${rows.length}`;
+  if (state.focusIdx >= lines.length) state.focusIdx = lines.length - 1;
+  const line = lines[state.focusIdx], r = line.row;
+  $('fcProg').textContent = `${state.focusIdx + 1} of ${lines.length}`;
   $('fcSym').textContent = r.tos_symbol || '';
   _renderFocusNotes();
   // 2026-12-14, user: the card carries the Done popup's own fields (call, action, amount, account), no second popup.
   const side = finalCall(r).side;
-  state.focusForm = _openRowActPopup(r.tos_symbol, _focusAccountFor(r, side), () => {
-    state.focusIdx = Math.max(0, Math.min(state.focusIdx, _focusRows().length - 1));
+  state.focusForm = _openRowActPopup(r.tos_symbol, line.account || _focusAccountFor(r, side), () => {
+    state.focusIdx = Math.max(0, Math.min(state.focusIdx, _focusLines().length - 1));
     _renderFocusCard();
   }, $('fcForm'));
   _showFocusSide(r);
 }
 
 function focusAdvance(action) {
-  const rows = _focusRows();
-  if (!rows.length) return;
-  const r = rows[state.focusIdx];
+  if (!_focusLines().length) return;
   if (action) {                  // the card's own fields do the work (amount, account, snooze date)
     const f = state.focusForm;
     if (f) (action === 'DONE' ? f.done : action === 'SKIPPED' ? f.skip : f.snooze)();
   } else {
-    state.focusIdx = Math.min(state.focusIdx + 1, _focusRows().length - 1);
+    state.focusIdx = Math.min(state.focusIdx + 1, _focusLines().length - 1);
     _renderFocusCard();
   }
 }
 
 function focusPrev() {
-  if (!_focusRows().length) return;
+  if (!_focusLines().length) return;
   state.focusIdx = Math.max(0, state.focusIdx - 1);
   _renderFocusCard();
 }
