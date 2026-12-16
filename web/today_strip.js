@@ -25,7 +25,7 @@
   function levelText(c) {
     if (c.bp != null && c.pct == null) return num(c.level, 2) + '%';   // 2Y / 10Y / 30Y yields
     var dec = c.level >= 1000 ? 0 : 2;
-    if (c.sym === '/GC' || c.sym === '/CL') return '$' + num(c.level, dec);
+    if (c.sym === '/GC' || c.sym === '/CL' || c.sym === '/HG') return '$' + num(c.level, dec);
     if (c.sym === '/BTC') return '$' + num(c.level, 0);
     if (c.sym === '/6J') return num(c.level, 5);   // yen future quotes in fractions of a dollar
     return num(c.level, dec);
@@ -172,7 +172,7 @@
     while (row2.length < 12) row2.push(no);
     // Line 3 shares the grid: Sct + FX in column 1, the sectors and style chips start in column 2, so the first sector chip (Enrg) lines up with S&P / VIX above.
     var sl = sectorLine(d);
-    var row3 = '<span class="ts-pair">' + sl.pair + '</span><span class="ts-chips ts-sectors ts-srest">' + sl.secs + '<span class="ts-br" hidden></span>' + sl.factors + '</span>';   // sectors, then styles (2026-11-13, user: the Book chip moved to the Outlook changes card, after "+N more")
+    var row3 = '<span class="ts-pair">' + sl.pair + '</span><span class="ts-chips ts-sectors ts-srest">' + sl.secs + pc('Copper') + '<span class="ts-br" hidden></span>' + sl.factors + '</span>';   // sectors, Copper (placed under Oil / OVX by alignStyles), then styles (2026-11-13, user: the Book chip moved to the Outlook changes card, after "+N more")
     return '<div class="ts-trow ts-tgrid">' + row1.join('') + row2.join('') + row3 + '</div>';
   }
 
@@ -242,6 +242,14 @@
     if (!grid) return;   // the compact Actionable / Portfolio layout has no grid
     var find = function (root, nm) { return Array.prototype.filter.call(root.querySelectorAll('.ts-chip, .oc-chip2'), function (c) { var n = c.querySelector('.ts-nm, b'); return n && n.textContent === nm; })[0]; };
     var move = find(grid, 'MOVE'), def = find(grid.querySelector('.ts-srest') || grid, 'Def'), br = grid.querySelector('.ts-br');
+    // 2026-12-16, user: Copper sits on line 3 under Oil / OVX, same width. If the sector chips already run past that spot, it follows them.
+    var ovx = find(grid, 'OVX'), cu = find(grid.querySelector('.ts-srest') || grid, 'Copper');
+    if (ovx && cu) {
+      var o = ovx.getBoundingClientRect();
+      cu.style.marginLeft = ''; cu.style.width = o.width + 'px';
+      var cx = o.left - cu.getBoundingClientRect().left;
+      if (cx > 0.5) cu.style.marginLeft = cx + 'px';
+    }
     if (!move || !def) return;
     def.style.marginLeft = ''; if (br) br.hidden = true;
     var dx = move.getBoundingClientRect().left - def.getBoundingClientRect().left;

@@ -1141,6 +1141,7 @@
 
       <!-- Hedgeye action panel (TASK_100) — Top-5 / Real-Time Alerts / RR trend flips / stance -->
       <!-- 2026-11-13, user: Today panel sits directly above the Hedgeye signals panel (no gap); chips (same as the Dashboard) replace the old mini-tape ribbon; two compact lines, filled by web/today_strip.js -->
+      <style>#todayStripBand { padding-left: 0; padding-right: 0; } #todayStripBand .ts-trow { column-gap: 4px; } #todayStripBand .ts-trow > .oc-chip2 { padding-left: 1px; padding-right: 1px; } #todayStripBand .ts-trow > .ts-chip.mw-usd { padding-left: 2px; padding-right: 4px; }</style>
       <section class="ts-card act-today" id="todayStripBand" data-compact="1"><div id="todayStripBody"><div class="msr-loading">Loading&hellip;</div></div></section>
       <div id="hedgeyePanel" style="display:none; margin-bottom:6px;"></div>
 
@@ -1748,7 +1749,7 @@
   <script src="/static/actionable.js?v=20261216l"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261126a" defer></script>
-  <script src="/static/today_strip.js?v=20261204a" defer></script>
+  <script src="/static/today_strip.js?v=20261216a" defer></script>
   <script src="/static/sym_notes_toggle.js?v=20261113a" defer></script>
 <script src="/static/warning_badge.js"></script>
 <script src="/static/hedgeye_panel.js?v=20261210a" defer></script>
