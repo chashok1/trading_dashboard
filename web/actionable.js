@@ -5505,6 +5505,7 @@ function renderGrid() {
   const tb = $('actBody');
   tb.innerHTML = '';
   const sections = _layoutSections(state.rows);
+  state.lastSections = sections;       // for the Copy groups button
   const total = state.rows.length;
   $('rowCount').textContent = `${total} row${total === 1 ? '' : 's'}`;
   _updateColFilterChip();
@@ -6581,6 +6582,33 @@ async function copySymbols() {
   }
   if (done) showStatus(`Copied ${symbols.length} symbols`, 'success');
   else showStatus('Copy symbols failed: the browser blocked clipboard access', 'error');
+}
+
+// 2026-12-16, user: copy the symbols of the groups in screen order, closed groups too (the grid skips those). Account picked: that
+// account's buys and sells, nothing to do and holds. None picked: every group on screen in order, New adds last. Comma-separated.
+async function copyGroupsInOrder() {
+  const picked = _pickedAccountShort();
+  const groups = (state.lastSections || []).filter(sec => !picked || sec.key !== 'new')
+    .flatMap(sec => sec.groups.filter(g => !picked || g.title === picked));
+  const symbols = [];
+  for (const g of groups) {
+    for (const s of g.items.map(i => i.row && i.row.tos_symbol).concat((g.unrated || []).map(u => u.symbol))) {
+      if (s && !symbols.includes(s)) symbols.push(s);
+    }
+  }
+  if (!symbols.length) { showStatus('No symbols to copy', 'info'); return; }
+  const text = symbols.join(',');
+  let done = false;
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); done = true; } } catch (e) { /* fall back below */ }
+  if (!done) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); done = document.execCommand('copy'); document.body.removeChild(ta);
+    } catch (e) { done = false; }
+  }
+  if (done) showStatus(`Copied ${symbols.length} symbols (${picked ? picked + ': ' : ''}${groups.length} group${groups.length === 1 ? '' : 's'}, in order)`, 'success');
+  else showStatus('Copy failed: the browser blocked clipboard access', 'error');
 }
 
 // Email button: sends the evening daily brief now (etl/daily_brief.py) via
@@ -8087,6 +8115,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('exportCsvBtn').addEventListener('click', exportCsv);
   $('emailTradeModeBtn').addEventListener('click', emailTradeMode);
   $('copySymbolsBtn').addEventListener('click', copySymbols);
+  $('copyGroupsBtn').addEventListener('click', copyGroupsInOrder);
   initSourcePopover();
   initTodayPanel();   // TASK_153: "Today's actions" panel (click a line, show-all link, hide/show)
   // Row-check (bulk-select) — the per-row inline Act/Skip/Snooze buttons
