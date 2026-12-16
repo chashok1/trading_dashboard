@@ -4567,6 +4567,19 @@ function _groupName(b) {
   return short[b] || String(b || '').replace(/ favored \(Bull\)/, '') || 'Group';
 }
 function _acctWhy(b) { return b === 'Cash to spend' ? 'no cash' : (b === "The stock's own Max" ? 'own max' : String(b || '').replace(/ favored \(Bull\)/, '') + ' full'); }
+// 2026-12-15, user: a sell call on a stock this account does not own (it is held in another account). A line under "This stock" says so,
+// and flags it in amber when this account's plan wants to buy the stock. Information only: the Final Call is unchanged.
+function _notHeldCallNote(r, acct, x) {
+  const fc = finalCall(r);
+  const held = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0);
+  if (fc.side !== 'sell' || !held.length || held.some(h => h.name === acct)) return '';
+  const where = held.map(h => h.name).join(', ');
+  const clash = x && x.planned > 0;
+  const tip = _hoverAttr([acct + " doesn't own " + r.tos_symbol, 'The sell call applies to: ' + held.map(h => h.name + ' (' + Math.round(h.qty).toLocaleString() + ' sh)').join(', '),
+    ...(clash ? ["This account's plan has a planned buy of " + _planUsd(x.planned) + ', the opposite of the call'] : []), 'The Final Call is unchanged']);
+  return `<div style="font-size:10px;line-height:1.3;white-space:nowrap;color:${clash ? '#b45309' : '#64748b'};${clash ? 'font-weight:600;' : ''}" title="${tip}">`
+    + `${clash ? '&#9888; ' : ''}Call: ${escapeHtml(fc.label || actionText(fc) || 'Sell')} &middot; held in ${escapeHtml(where)}${clash ? ' &middot; plan buys' : ''}</div>`;
+}
 function _acctCellHtml(r, kind) {
   const acct = r._ctxAcct || state.acctRoom.short;     // the row's own account, else the picked one
   const dash = '<span style="color:#9ca3af">-</span>';
@@ -4589,7 +4602,7 @@ function _acctCellHtml(r, kind) {
     const done = (v, word) => v > 0 ? ' <span style="color:#9ca3af;font-size:9px" title="Marked Done today for ' + _planUsd(v) + ' (' + word + '); it clears when the positions file shows it">done ' + _planUsd(v) + '</span>' : '';
     const doneTxt = done(x.done_buy, 'bought') + done(x.done_sell, 'sold');
     const undo = acct === state.acctRoom.short && (x.done_buy > 0 || x.done_sell > 0) ? ' <a href="#" data-planundo="' + sym + '" style="font-size:9px;color:#9ca3af" title="Remove today\'s Done amounts for this stock">undo</a>' : '';
-    return _roomPlanHtml(x, doneTxt ? doneTxt + undo : '', d.value);
+    return _roomPlanHtml(x, doneTxt ? doneTxt + undo : '', d.value) + _notHeldCallNote(r, acct, x);
   }
   return dash;
 }
