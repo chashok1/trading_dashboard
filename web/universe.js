@@ -3372,6 +3372,8 @@
     // Realized/Trade-Trend/Risk Range) and far more; keeping both would
     // stack two floating boxes over the same hover gesture. Click still
     // navigates to the full Actionable screen.
+    // Right-click menu (Yahoo / Hedgeye) -- handled globally in _common.js via this attribute.
+    cell.attr('data-sym-cell', d => d.data.tos_symbol);
     cell.on('click', (evt, d) => { window.location.href = '/actionable?symbol=' + encodeURIComponent(d.data.tos_symbol); });
   }
 
