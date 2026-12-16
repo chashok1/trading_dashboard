@@ -2958,6 +2958,9 @@ function _doneDiff(d) {
   return '';
 }
 
+// The "vs ..." part takes the advised action's own colour (same as the Action button); the rest stays purple.
+function _doneDiffHtml(diff, rec) { return escapeHtml(diff).replace(/ vs .*$/, m => _actSpan(m, _actColor(rec))); }
+
 function _actionTagHtml(r, noOver) {
   const ai = r._actionInfo;
   const nl = String.fromCharCode(10);
@@ -2976,8 +2979,8 @@ function _actionTagHtml(r, noOver) {
     ].join(nl);
     return `<div class="action-tag" ${ai.doneOnly ? `data-done-undo="${escapeHtml(r.tos_symbol)}"${r._ctxAcct ? ` data-done-acct="${escapeHtml(r._ctxAcct)}"` : ''}` : ''} `
       + `style="margin-top:1px;font-size:9px;font-weight:700;color:#7c3aed;white-space:nowrap;${ai.doneOnly ? 'cursor:pointer;' : ''}" title="${escapeHtml(tip)}">`
-      + (diff && ai.doneOnly ? `${escapeHtml(diff)} ✎`            // did something else: that replaces the Done date
-         : `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${diff ? ' · ' + escapeHtml(diff) : ''}${ai.doneOnly ? ' ✎' : ''}`)
+      + (diff && ai.doneOnly ? `${_doneDiffHtml(diff, det.rec)} ✎`            // did something else: that replaces the Done date
+         : `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${diff ? ' · ' + _doneDiffHtml(diff, det.rec) : ''}${ai.doneOnly ? ' ✎' : ''}`)
       + (ai.over && !noOver ? `<br><span style="color:#b45309;">over max ${escapeHtml(ai.over)}</span>` : '')
       + `</div>`;
   }
