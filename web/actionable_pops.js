@@ -290,6 +290,7 @@ function _zeroWhy(a, side) {
   if (!a) return 'this account has no limits set';
   if (a.computed === false) return 'amounts are not calculated for this date yet';
   if (a.note === 'at or below minimum') return Number(a.held) < Number(a.min) ? 'holdings are below the minimum' : 'holdings are at the minimum';
+  if (a.note === 'small amount') return 'the amount is $500 or less';
   if (a.note === 'at maximum') return 'holdings are at the maximum';
   if (a.note === 'already at minimum or more') return 'holdings already meet the minimum';
   if (a.note === 'not held') return 'this account does not hold it';
@@ -2644,6 +2645,14 @@ function _moneyTip(row, a, d, x) {
   if (!d || d.state !== 'active') t.push('No active plan: cash and class / sector limits are not checked');
   return escapeHtml(t.map(s => '\u2022 ' + s).join('\n'));
 }
+// 2026-12-16, user: the call in plain words for this account, plus Today's actions' suggestion (Actionable screen only).
+function _plainWordsHtml(row, acct) {
+  if (typeof _todoParts !== 'function') return '';
+  const done = row.done_accounts || [];
+  if (done.includes('*') || done.includes(acct)) return '<span style="color:#94a3b8;">Done</span>';
+  const t = _todoParts(row, acct);
+  return escapeHtml(t.main) + (t.today ? `<div style="color:#b45309;">${escapeHtml(t.today)}</div>` : '');
+}
 function _actpopMoneyBody(row) {
   const side = finalCall(row).side;
   const picked = (typeof _pickedAccountShort === 'function') ? _pickedAccountShort() : '';
@@ -2656,7 +2665,7 @@ function _actpopMoneyBody(row) {
   if (!list.length) return '';
   const busy = list.filter(l => l.held > 0 || l.todo.active || l.a.name === picked);
   const cell = (html, style) => `<span style="padding:0 7px;${style || ''}">${html}</span>`;
-  const head = ['Account', 'Held', 'Min / Max / Unit', 'Plan', 'What to do'].map(h => cell(h, 'color:#94a3b8;font-size:9px;')).join('');
+  const head = ['Account', 'Held', 'Min / Max / Unit', 'Plan', 'What to do', 'In plain words'].map(h => cell(h, 'color:#94a3b8;font-size:9px;')).join('');
   const lines = (busy.length ? busy : list).map(l => {
     const { a, d, x, held, tol, todo } = l;
     const over = a.max > 0 ? held - a.max : 0;
@@ -2675,12 +2684,13 @@ function _actpopMoneyBody(row) {
       + c(a.max > 0 ? [a.min, a.max, a.unit].map(v => _moneyUsd(v)).join(' / ') : '-')
       + c(escapeHtml(plan), 'color:#64748b;')
       + c(`<b style="color:${todo.color};">${escapeHtml(todo.text)}</b>` + todo.notes.map(n => ` <span style="color:#64748b;">&middot; ${escapeHtml(n)}</span>`).join('')
-        + (done > 0 ? ` <span style="color:#94a3b8;">&middot; done ${_moneyUsd(done)}</span>` : ''));
+        + (done > 0 ? ` <span style="color:#94a3b8;">&middot; done ${_moneyUsd(done)}</span>` : ''))
+      + c(_plainWordsHtml(row, a.name));
   }).join('');
   // 2026-12-14, user: the stock type that sets these sizes (etl/size_class.py)
   const type = row.position_category
     ? `<div style="font-size:11px;color:#334155;margin-top:4px;"><span style="color:#94a3b8;">Stock type</span> <b>${escapeHtml(row.position_category)}</b></div>` : '';
-  return type + `<div style="display:grid;grid-template-columns:repeat(4,max-content) 1fr;column-gap:0;row-gap:1px;align-items:baseline;`
+  return type + `<div style="display:grid;grid-template-columns:repeat(5,max-content) 1fr;column-gap:0;row-gap:1px;align-items:baseline;`
     + `font-size:11px;color:#334155;white-space:nowrap;margin:4px 0;padding:4px 0;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">${head}${lines}</div>`;
 }
 function _actpopMoneyHtml(row) {

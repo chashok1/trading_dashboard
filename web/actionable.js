@@ -2008,13 +2008,8 @@ function matchesBaseFilters(r) {
     if (!_rowHasSource(r, state.filters.source)) return false;
     if (state.filters.side && _srcSide(r, state.filters.source) !== state.filters.side) return false;
   }
-  if (state.filters.account) {
-    const accts = r.held_accounts ? r.held_accounts.split(',').map(a => a.trim()) : [];
-    if (!accts.includes(state.filters.account)) {
-      // stocks no account holds yet stay visible (listed under New adds)
-      if (r.held_accounts && !_plannedBuy(r.tos_symbol)) return false;
-    }
-  }
+  // 2026-12-16, user: picking an account no longer drops stocks here -- what it does not hold is listed under New adds
+  // (ActLayout.ownedIn), whoever else holds it.
   if (state.filters.my_only && !_isMySymbol(r)) return false;
   if (state.filters.watch_only) {
     if (!r.watch_id) return false;
@@ -2141,7 +2136,8 @@ function applyClientFilter(opts) {
 function _passesElseRules(r) {
   const f = state.filters;
   if (f.act_only || f.plan_only || f.watchlist_only) return true;     // these pick their own rows
-  if (ActLayout.heldAccounts(r).length || ActLayout.isNewAdd(r, { qualifies: _isTradeModeQualifyingBuyLoose })) return true;
+  const picked = _pickedAccountShort();
+  if (ActLayout.ownedIn(r, picked).length || ActLayout.isNewAdd(r, { qualifies: _isTradeModeQualifyingBuyLoose, picked: picked })) return true;
   if (_plannedBuy(r.tos_symbol)) return true;
   if (r.last_user_action === 'SKIPPED' || (r.done_accounts || []).some(a => a !== '*')) return true;
   if (!f.show_hidden && _hiddenReason(r)) return false;
@@ -4351,8 +4347,9 @@ function _setAcctAmt(r, x, sn) {
     cap = Math.max(0, Number(x.max));
     why = (cap > 0 ? 'room is ' + _amtK(cap) : 'no room') + (x.binding ? ' (' + (x.binding === 'Cash to spend' ? 'cash' : x.binding) + ')' : '');
   }
+  // 2026-12-16, user: $500 or less of room counts as none
   // 2026-11-23, user: a buy with NO room keeps showing the suggested amount, with a red "no room" note, instead of $0
-  if (!sell && cap === 0) { r._amt_noroom = true; r._amt_acct_why = why; return; }
+  if (!sell && cap != null && cap <= 500) { r._amt_noroom = true; r._amt_acct_why = why; return; }
   if (cap != null && cap < amt) { r._amt_acct = cap; r._amt_acct_why = why; }
 }
 // What the picked account's Builder plan still allows for this stock ('' without an active plan).
@@ -5971,7 +5968,6 @@ function _rowEl(r, ctx) {
       <td data-col="rules" class="rules-link-cell" data-sym="${escapeHtml(r.tos_symbol)}" style="padding:4px 6px; max-width:219px; overflow:hidden; cursor:pointer;" title="Open Rule Flow for ${escapeHtml(r.tos_symbol)}"><div style="max-width:219px;line-height:1.35;">${firesCellHtml(r, 4)}</div></td>
       <td data-col="bullprob" class="num" style="padding:4px 6px; white-space:nowrap;">${_bullProbCellHtml(r)}</td>
       <td data-col="agree" style="padding:4px 6px; white-space:nowrap;">${_agreementCellHtml(r)}</td>
-      <td data-col="todo" style="padding:4px 8px; font-size:11px; line-height:1.35; text-align:left;">${_todoCellHtml(r, ctx && ctx.done)}</td>
     `;
     // 2026-12-03, user: clicking a row no longer opens the detail window. Only the Rules cell is still a link.
     tr.onclick = (e) => {
@@ -6011,7 +6007,7 @@ async function _recordPlanDone(sym, ask, amtOverride) {
 // host: Focus mode shows the same fields inside its own card (its buttons call the returned done / skip / snooze);
 // without a host they open as the popup with its own buttons. onDone runs after Done / Skip / Snooze.
 // Dollar amount as shown in the Done popup's box: 15,674 (blank when nothing).
-// 2026-12-16, user: "what to do" in plain words -- used by the Done card and the grid's last column.
+// 2026-12-16, user: "what to do" in plain words -- used by the Done card and the Action popup's account table.
 function _todayLineFor(sym, acct) {                       // Today's actions' line for this account, if it has one
   const d = state.live && state.live.data;
   const e = d ? ActLayout.todaysEntries(d)[sym] : null;
@@ -6039,20 +6035,6 @@ function _todoParts(r, acct) {
   else { const n = _sharesFor(r, amt, acct, fc.side.toUpperCase()); main = (buy ? 'Buy ' : 'Sell ') + (n == null ? '' : n.toLocaleString() + ' sh, about ') + _planUsd(amt); }
   return { main, today: l && (!amt || l.side !== fc.side) ? _todayText(l) : '' };
 }
-// The grid cell. A line without an account (New adds) lists each account's amount.
-function _todoCellHtml(r, done) {
-  if (done) return '<span style="color:#94a3b8;">Done</span>';
-  const acct = r._ctxAcct || _pickedAccountShort(), fc = finalCall(r), col = _rowActColor(r);
-  if (!acct) {
-    const list = (r.account_sizes || []).filter(a => (fc.side === 'buy' || fc.side === 'sell') && _acctTradeAmt(a, fc.side) > 0)
-      .map(a => a.name + ' ' + _planUsd(_acctTradeAmt(a, fc.side)));
-    return list.length ? '<b style="color:' + col + '">' + (fc.side === 'buy' ? 'Buy: ' : 'Sell: ') + '</b>' + escapeHtml(list.join(' · ')) : '';
-  }
-  const t = _todoParts(r, acct), idle = /^Nothing|^Amount/.test(t.main);
-  const main = fc.side !== 'buy' && fc.side !== 'sell' ? '<span style="color:#94a3b8;">Hold</span>'
-    : '<b style="color:' + (idle ? '#64748b' : col) + '">' + escapeHtml(t.main) + '</b>';
-  return main + (t.today ? '<div style="color:#b45309;">' + escapeHtml(t.today) + '</div>' : '');
-}
 function _commaAmt(v) { return v > 0 ? Math.round(v).toLocaleString('en-US') : ''; }
 function _openRowActPopup(sym, rowAcct, onDone, host) {
   const row = state.allRows.find(r => r.tos_symbol === sym);
@@ -6061,7 +6043,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const picked = _roomAccountShort();
   const accts = Array.from(new Set((state.allAccounts || []).map(a => a.short_name).filter(Boolean)));
   const _heldFirst = (Array.isArray(row.held_by_account) ? row.held_by_account : []).filter(h => Number(h.qty) > 0).sort((a, b) => Number(b.qty) - Number(a.qty));
-  const defAcct = picked || rowAcct || (_heldFirst[0] && _heldFirst[0].name) || ((state.plan && state.plan.accounts && state.plan.accounts[0] && state.plan.accounts[0].account) || accts[0] || '');
+  const defAcct = picked || rowAcct || (_heldFirst[0] && _heldFirst[0].name) || (accts.slice().sort((a, b) => _acctRank(a) - _acctRank(b))[0] || '');
   if (defAcct && !accts.includes(defAcct)) accts.push(defAcct);        // the dropdown must always contain the account shown in the label
   const heldQty = n => { const h = _heldFirst.find(x => x.name === n); return h ? Number(h.qty) : 0; };
   accts.sort((a, b) => (heldQty(b) > 0) - (heldQty(a) > 0));        // accounts that hold the stock first
@@ -6167,8 +6149,14 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const own = actAmt(act, acct);
     let amt = own == null ? planLeft : own, why = '';
     if (own > 0 && planLeft > 0 && planLeft < amt) { amt = planLeft; why = 'the plan has only ' + _planUsd(planLeft) + ' left'; }
-    if (own > 0 && side === 'BUY' && x && acct === picked && x.max != null && x.max < amt) { amt = Math.max(0, x.max); why = 'room is ' + _planUsd(x.max) + (x.binding ? ' (' + x.binding + ')' : ''); }
-    return { sug, amt, note: why ? 'Filled with ' + _planUsd(amt) + ' because ' + why + '.' : trim && act === trim.act ? "Filled with the sell that Today's actions suggests." : '' };
+    // 2026-12-16, user: with no room ($500 or less) the box keeps the call's amount, as the grid does, and says so
+    let noRoom = '';
+    if (own > 0 && side === 'BUY' && x && acct === picked && x.max != null && x.max < amt) {
+      const limit = x.binding ? ' (' + x.binding + ')' : '';
+      if (x.max <= 500) noRoom = 'Your plan has no room for this buy' + limit + '.';
+      else { amt = x.max; why = 'room is ' + _planUsd(x.max) + limit; }
+    }
+    return { sug, amt, note: noRoom ? noRoom : why ? 'Filled with ' + _planUsd(amt) + ' because ' + why + '.' : trim && act === trim.act ? "Filled with the sell that Today's actions suggests." : '' };
   };
   const first = fill(act0, defAcct);
   // 2026-12-15, user: quick snooze. Today = through today's session; This week = through that week's Friday (next Friday from a weekend).
@@ -6547,8 +6535,10 @@ document.addEventListener('click', (e) => {
 
 // 2026-12-15, user: the account shown must be the one that really matters. A sell: the account that holds the stock (the one with a sell
 // amount first, else the biggest holding). A buy: a holding account that has a buy amount, else any account with a buy amount, else one that holds it.
+// 2026-12-16, user: for adds with no account given, F-M or IRA is offered before the others (F-A). Sells are unchanged.
+function _acctRank(n) { const i = ['F-M', 'IRA'].indexOf(n); return i < 0 ? 2 : i; }
 function _focusAccountFor(r, side) {
-  const sizes = r.account_sizes || [];
+  const sizes = (r.account_sizes || []).slice().sort((a, b) => side === 'sell' ? 0 : _acctRank(a.name) - _acctRank(b.name));
   const _fs = _focusAcctSet();
   const heldBy = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0 && (!_fs.size || _fs.has(h.name))).sort((a, b) => Number(b.qty) - Number(a.qty));
   const holds = n => heldBy.some(h => h.name === n);

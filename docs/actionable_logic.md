@@ -1179,3 +1179,14 @@ to the maximum). Accounts that do not hold it are unchanged. Code: `etl/account_
 A snooze with a date hides the stock across later data days until that date (compared with the current session day),
 unless the Final Call changes (then it comes back) or a later click replaces it. A snooze with no date holds until the Final Call changes; once a later data day
 shows a different call, it is over. Code: the `u` join and the SNOOZED checks in `api/routers/dash.py::get_actionable`.
+
+## 2026-12-16 -- Trades of $500 or less are not actionable
+
+A per-account buy or sell of $500 or less (including Sell All of a tiny holding) is shown as $0, so the row goes to
+"nothing to do". Applied when the grid is read (`get_actionable`); `drv_account_size` keeps the real figure.
+Plan room of $500 or less counts as no room.
+
+## 2026-12-16 -- With an account picked, New adds means "not held in that account"
+
+A stock held only in other accounts is listed under New adds (or with the other unowned stocks below them) for the
+picked account. With no account picked, New adds is still "nobody holds it". `web/actionable_layout.js::ownedIn`.

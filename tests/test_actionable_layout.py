@@ -91,7 +91,8 @@ def test_picked_account_limits_the_account_sections_but_not_new_adds():
     out = _build(picked="B")
     assert list(out["act"]) == ["act:B"]
     assert list(out["hold"]) == ["hold:B"]
-    assert out["new"] == {"new": ["MORE", "MIN", "/FUT", "NOPE"]}
+    # BUY and CSH are held by A only: for B they are not held, so they are listed with the new adds (the stub qualifies all)
+    assert out["new"] == {"new": ["MORE", "BUY", "MIN", "CSH", "/FUT", "NOPE"]}
 
 
 def test_zero_amount_rows_get_their_own_section_per_account_unless_todays_actions_differs():

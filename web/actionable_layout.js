@@ -41,9 +41,15 @@
     return null;
   }
 
-  // A stock nobody holds that passes the shared buy tests (o.qualifies); no futures.
+  // 2026-12-16, user: with an account picked, "not held" means not held in THAT account -- other accounts are not looked at.
+  function ownedIn(r, picked) {
+    const a = heldAccounts(r);
+    return picked ? (a.includes(picked) ? [picked] : []) : a;
+  }
+
+  // A stock nobody (or, with an account picked, that account does not) hold that passes the shared buy tests (o.qualifies); no futures.
   function isNewAdd(r, o) {
-    return !heldAccounts(r).length && !r.held_today && !String(r.tos_symbol || '').startsWith('/') && !!o.qualifies(r);
+    return !ownedIn(r, o.picked).length && (!!o.picked || !r.held_today) && !String(r.tos_symbol || '').startsWith('/') && !!o.qualifies(r);
   }
 
   // 2026-12-02, user: Preferred buys go first INSIDE the same action (all Buy More rows, all Buy Some rows ...). Each preferred item
@@ -73,7 +79,7 @@
     const prefs = new Set(Array.from(o.pref || []));
     const isPref = i => prefs.has(i.row.tos_symbol);
     for (const r of rows) {
-      const accts = heldAccounts(r);
+      const accts = ownedIn(r, o.picked);
       // a planned buy of a stock the account does not own: a buy once the call is a buy, else it waits with that account's holds
       const buying = Object.keys(planned).filter(a => planned[a].includes(r.tos_symbol) && !accts.includes(a)
         && (!o.picked || a === o.picked));
@@ -88,7 +94,7 @@
         // a new add marked Done for an account is listed in that account's "actioned" section
         const doneNamed = o.doneIn ? (o.doneAccounts ? o.doneAccounts(r) : []).filter(a => a !== '*' && !buying.includes(a) && (!o.picked || a === o.picked)) : [];
         if (doneNamed.length) { for (const a of doneNamed) bucket(top, a).push({ row: r, account: a, warn: null, side: 'buy', done: true }); continue; }
-        if (isNewAdd(r, o)) adds.push({ row: r, account: '', warn: null, side: 'buy' });
+        if (isNewAdd(r, o) && !(buying.length && heldAccounts(r).length)) adds.push({ row: r, account: '', warn: null, side: 'buy' });
         else if (!buying.length) rest.push({ row: r, account: '', warn: null, side: '', other: true });
         continue;
       }
@@ -163,7 +169,7 @@
     return out;
   }
 
-  const api = { sideOf, heldAccounts, todaysEntries, warnFor, isNewAdd, build, rowsIn };
+  const api = { sideOf, heldAccounts, todaysEntries, warnFor, isNewAdd, ownedIn, build, rowsIn };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ActLayout = api;
 })(typeof window !== 'undefined' ? window : this);

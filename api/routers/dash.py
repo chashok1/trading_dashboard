@@ -1442,6 +1442,7 @@ def get_actionable(
         _driver_flags = {}
 
     # Per-account min/max/unit + held + over-max + suggested buy/sell (drv_account_size). Never added across accounts.
+    SMALL_TRADE_DOLLAR = 500
     _acct_sizes = {}
     try:
         with session_scope() as _zs:
@@ -1461,6 +1462,11 @@ def get_actionable(
                     "note": _x["size_note"],
                     "computed": _x["buy_dollar"] is not None,   # False = rows built without amounts (older run)
                 })
+                # 2026-12-16, user: a buy or sell of $500 or less is not worth acting on -- shown as $0
+                _a = _acct_sizes[_x["tos_symbol"]][-1]
+                for _k in ("buy", "sell"):
+                    if 0 < _a[_k] <= SMALL_TRADE_DOLLAR:
+                        _a[_k], _a["note"] = 0.0, "small amount"
     except Exception:
         _acct_sizes = {}
 
