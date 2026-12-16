@@ -564,11 +564,11 @@ Append-only log of schema and behaviour changes. Most-recent first.
   `docs/actionable_playbook.md` §5.
 
 - **Second-regime signal revalidation (TASK_139).** Re-ran the July
-  signal-validation report (`docs/audit/signal_validation_2026-07.md`) over
+  signal-validation report (`docs/archive/audit/signal_validation_2026-07.md`) over
   the full Feb→Sep dataset (`python -m etl.backfill_full`, drv_rule_outcome
   now 12,406,349 rows through 2026-08-20), split into the original window
   (2026-02-02→06-11, regression check) and the new independent half
-  (2026-06-12→latest). New report: `docs/audit/signal_validation_2026-09.md`.
+  (2026-06-12→latest). New report: `docs/archive/audit/signal_validation_2026-09.md`.
   Measurement only — no view/derive/rule/threshold changes. Gate outcome:
   **A4 (source ranking) HELD → released TASK_140; SELL-side (unproven sell
   rules) HELD → released TASK_141.** Two non-gating assumptions FLIPPED

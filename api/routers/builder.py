@@ -1,4 +1,4 @@
-"""Portfolio Builder API (DESIGN_SPEC_9/10/11). Thin layer over etl/builder_*.py.
+"""Portfolio Builder API. Thin layer over etl/builder_*.py.
 
 The Builder never trades and never changes the Actionable Final Call. Every endpoint tolerates empty or
 missing builder tables and says so under `problems` instead of failing.
@@ -309,7 +309,7 @@ def get_lookup(sym: str = Query(..., min_length=1, max_length=20), account: Opti
 
 
 # ---------------------------------------------------------------------------
-# Plan per account, picks and the To do list (DESIGN_SPEC_16). The Builder never trades.
+# Plan per account, picks and the To do list. The Builder never trades.
 # ---------------------------------------------------------------------------
 from etl import plan_store as ps  # noqa: E402
 

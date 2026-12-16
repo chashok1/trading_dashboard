@@ -5,7 +5,7 @@ path. Standing rule (Addendum E3): a theme stance may influence an action
 only after its own forward-return scorecard is positive on **≥ 30 samples**;
 this report establishes the baseline the nightly refresh (`etl/scheduler.py::
 run_nightly_outcomes`) grows from. Same conventions as
-`docs/audit/signal_validation_2026-09.md`: `n`, HELD / THIN verdicts, no
+`docs/archive/audit/signal_validation_2026-09.md`: `n`, HELD / THIN verdicts, no
 verdict rests on `n < 30`.
 
 **Data window at time of writing:** `drv_theme_stance`/`drv_sss_breadth`/

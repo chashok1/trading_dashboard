@@ -4719,7 +4719,7 @@ function _livePriceOnly(stocks) {
 function _liveActSet() { return (state.live && state.live.act) || new Set(); }
 
 // Row sort key: tier first (MUST 0, CONSIDER 1, BUYIDEA 2, INFO 3, none 9), then the
-// signal order of DESIGN_SPEC_3 (TRIM->MAX, TRIM, DIP BUY, BUY BACK, dip buy, WAIT), then
+// signal order (TRIM->MAX, TRIM, DIP BUY, BUY BACK, dip buy, WAIT), then
 // larger dollars first. INFO is treated as "none" while "Show all live signals" is off.
 function _liveShown(s) {
   if (!s || !s.signal || !_LIVE_SIG[s.signal]) return false;

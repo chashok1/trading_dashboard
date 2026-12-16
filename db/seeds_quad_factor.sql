@@ -1,5 +1,5 @@
 -- =====================================================
--- seeds_quad_factor.sql -- Quad market check factors (design: DESIGN_SPEC_8.md; Hedgeye Early Look 2026-10-19 "Macro Grind").
+-- seeds_quad_factor.sql -- Quad market check factors (design: docs/quad_design.md; Hedgeye Early Look 2026-10-19 "Macro Grind").
 -- Idempotent (ON CONFLICT DO NOTHING, so edits made later survive a re-run). Every statement is <= 965 bytes.
 -- ALL bands and weights are GUESSES, chosen so a normal two-week wiggle reads as flat. Bands: price/basket in %, relative in
 -- points, fred_change in basis points. "3W" ~ Hedgeye's TRADE duration, "3M" ~ TREND duration.
@@ -54,7 +54,7 @@ INSERT INTO ref_quad_factor
   '4-week average vs 13-week average of initial claims: five percent or more above = growth down, five percent or more below = growth up.')
 ON CONFLICT (factor_key) DO NOTHING;
 
--- Risk Dial: growth signals breaking the Quad. Ships INACTIVE until the forward-return test is run (see DESIGN_SPEC_8.md).
+-- Risk Dial: growth signals breaking the Quad. Ships INACTIVE until the forward-return test is run (see docs/quad_design.md).
 INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
     ('quad_growth_break', 'Growth signals breaking the Quad', 2, FALSE, 'macro',
      'Fires when the dashboard Quad is 1 or 2 and the market growth meter is at or below -20 for the confirm days (drv_quad_check). Inactive until tested.')

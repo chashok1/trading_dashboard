@@ -1,8 +1,8 @@
 # Portfolio Builder logic
 
 Screen `/builder`. The Builder is a **per-account planning screen**. It **never trades and never changes the Actionable Final Call**.
-History: the first version (DESIGN_SPEC_9/10/11) built paper "model portfolios" you could freeze and track. That was removed on 2026-11-15
-(no freeze, no daily marks, no back-test, no Compare, no Portfolios tab; tables dropped). Round 16-18 design notes: `DESIGN_SPEC_16/17/18.md`.
+History: the first version built paper "model portfolios" you could freeze and track. That was removed on 2026-11-15
+(no freeze, no daily marks, no back-test, no Compare, no Portfolios tab; tables dropped).
 
 ## Flow
 Account -> asset class % (required, Cash is a class, adds to 100) -> optional sector / style / beta limits -> optionally pick stocks or

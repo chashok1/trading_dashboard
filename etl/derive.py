@@ -3874,7 +3874,7 @@ def _derive_all_impl(session: Session, as_of_date: date,
     except BaseException:
         log.exception("check_feed_symbol_match failed (continuing)")
     # 2026-10-19: Quad market check (growth + inflation meters from market factors -> which Quad the DATA points to; see
-    # etl/derive_quad_check.py, DESIGN_SPEC_8.md). Needs hist_td / hist_macro / drv_rr / drv_technicals. Advisory, non-critical.
+    # etl/derive_quad_check.py). Needs hist_td / hist_macro / drv_rr / drv_technicals. Advisory, non-critical.
     try:
         from etl.derive_quad_check import derive_quad_check
         counts["drv_quad_check"] = _safe("drv_quad_check", derive_quad_check)

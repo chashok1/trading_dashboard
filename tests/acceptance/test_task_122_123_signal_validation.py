@@ -14,7 +14,7 @@ TASK_122 (web/actionable.js, display-layer only):
 TASK_123 (db/baseline.sql + docs/audit report, additive only):
   - v_bull_gate_scorecard, v_final_call_scorecard, v_source_edge_scorecard
   - drv_rule_outcome repopulated via `compute_firing_outcomes --truncate`
-  - docs/audit/signal_validation_2026-07.md with A1-A6 verdicts
+  - docs/archive/audit/signal_validation_2026-07.md with A1-A6 verdicts
 
 MOVED to tests/acceptance/ per CLAUDE.md's test-debt policy (rule 18) / this
 repo's `docs/audit/test_debt_review.md` §2 — this is a one-time acceptance

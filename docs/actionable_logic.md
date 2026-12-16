@@ -234,7 +234,7 @@ and its measured edge (edge populated whenever `ref_source_precedence` has
 one, regardless of mode, so a `'static'`-mode history can still be scored
 against what `'measured'` would have used). Released by TASK_139's
 revalidation — A4 (source ranking) HELD across two market windows,
-`docs/audit/signal_validation_2026-09.md` §C.
+`docs/archive/audit/signal_validation_2026-09.md` §C.
 
 Rule-group candidates rank after the six sources using their group `priority`
 value. Group-fired candidates use `as_of_date` as their update date; a
@@ -799,13 +799,13 @@ composite in that set — i.e. no per-source REMOVE/REDUCE and no *proven*
 SELL composite also fired. BUY-side rules/thresholds/weights are untouched.
 `/actionable` renders a muted/outline ACTION badge with a "LOW CONF"
 sub-label and a "Low" confidence badge on flagged rows. See
-`docs/audit/sell_candidates_2026-07.md` for the related sell-into-strength
+`docs/archive/audit/sell_candidates_2026-07.md` for the related sell-into-strength
 backtest (S1–S3, none recommended for activation).
 
 ## Unproven-sell enforcement (`ref_settings.unproven_sell_mode`, TASK_141)
 
 Released 2026-09-21 by TASK_139's revalidation (SELL-side HELD across two
-windows, `docs/audit/signal_validation_2026-09.md` §E). Reuses the exact
+windows, `docs/archive/audit/signal_validation_2026-09.md` §E). Reuses the exact
 `low_confidence` condition above — no second classifier.
 
 - `'annotate'` (**default**) — today's TASK_118 behaviour, byte for byte:

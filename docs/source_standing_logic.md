@@ -145,4 +145,4 @@ Windows after the tester passes it.
 RR/SD/MACDH/MA technical indicators; AMT$ math; order execution; merging the two
 paths beyond the standing layer; the edge-weighting / conviction-sizing
 "make-money" ideas (separate future tasks B1–B7 in
-`docs/audit/actionable_business_review.md`).
+`docs/archive/audit/actionable_business_review.md`).

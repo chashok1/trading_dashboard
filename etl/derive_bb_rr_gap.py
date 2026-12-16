@@ -63,7 +63,7 @@ _RR_SQL = """
 
 # Pairing (2026-10-15 fix): hist_rr.snapshot_date is the CLOSE date Hedgeye used
 # (file loads the next morning), so it pairs with the TOSD EOD row of the SAME
-# export_date -- not the day before. See DESIGN_SPEC_7.md.
+# export_date -- not the day before.
 _TD_SQL = """
     SELECT DISTINCT ON (tos_symbol, export_date) tos_symbol, export_date, a_bb_top, a_bb_bottom
     FROM hist_td

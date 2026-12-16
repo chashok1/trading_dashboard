@@ -306,7 +306,7 @@ After changing the window, quarterly weight or cut-offs, re-check the tag mix:
 
 The sections above are the *calendar* view (the declared Quad). This is the *market-confirmation* view: two meters, **growth** and
 **inflation** (each -100..+100), built from market factors, say which Quad prices are pointing to, independent of Hedgeye's declaration.
-Design: `DESIGN_SPEC_8.md`; source note: Hedgeye Early Look 2026-10-19 ("Macro Grind": in Quad 2 Bitcoin and QQQ are long together, in
+Source note: Hedgeye Early Look 2026-10-19 ("Macro Grind": in Quad 2 Bitcoin and QQQ are long together, in
 Quad 4 both get killed and bond yields break TRADE and TREND; commodities do not crash in Quad 2).
 
 - **Quad from two arrows:** 1 = growth up / inflation down, 2 = up / up, 3 = down / up, 4 = down / down.

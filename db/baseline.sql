@@ -9518,7 +9518,7 @@ CREATE TABLE IF NOT EXISTS ref_perf_base (
 
 
 -- =====================================================
--- 2026-10-19 -- Quad market check (design: DESIGN_SPEC_8.md; docs/quad_design.md "Market check").
+-- 2026-10-19 -- Quad market check (design: docs/quad_design.md "Market check").
 -- Two meters (growth, inflation) built from market factors say which Quad the DATA points to, independent of Hedgeye's
 -- declared Quad. ref_quad_factor = the factor list (all thresholds / weights tunable); drv_quad_factor = one row per factor per
 -- date; drv_quad_check = one row per date (meters, reads, 4-Quad fit, label). Idempotent: DELETE WHERE as_of_date = D, INSERT.
@@ -9661,7 +9661,7 @@ ALTER TABLE IF EXISTS drv_tn_td_bb_rr ADD COLUMN IF NOT EXISTS fell_below_trade 
 ALTER TABLE IF EXISTS drv_tn_td_bb_rr ADD COLUMN IF NOT EXISTS zone_recent BOOLEAN;
 ALTER TABLE IF EXISTS drv_tn_td_bb_rr ADD COLUMN IF NOT EXISTS trr_5d_ago NUMERIC;
 
--- 2026-10-26 Portfolio Builder (DESIGN_SPEC_9/10/11) task 1: fund list, mix presets, account type. Seeds: db/seeds_portfolio_builder.sql.
+-- 2026-10-26 Portfolio Builder task 1: fund list, mix presets, account type. Seeds: db/seeds_portfolio_builder.sql.
 -- bucket = asset-class bucket (matches the Portfolio pie); area = the split inside a bucket; outlook_* = the ref_quad_outlook row giving the area its Quad stance.
 -- active=false = not buyable yet (not in the daily TOS export, or too little history).
 CREATE TABLE IF NOT EXISTS ref_pb_universe (
@@ -9706,7 +9706,7 @@ ALTER TABLE IF EXISTS drv_tn_td_bb_rr ADD COLUMN IF NOT EXISTS atr14 NUMERIC;
 -- 2026-11-15: named sets of picks + targets were replaced by the saved plans (user_plan_version).
 DROP TABLE IF EXISTS user_builder_set;
 
--- 2026-11-14, DESIGN_SPEC_16 (per-account plans). One row per account: a draft plan and the ACTIVE copy taken at Activate.
+-- 2026-11-14 (per-account plans). One row per account: a draft plan and the ACTIVE copy taken at Activate.
 CREATE TABLE IF NOT EXISTS user_plan (
     account_short TEXT PRIMARY KEY,
     draft         JSONB NOT NULL DEFAULT '{}'::jsonb,

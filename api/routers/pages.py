@@ -134,7 +134,7 @@ def page_universe():
 
 @router.get("/builder")
 def page_builder():
-    """Portfolio Builder (DESIGN_SPEC_9/10/11): model portfolios per account, frozen for 1-12 months."""
+    """Portfolio Builder: model portfolios per account, frozen for 1-12 months."""
     return FileResponse(WEB_DIR / "builder.html", media_type="text/html; charset=utf-8")
 
 

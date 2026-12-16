@@ -1,6 +1,6 @@
 """Portfolio Builder: shared numbers, measures, recipes, area fill, mix and caps.
 
-Design: DESIGN_SPEC_9/10/11.md (11 beats 10 beats 9). Detail doc: docs/portfolio_builder_logic.md.
+Detail doc: docs/portfolio_builder_logic.md.
 
 Everything here is PURE (no database, no clock) so it can be unit-tested with fake data.
 (The nightly drv_pb_score / daily-marks DB steps were removed with the paper model portfolios, 2026-11-15.)

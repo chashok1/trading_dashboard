@@ -1,4 +1,4 @@
-"""Quad market check (design: DESIGN_SPEC_8.md; Hedgeye Early Look 2026-10-19).
+"""Quad market check (design: docs/quad_design.md; Hedgeye Early Look 2026-10-19).
 
 Two meters -- GROWTH and INFLATION, each -100..+100 -- are built from the market factors in ref_quad_factor. A Quad is just two
 arrows (growth up/down, inflation up/down), so the meters say which Quad the DATA points to, independent of Hedgeye's declared Quad:

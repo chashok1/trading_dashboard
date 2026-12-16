@@ -4,7 +4,7 @@
 repeatable trading routine, and state honestly which parts of the system are
 validated vs. faith-based. Grounded in `docs/actionable_logic.md`,
 `docs/actionable_dataflow_analysis.md`, `docs/rule_tuning_and_outcomes.md`,
-`docs/audit/bull_calc_analysis.md`, `docs/audit/actionable_screen_review.md`,
+`docs/audit/bull_calc_analysis.md`, `docs/archive/audit/actionable_screen_review.md`,
 `docs/quad_design.md`, `docs/bull_rollout_runbook.md`.
 
 > Not financial advice — this is an operating procedure for *your own* system.
@@ -154,7 +154,7 @@ sort, that's a sort bug — file a dev task.
 ### 3.3 High-conviction subset — REQUIRED until re-validated
 ### (rewritten 2026-07-13 from measured evidence, TASK_123)
 
-The validation round (`docs/audit/signal_validation_2026-07.md`) found that
+The validation round (`docs/archive/audit/signal_validation_2026-07.md`) found that
 **following the system's recommendations lost more than contradicting them**
 (FOLLOWED −3.57% vs CONTRADICTED −2.95% fwd-20d). The broad signal set is
 net-negative; only a narrow subset showed real, correctly-signed edge. Trade
@@ -167,14 +167,14 @@ ONLY that subset:
   PS, ETF, or II (all measured *negative*: −2.1% / −3.4% / −1.4%)
 - Do NOT use the bull ladder (−3..+3) for anything; it measured *inverted*
   in both the original and the 2026-09 second-regime check
-  (`docs/audit/signal_validation_2026-09.md` §A) — still broken.
+  (`docs/archive/audit/signal_validation_2026-09.md` §A) — still broken.
 - **`rr_bull_bear` (B/!B) is no longer trustworthy either** (2026-09 update):
   July measured B correctly separating outcomes (+2.59% vs +1.00%); the
   second-regime check found this **reversed** (!B +1.95% vs B −0.30%, both
   large-n) — it flipped without a market crash, which makes it *more*
   suspect, not less. Treat `rr_bull_bear` the same as the bull ladder for
   now: not a reliable gate either direction. Don't substitute one broken
-  ladder for another — see `docs/audit/signal_validation_2026-09.md` §A.
+  ladder for another — see `docs/archive/audit/signal_validation_2026-09.md` §A.
 - Standard gates still apply (no STOP, no MACRO conflict)
 
 **Sells** — trust **SA/gate** (edge +5.1%, win 72%) and RR-driven sell-family
@@ -184,13 +184,13 @@ after the sell, win 37%); the second-regime check found it **flip to
 correctly-signed** (+1.6%, n=114) while `SS/mixed` flipped the other way
 (−0.7%). Neither badge value is a stable signal on its own — demand a second
 confirmation on any `SS` sell regardless of confidence badge, not just on
-`high`. See `docs/audit/signal_validation_2026-09.md` §B (A3).
+`high`. See `docs/archive/audit/signal_validation_2026-09.md` §B (A3).
 
 Expect 0–3 trades/day. Fewer, better trades is the point — the sizing engine
 (category MIN/MAX, AMT$) already prevents any single name from mattering too
 much. Edges are still bull-market-continuation numbers, now checked across
 two consecutive up-trend windows (A5 still unproven — see
-`docs/audit/signal_validation_2026-09.md` §Regime): a genuine drawdown/chop
+`docs/archive/audit/signal_validation_2026-09.md` §Regime): a genuine drawdown/chop
 period has not yet been in the data, and two of six checked assumptions
 (`rr_bull_bear`, `SS` confidence) flipped even without one.
 
@@ -253,8 +253,8 @@ every morning.
 
 ### Assumptions — MEASURED 2026-07-13 (TASK_123), RE-VALIDATED 2026-09-21 (TASK_139)
 
-Full evidence: `docs/audit/signal_validation_2026-07.md` (original) and
-`docs/audit/signal_validation_2026-09.md` (second-regime revalidation —
+Full evidence: `docs/archive/audit/signal_validation_2026-07.md` (original) and
+`docs/archive/audit/signal_validation_2026-09.md` (second-regime revalidation —
 same four views, pooled + two windows: 2026-02-02→06-11 reproduces July as a
 regression check, 2026-06-12→latest is the new independent half). **Read the
 2026-09 report before trusting any row below** — two rows flipped without a

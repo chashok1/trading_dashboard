@@ -2865,7 +2865,7 @@ def _mw_he_state(by_source: dict) -> tuple:
     return glyphs, bull, cov, state
 
 
-# 2026-10-19 -- Quad market check (etl/derive_quad_check.py, DESIGN_SPEC_8.md): what the market data says the Quad is, next to the
+# 2026-10-19 -- Quad market check (etl/derive_quad_check.py): what the market data says the Quad is, next to the
 # declared Quad chips. Display only.
 def _quad_num(label) -> Optional[int]:
     import re as _re

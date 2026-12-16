@@ -231,7 +231,7 @@
   }
 
   // ---- Quad market check (2026-10-19): what the market DATA says the Quad is, as four small bars + a click-through factor list.
-  // Reads quad_check from /api/cockpit/macro-week and /api/cockpit/quad-check (etl/derive_quad_check.py, DESIGN_SPEC_8.md). Display only.
+  // Reads quad_check from /api/cockpit/macro-week and /api/cockpit/quad-check (etl/derive_quad_check.py). Display only.
   var QM_WORD = { HOLDING: 'holding', WATCH: 'watch', TRANSITION: 'transition likely', NO_DATA: 'not enough data', NO_REF: '' };
   function marketBlock(data) {
     var m = data.quad_check;

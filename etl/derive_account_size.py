@@ -1,4 +1,4 @@
-"""Per-account min / max / unit sizes (TASK_151; DESIGN_SPEC_3 P1).
+"""Per-account min / max / unit sizes (TASK_151).
 
 For every trading account (ref_accounts.size_mult > 0, active) and every
 symbol with a sizing category in drv_actionable:

@@ -1,4 +1,4 @@
-"""Per-account plan checks for the Builder (DESIGN_SPEC_16, simplified to the "Plan" and "To do" tabs).
+"""Per-account plan checks for the Builder (simplified to the "Plan" and "To do" tabs).
 
 Pure functions, no database. The plan is one account's target mix: asset classes are required and add to 100,
 beta / sector / style / My stocks are optional (a blank line is "Open": shown, never limits anything).

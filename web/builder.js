@@ -1,4 +1,4 @@
-/* Portfolio Builder page (DESIGN_SPEC_9/10/11, docs/portfolio_builder_logic.md).
+/* Portfolio Builder page (docs/portfolio_builder_logic.md).
  * Account first, then how long, mix by asset class, split each bucket by area (Macro and Quad) or by recipe, warnings,
  * accept and freeze. Colours reuse the Portfolio pie (_PM_ASSET_COLORS from portfolio_mix.js) and Universe's Quad pills.
  * The Builder never trades and never changes the Actionable Final Call. */
@@ -1762,7 +1762,7 @@
     if (S.preset === 'custom' && !S.mix) S.mix = Object.assign({}, tgt);
   }
 
-  // ---------------------------------------------------------------- plan per account (2026-11-14, DESIGN_SPEC_16)
+  // ---------------------------------------------------------------- plan per account (2026-11-14)
   // The Target % typed in the grids are this account's plan. Save plan keeps them as the plan the To do
   // list and warnings use (class % must add to 100, Cash is the rest). Nothing here trades or changes the Final Call.
   const PLAN_CLASSES = ['Equities', 'Fixed Income', 'Gold', 'Commodities', 'Crypto', 'Currency', 'Cash'];

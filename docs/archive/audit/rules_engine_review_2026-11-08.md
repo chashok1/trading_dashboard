@@ -1,7 +1,7 @@
 # Rules engine review - 2026-11-08
 
 Read-only review. DB queries ran fine (SELECT only). Scripts are in the session scratchpad (`q1.py` to `q11.py`, helper `h.py`).
-All edges below are UNCORRECTED (they use the old scorecard baseline, see DESIGN_SPEC_13 section 6).
+All edges below are UNCORRECTED (they use the old scorecard baseline).
 
 ## 1. Plain-English summary
 
@@ -85,7 +85,7 @@ Cautions: many rules show nearly the same n (about 15,376 to 15,410) and the sam
 | Item | Verdict | Why |
 |---|---|---|
 | Rule Flow (`/rule-flow`) | KEEP | Linked from the Rules cell on Actionable; shows the data-flow trace. Useful as an explainer. |
-| Rule Performance (`/rule-performance`) | KEEP, fix first | Also holds "Your actions" and the factor scorecard. Fix the baseline bug (DESIGN_SPEC_13) and refresh the outcomes job (stale since 2026-10-07). |
+| Rule Performance (`/rule-performance`) | KEEP, fix first | Also holds "Your actions" and the factor scorecard. Fix the baseline bug and refresh the outcomes job (stale since 2026-10-07). |
 | Trace (`/trace`) | KEEP (optional) | Debugging only; low cost. |
 | Trig (`/trig`) | RETIRE or fold into Rule Flow | Raw `drv_trig` view; nothing decides on it. |
 | Rules (`/rules`) | RETIRE from daily use | Editing thresholds changes a display that does not drive the Final Call. Keep read-only. |

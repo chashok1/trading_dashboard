@@ -1,4 +1,4 @@
-"""Live advice: frozen night plan + live checks (TASK_152; DESIGN_SPEC_3/4/5).
+"""Live advice: frozen night plan + live checks (TASK_152).
 
 Two jobs, one module:
 
@@ -12,7 +12,7 @@ Two jobs, one module:
    price / day high / day low with the plan lines, set a signal per row (TRIM,
    TRIM_TO_MAX, DIP_BUY_STRONG/LIGHT, BUY_BACK, WAIT, SELL_ALL, SELL_SOME,
    BUY_IDEA, NONE), then apply tiers, merge, floor, budgets and ranking
-   (DESIGN_SPEC_5 A1-A6 with the user's 2026-10-12 overrides: accounts are
+   (A1-A6 with the user's 2026-10-12 overrides: accounts are
    independent, Hold = snooze, one combined list with a Buy ideas section).
 
 ADDITIVE ONLY: nothing here changes consolidated_action, final_code,
@@ -40,7 +40,7 @@ RULE_VERSION = "TASK_152-v1"
 ACCT_ORDER = {"IRA": 0, "F-A": 1, "F-M": 2}
 _BUY_CODES = ("BM", "BMN", "BS")
 _SELL_FAMILY = ("SA", "SS", "STM")
-# live_rank (DESIGN_SPEC_3 section 6 order)
+# live_rank
 SIGNAL_RANK = {"TRIM_TO_MAX": 0, "SELL_ALL": 0, "TRIM": 1, "SELL_SOME": 1,
                "DIP_BUY_STRONG": 2, "BUY_BACK": 3, "BUY_IDEA": 3,
                "DIP_BUY_LIGHT": 4, "WAIT": 5, "NONE": 9}
@@ -719,7 +719,7 @@ def evaluate_row(p: dict, px: Optional[dict], st: dict, ctx: dict) -> dict:
 
 
 def merge_lines(lines: list, stock: dict, st: dict, buyideas: list) -> dict:
-    """Tiers, floor, Hold snooze, budgets and ranking (DESIGN_SPEC_5 A1-A6 with
+    """Tiers, floor, Hold snooze, budgets and ranking (A1-A6 with
     the 2026-10-12 overrides). Mutates the lines (tier, list_rank, in_list,
     optional_line, small_line, est_value). Returns {'entries': {...}, 'buyideas': [...]}."""
     floor = st["today_floor_dollar"]

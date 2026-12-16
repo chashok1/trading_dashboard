@@ -1,11 +1,11 @@
-"""Factor Weights -- pure calculation core (DESIGN_SPEC_13, build step 2/3).
+"""Factor Weights -- pure calculation core.
 
 Research only. Never changes the Final Call, never trades, never feeds a score.
 No database access in this module: every function takes plain Python / numpy
 values so it can be tested without Postgres. The nightly job that reads the
 database and writes drv_factor_lab / drv_factor_weight is a separate step.
 
-Judgement calls (all from DESIGN_SPEC_13, marked there as such):
+Judgement calls (all marked as such below):
   - a return above 100% over the horizon, or a one-day jump above 50%, is a data error
   - a start price equal to the 5-day price is a frozen price
   - an episode is a run of the same Final Call code; a gap above 5 trading days starts a new one
@@ -230,7 +230,7 @@ def top_minus_bottom_fifth(pred: np.ndarray, actual: np.ndarray) -> float:
 
 def walk_forward_pass(monthly: list[dict], min_months_ok: int = 4, last_n: int = 5,
                       reps: int = 500, seed: int = 11) -> dict:
-    """Pass rule (DESIGN_SPEC_13 s.8).
+    """Pass rule.
 
     `monthly` = [{"pred": array, "actual": array}, ...] one entry per test month, oldest first.
     Pass when (1) rank correlation > 0 in at least `min_months_ok` of the last `last_n` months

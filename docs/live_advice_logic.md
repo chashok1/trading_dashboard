@@ -1,7 +1,6 @@
 # Live advice: night plan, live checks, Today's actions (TASK_152 / TASK_153)
 
-Specs: `DESIGN_SPEC_3.md` (plan + live rules), `DESIGN_SPEC_4.md` (sell side), `DESIGN_SPEC_5.md` (tiers, budgets,
-wording). The user's 2026-10-12 decisions override the specs: **accounts are independent**, **Hold = snooze**,
+The user's 2026-10-12 decisions (original design: plan + live rules, sell side, tiers/budgets/wording): **accounts are independent**, **Hold = snooze**,
 **one combined list** (Do today / Consider / Buy ideas), **Final Call sizing is untouched**.
 
 ADDITIVE ONLY. Nothing here changes `consolidated_action`, `final_code`, `suggested_target_dollar`, AMT$ or
@@ -62,7 +61,7 @@ checks save only non-`NONE` rows (plus caution-only rows). The newest check is t
 - Blocks: SELL ALL (any source), a hit stop, or a conviction note of Avoid block live buys; a kept-source REMOVE also
   blocks buy-back (MSOS case). SELL ALL from a kept source also applies to every account holding the stock.
 
-## Tiers (DESIGN_SPEC_5 with the overrides)
+## Tiers (with the overrides)
 
 | Tier | What |
 |---|---|

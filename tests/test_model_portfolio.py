@@ -1,4 +1,4 @@
-"""Portfolio Builder: pure-function behaviour (no database). DESIGN_SPEC_9/10/11."""
+"""Portfolio Builder: pure-function behaviour (no database)."""
 import math
 from datetime import date, timedelta
 

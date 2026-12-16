@@ -1,4 +1,4 @@
-/* Builder "Plan" and "To do" tabs (DESIGN_SPEC_16, per-account plans). Reuses the Builder page and its look.
+/* Builder "Plan" and "To do" tabs (per-account plans). Reuses the Builder page and its look.
  * Plan: asset class % (required, total 100) + optional beta / sector / style (blank = Open) + the stocks you pick
  * ("buy one of these" when several). Activate makes it the account's active plan. To do: sells for classes above
  * their %, your picks with Actionable's call, and what is left. Money limits block; % lines only warn.

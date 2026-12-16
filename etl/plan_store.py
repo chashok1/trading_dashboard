@@ -1,4 +1,4 @@
-"""Builder plan storage and the To do assembly (DESIGN_SPEC_16, per-account plans).
+"""Builder plan storage and the To do assembly (per-account plans).
 
 One plan per account: a draft (edit any day) and an active copy (taken at Activate). Picks are the stocks the user
 chose for an account ("buy one of these" when several); ticked picks and ticked sells are counted in the To do tally.

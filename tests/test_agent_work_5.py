@@ -2,7 +2,7 @@
 Tests for AGENT_WORK_5 — Read-only live-data validation of Price/Volume/Volatility audit.
 
 Scope: verify that the developer agent correctly populated §6 of
-docs/audit/price_volume_volatility_analysis.md with Q0–Q19 results, added
+docs/archive/audit/price_volume_volatility_analysis.md with Q0–Q19 results, added
 verdicts for every row, and did not modify any production code files.
 No DB connection required — all assertions are structural/textual.
 """
@@ -30,7 +30,7 @@ def _read(path: Path) -> str:
 class TestFileExistence:
     def test_analysis_file_exists(self):
         assert ANALYSIS_FILE.exists(), (
-            f"docs/audit/price_volume_volatility_analysis.md must exist"
+            f"docs/archive/audit/price_volume_volatility_analysis.md must exist"
         )
 
     def test_queries_file_exists(self):
@@ -51,7 +51,7 @@ class TestFileExistence:
     # pinning it to AGENT_WORK_5's specific Q-number findings is permanently
     # stale by design once any later task's handoff lands. Cat A per
     # docs/audit/test_debt_review.md. The durable record of these findings
-    # is docs/audit/price_volume_volatility_analysis.md itself (a permanent
+    # is docs/archive/audit/price_volume_volatility_analysis.md itself (a permanent
     # docs/ file, not rolling), which TestSection6Structure below still
     # validates. NOTE for TASK_114: this whole file is a one-time
     # acceptance check for a single historical audit deliverable + the
@@ -162,7 +162,7 @@ class TestFindingValues:
         overwritten fresh by every later task's developer pass, so it no
         longer carries AGENT_WORK_5-specific findings (Cat A pin, same
         pattern as TestDevHandoff above). The durable record is
-        docs/audit/price_volume_volatility_analysis.md itself.
+        docs/archive/audit/price_volume_volatility_analysis.md itself.
         """
         analysis = _read(ANALYSIS_FILE)
         has_majority = (
