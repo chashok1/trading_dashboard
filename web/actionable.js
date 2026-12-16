@@ -6050,7 +6050,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const picked = _roomAccountShort();
   const accts = Array.from(new Set((state.allAccounts || []).map(a => a.short_name).filter(Boolean)));
   const _heldFirst = (Array.isArray(row.held_by_account) ? row.held_by_account : []).filter(h => Number(h.qty) > 0).sort((a, b) => Number(b.qty) - Number(a.qty));
-  const defAcct = picked || rowAcct || (_heldFirst[0] && _heldFirst[0].name) || (accts.slice().sort((a, b) => _acctRank(a) - _acctRank(b))[0] || '');
+  // 2026-12-16, user: a new add (held nowhere, no account given) makes you choose the account; that choice is then reused
+  const isAdd = !picked && !rowAcct && !_heldFirst.length;
+  const defAcct = isAdd ? (state.newAddAcct || '') : picked || rowAcct || (_heldFirst[0] && _heldFirst[0].name) || (accts.slice().sort((a, b) => _acctRank(a) - _acctRank(b))[0] || '');
   if (defAcct && !accts.includes(defAcct)) accts.push(defAcct);        // the dropdown must always contain the account shown in the label
   const heldQty = n => { const h = _heldFirst.find(x => x.name === n); return h ? Number(h.qty) : 0; };
   accts.sort((a, b) => (heldQty(b) > 0) - (heldQty(a) > 0));        // accounts that hold the stock first
@@ -6097,6 +6099,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     return { act: l.signal === 'SELL_ALL' ? 'SA' : 'SS', amt: Math.min(Number(l.shares), heldQty(acct)) * px };
   };
   const todoLine = acct => {
+    if (!acct) return 'Choose the account first';
     const t = _todoParts(pxRow, acct);
     return escapeHtml(t.main + (t.today ? '. ' + t.today : ''));
   };
@@ -6198,7 +6201,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapAfter" class="rap-call" style="font-weight:700;margin-top:12px;">' + escapeHtml(afterLine(defAcct, sideOf(act0), first.amt)) + '</div><div id="rapSizes" class="rap-sizes">' + sizesLine(defAcct) + '</div>' + planLine + '</div>'
     + '<div class="rap-resetrow"><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to recommendation</button></div>'
     + '<div class="rap-grid">'
-    + (picked ? '' : field('Account', '<select id="rapAcct">' + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
+    + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
     + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
     + field('Amount ($)', '<input type="text" inputmode="numeric" id="rapAmt" value="' + _commaAmt(first.amt) + '" placeholder="amount"><a href="#" class="rap-add" id="rapTtmAmt" hidden></a>')
     + field('Shares', '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><a href="#" class="rap-add" id="rapTtmSh" hidden></a>')
@@ -6258,7 +6261,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     document.getElementById('rapTodo').innerHTML = todoLine(acct);
     document.getElementById('rapWhy').innerHTML = whyLines(acct);
   };
+  if (isAdd && !defAcct) document.getElementById('rapAcct').classList.add('rap-need');
   if (document.getElementById('rapAcct')) document.getElementById('rapAcct').onchange = () => {
+    if (isAdd && acctNow()) { state.newAddAcct = acctNow(); document.getElementById('rapAcct').classList.remove('rap-need'); }
     const next = defaultAct(acctNow());
     actSel.innerHTML = actOptions(acctNow(), actSel.value === lastDef ? next : actSel.value);
     lastDef = next;
@@ -6326,7 +6331,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const act = actSel.value, side = sideOf(act);
     // 2026-12-16: a custom amount logs the call's code only when it is on the call's side
     const logCode = act.startsWith('C') ? (side === fc.side.toUpperCase() ? row._fc_code : (side === 'SELL' ? 'SS' : 'BS')) : ({ BTX: 'BM', TTX: 'SS' }[act] || act);
-    if (!acct) { showStatus('Pick an account for this Done first', 'error'); return; }      // 2026-12-15, user: a Done always belongs to an account
+    if (!acct) { showStatus('Pick an account for this Done first', 'error'); const sel = document.getElementById('rapAcct'); if (sel) { sel.classList.add('rap-need'); sel.focus(); } return; }      // 2026-12-15, user: a Done always belongs to an account
     const sug = fill(act, acct).sug;
     close();
     let _amtAcct = null;
@@ -6441,19 +6446,23 @@ function _heldIn(r, set) {
   return (Array.isArray(r.held_by_account) ? r.held_by_account : []).some(h => Number(h.qty) > 0 && set.has(h.name));
 }
 // 2026-12-15, user: besides stocks held in a ticked account, Focus also shows a stock the Builder plans to buy for a ticked account
-// (new adds come in through the Builder only -- the grid's own buy amounts do not bring a stock in).
+// (2026-12-16: New adds with an amount for a ticked account come in too, see _newAddFor).
 function _buyFor(r, set) {
   return Array.from(set).some(a => ((state.acctHeader && state.acctHeader[a] && state.acctHeader[a].lines) || [])
     .some(l => l.side === 'BUY' && l.sym === r.tos_symbol));
 }
 // A Done line has already left these sections for "actioned"; Skipped and Snoozed stocks are passed over.
+// 2026-12-16, user: Focus includes the New adds too -- a ticked account that has an amount to buy brings the stock in.
+function _newAddFor(r, set) {
+  return (r.account_sizes || []).some(a => set.has(a.name) && !_heldIn(r, new Set([a.name])) && _acctTradeAmt(a, 'buy') > 0);
+}
 function _focusOpen(l) { return !l.row._snoozed && l.row.last_user_action !== 'SKIPPED'; }
 function _focusLines() {
   const set = _focusAcctSet(), seen = new Set();
   return state.actionLines.filter(l => {
     if (!_focusOpen(l)) return false;
     if (l.account) { if (set.size && !set.has(l.account)) return false; }
-    else if (seen.has(l.row) || (set.size && !_buyFor(l.row, set))) return false;     // a New add already listed under an account
+    else if (seen.has(l.row) || (set.size && !_buyFor(l.row, set) && !_newAddFor(l.row, set))) return false;     // a New add already listed under an account
     seen.add(l.row);
     return true;
   });
@@ -6503,6 +6512,7 @@ function _showFocusSide(row, into) {
 }
 
 function closeFocusMode() {
+  state.newAddAcct = '';          // 2026-12-16, user: Focus asks for the new-add account again next time
   $('focusBackdrop').classList.remove('open');
   _releaseSidePop();
 }
@@ -6582,7 +6592,7 @@ function _renderFocusCard() {
   _renderFocusNotes();
   // 2026-12-14, user: the card carries the Done popup's own fields (call, action, amount, account), no second popup.
   const side = finalCall(r).side;
-  state.focusForm = _openRowActPopup(r.tos_symbol, line.account || _focusAccountFor(r, side), () => {
+  state.focusForm = _openRowActPopup(r.tos_symbol, line.account || (ActLayout.heldAccounts(r).length ? _focusAccountFor(r, side) : ''), () => {
     state.focusIdx = Math.max(0, Math.min(state.focusIdx, _focusLines().length - 1));
     _renderFocusCard();
   }, $('fcForm'));
