@@ -249,10 +249,54 @@
     const namePrefix = (desc && String(desc).trim() && desc !== sym)
       ? escapeHtml(String(desc).trim()) + ' — ' : '';
     return '<a href="' + url + '" target="_blank" rel="noopener noreferrer" '
+         + 'data-ysym="' + escapeHtml(sym) + '" '
          + 'onclick="event.stopPropagation()" '
          + 'title="' + namePrefix + 'Open ' + escapeHtml(sym) + ' on Yahoo Finance" '
          + 'style="color:inherit; text-decoration:inherit;">' + displayHtml + '</a>';
   }
+
+  // ── Right-click symbol menu: Yahoo Finance / Hedgeye page ───────────
+  // One global handler. Right-click any symbol: a Yahoo link (a[data-ysym],
+  // made by symbolLink), an Actionable symbol cell ([data-sym-cell]) or a
+  // Macro Rail row (.msr-row[data-sym]). Left-click behaviour is unchanged.
+  function _symMenuSym(t) {
+    const a = t.closest('a[data-ysym]');
+    if (a) return a.getAttribute('data-ysym');
+    const c = t.closest('[data-sym-cell]');
+    if (c) return c.getAttribute('data-sym-cell');
+    const r = t.closest('.msr-row[data-sym]');
+    return r ? r.getAttribute('data-sym') : '';
+  }
+  function _symMenuClose() {
+    const m = document.getElementById('symCtxMenu');
+    if (m) m.remove();
+  }
+  document.addEventListener('contextmenu', function (e) {
+    const sym = (_symMenuSym(e.target) || '').trim();
+    if (!sym || sym.includes('**') || /^cash/i.test(sym)) { _symMenuClose(); return; }
+    e.preventDefault();
+    _symMenuClose();
+    const yUrl = 'https://finance.yahoo.com/quote/' + encodeURIComponent(yahooTicker(sym)) + '/';
+    const hUrl = '/symbol-hedgeye?sym=' + encodeURIComponent(sym);
+    const m = document.createElement('div');
+    m.id = 'symCtxMenu';
+    m.style.cssText = 'position:fixed;z-index:100000;background:#fff;color:#111;border:1px solid #cbd5e1;'
+      + 'border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.25);padding:4px 0;font:13px system-ui,sans-serif;min-width:170px;';
+    const item = (label, url) => '<a href="' + url + '" target="_blank" rel="noopener noreferrer" '
+      + 'style="display:block;padding:6px 14px;color:inherit;text-decoration:none;white-space:nowrap;" '
+      + 'onmouseover="this.style.background=\'#eef2ff\'" onmouseout="this.style.background=\'\'">' + label + '</a>';
+    m.innerHTML = '<div style="padding:3px 14px;font-weight:700;color:#475569;">' + escapeHtml(sym) + '</div>'
+      + item('Yahoo Finance &#8599;', yUrl) + item('Hedgeye page &#8599;', hUrl);
+    document.body.appendChild(m);
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(0, Math.min(e.clientX, window.innerWidth - w - 4)) + 'px';
+    m.style.top  = Math.max(0, Math.min(e.clientY, window.innerHeight - h - 4)) + 'px';
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#symCtxMenu') || e.target.closest('#symCtxMenu a')) _symMenuClose();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') _symMenuClose(); });
+  window.addEventListener('scroll', _symMenuClose, true);
 
   // ── Outlook color — canonical hex map (D3: single source of truth).
   // Matches actions.js _OUTLOOK_COLOR exactly; _common.js exposes it so pages
