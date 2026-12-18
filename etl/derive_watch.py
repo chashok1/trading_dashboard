@@ -55,16 +55,98 @@ def call_state(side, target, armed):
     return bool(armed), bool(armed)
 
 
+def action_text(action, amount) -> str:
+    """2026-12-18: what the watch says to do when it fires, e.g. ' -> Buy $2,000' (empty for a plain reminder)."""
+    if not action:
+        return ""
+    amt = f" ${float(amount):,.0f}" if amount else ""
+    return f" -> {str(action).title()}{amt}"
+
+
+def held_qty(s, sym, acct=None) -> float:
+    """Shares of `sym` held in the latest positions files, in one account (short name) or all accounts when acct is None."""
+    v = s.execute(text("""
+        SELECT COALESCE(SUM(q), 0) FROM (
+            SELECT ra.short_name AS sn, f.qty AS q FROM hist_f f
+              LEFT JOIN ref_accounts ra ON ra.account_number = f.account_number
+             WHERE f.snapshot_date = (SELECT MAX(snapshot_date) FROM hist_f) AND f.tos_symbol = :sym
+            UNION ALL
+            SELECT ra.short_name, c.qty FROM hist_cs c
+              LEFT JOIN ref_accounts ra ON ra.account_number = c.account
+             WHERE c.snapshot_date = (SELECT MAX(snapshot_date) FROM hist_cs) AND c.tos_symbol = :sym
+        ) p WHERE CAST(:acct AS TEXT) IS NULL OR sn = CAST(:acct AS TEXT)
+    """), {"sym": sym, "acct": acct}).scalar()
+    return float(v or 0)
+
+
+def _close(s, wid, why):
+    s.execute(text("UPDATE ref_watch SET status = 'CLOSED', closed_at = now(), closed_reason = :w WHERE id = :id"), {"w": why, "id": wid})
+
+
+def close_finished_watches(s) -> int:
+    """2026-12-18, user: a watch goes away (per account) when you buy or sell that stock or add it to the planner after setting it,
+    and an unfired watch ends after its last day. Returns how many were closed."""
+    import json
+    from datetime import date
+    n = 0
+    rows = s.execute(text("""SELECT id, tos_symbol, account, added_at, baseline_qty, expires_on, (triggered_at IS NOT NULL) AS fired
+                             FROM ref_watch WHERE status = 'ACTIVE'""")).mappings().all()
+    for r in rows:
+        sym, acct, since = r["tos_symbol"], r["account"], r["added_at"]
+        p = {"sym": sym, "acct": acct, "since": since, "m": json.dumps([sym])}
+        why = None
+        if s.execute(text("""SELECT 1 FROM user_action_log WHERE tos_symbol = :sym AND user_action IN ('DONE', 'OVERRIDDEN')
+                             AND acted_at > :since AND (CAST(:acct AS TEXT) IS NULL OR account = CAST(:acct AS TEXT)) LIMIT 1"""), p).first() or \
+           s.execute(text("""SELECT 1 FROM user_plan_done WHERE tos_symbol = :sym AND created_at > :since
+                             AND (CAST(:acct AS TEXT) IS NULL OR account_short = CAST(:acct AS TEXT)) LIMIT 1"""), p).first():
+            why = "You bought or sold it"
+        elif r["baseline_qty"] is not None and abs(held_qty(s, sym, acct) - float(r["baseline_qty"])) > 1e-6:
+            why = "Your holding changed (bought or sold)"
+        elif s.execute(text("""SELECT 1 FROM user_plan_pick WHERE members @> CAST(:m AS JSONB) AND made_at > :since
+                               AND (CAST(:acct AS TEXT) IS NULL OR account_short = CAST(:acct AS TEXT)) LIMIT 1"""), p).first():
+            why = "You added it to the planner"
+        elif r["expires_on"] is not None and not r["fired"] and date.today() > r["expires_on"]:
+            why = "Reached its end date"
+        if why:
+            _close(s, r["id"], why)
+            n += 1
+    return n
+
+
+def start_pending_watches(s) -> int:
+    """A watch that counts from today's close waits (started_at NULL) until a newer close lands; then the close's price and lines
+    become its starting point."""
+    cur = s.execute(text("SELECT MAX(export_date) FROM hist_td")).scalar()
+    if cur is None:
+        return 0
+    n = 0
+    for r in s.execute(text("SELECT id, tos_symbol FROM ref_watch WHERE status = 'ACTIVE' AND start_mode = 'CLOSE' AND started_at IS NULL AND start_anchor < :c"), {"c": cur}).mappings().all():
+        b = s.execute(text("""
+            SELECT q.last_price, dr.lrr, dr.trr, mt.a_trade_value, mt.a_trend_value
+            FROM (SELECT 1) _d
+            LEFT JOIN LATERAL (SELECT last_price FROM drv_quote WHERE tos_symbol = :sym ORDER BY as_of_date DESC LIMIT 1) q ON TRUE
+            LEFT JOIN LATERAL (SELECT lrr, trr FROM drv_rr WHERE tos_symbol = :sym ORDER BY as_of_date DESC LIMIT 1) dr ON TRUE
+            LEFT JOIN LATERAL (SELECT a_trade_value, a_trend_value FROM drv_technicals WHERE tos_symbol = :sym ORDER BY as_of_date DESC LIMIT 1) mt ON TRUE
+        """), {"sym": r["tos_symbol"]}).mappings().first()
+        s.execute(text("""UPDATE ref_watch SET started_at = now(), baseline_price = :p, baseline_lrr = :l, baseline_trr = :t,
+                          baseline_trade = :td, baseline_trend = :tn WHERE id = :id"""),
+                  {"p": b["last_price"], "l": b["lrr"], "t": b["trr"], "td": b["a_trade_value"], "tn": b["a_trend_value"], "id": r["id"]})
+        n += 1
+    return n
+
+
 def check_watches() -> int:
     """Evaluate every ACTIVE, not-yet-triggered watch against the latest
     known price/LRR/TRR/Trade-line/Trend-line for its symbol. Returns the
     count newly triggered this pass."""
     with session_scope() as s:
+        close_finished_watches(s)
+        start_pending_watches(s)
         rows = s.execute(text("""
             SELECT w.id, w.baseline_price, w.baseline_lrr, w.baseline_trr,
                    w.baseline_trade, w.baseline_trend, w.trigger_pct, w.trigger_pct_dir, w.trigger_lrr,
                    w.trigger_trr, w.trigger_trade, w.trigger_trend, w.trigger_price,
-                   w.trigger_call, w.call_armed, ac.final_side, ac.final_action,
+                   w.trigger_call, w.call_armed, w.action, w.action_amount, ac.final_side, ac.final_action,
                    q.last_price, dr.lrr, dr.trr, mt.a_trade_value, mt.a_trend_value
             FROM ref_watch w
             LEFT JOIN LATERAL (
@@ -83,7 +165,7 @@ def check_watches() -> int:
                 SELECT a_trade_value, a_trend_value FROM drv_technicals
                 WHERE tos_symbol = w.tos_symbol ORDER BY as_of_date DESC LIMIT 1
             ) mt ON TRUE
-            WHERE w.status = 'ACTIVE' AND w.triggered_at IS NULL
+            WHERE w.status = 'ACTIVE' AND w.triggered_at IS NULL AND (w.start_mode = 'NOW' OR w.started_at IS NOT NULL)
         """)).mappings().all()
 
         n = 0
@@ -98,9 +180,11 @@ def check_watches() -> int:
                 # specific direction either up or down") -- UP only fires on
                 # a rally of at least trigger_pct, DOWN only on a drop of at
                 # least trigger_pct; a move the wrong way never fires.
-                if r["trigger_pct_dir"] == "UP" and pct >= float(r["trigger_pct"]):
+                # 2026-12-18, user: 0% = any move that way (strictly below / above the starting price), so a flat price does not fire it
+                t = float(r["trigger_pct"])
+                if r["trigger_pct_dir"] == "UP" and (pct > 0 if t == 0 else pct >= t):
                     reason = f"+{pct:.1f}% from ${float(r['baseline_price']):.2f}"
-                elif r["trigger_pct_dir"] == "DOWN" and pct <= -float(r["trigger_pct"]):
+                elif r["trigger_pct_dir"] == "DOWN" and (pct < 0 if t == 0 else pct <= -t):
                     reason = f"{pct:.1f}% from ${float(r['baseline_price']):.2f}"
             if last is not None:
                 if reason is None and r["trigger_lrr"] and _crossed(r["baseline_price"], r["baseline_lrr"], last, r["lrr"]):
@@ -129,7 +213,7 @@ def check_watches() -> int:
             if reason:
                 s.execute(text(
                     "UPDATE ref_watch SET triggered_at = now(), triggered_reason = :reason WHERE id = :id"
-                ), {"reason": reason, "id": r["id"]})
+                ), {"reason": reason + action_text(r["action"], r["action_amount"]), "id": r["id"]})
                 n += 1
         if n:
             log.info("watch: %d watch(es) newly triggered", n)

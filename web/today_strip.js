@@ -250,10 +250,14 @@
       var cx = o.left - cu.getBoundingClientRect().left;
       if (cx > 0.5) cu.style.marginLeft = cx + 'px';
     }
-    if (!move || !def) return;
+    // 2026-12-18, user: the style group (Def ... Lrg) sits at the right: the last chip (Lrg) ends exactly under the right edge of the
+    // BTC / HYG chips above, so Copper no longer runs into the styles. If the styles do not fit on Copper's line they drop to their own line first.
+    var lrg = find(grid.querySelector('.ts-srest') || grid, 'Lrg'), edge = find(grid, 'BTC') || find(grid, 'HYG');
+    if (!def || !lrg || !edge) return;
     def.style.marginLeft = ''; if (br) br.hidden = true;
-    var dx = move.getBoundingClientRect().left - def.getBoundingClientRect().left;
-    if (dx < -0.5 && br) { br.hidden = false; dx = move.getBoundingClientRect().left - def.getBoundingClientRect().left; }
+    if (br && Math.abs(def.getBoundingClientRect().top - lrg.getBoundingClientRect().top) > 4) br.hidden = false;   // the styles already wrap: start them on their own line
+    var dx = edge.getBoundingClientRect().right - lrg.getBoundingClientRect().right;
+    if (dx < -0.5 && br) { br.hidden = false; dx = edge.getBoundingClientRect().right - lrg.getBoundingClientRect().right; }
     if (dx > 0.5) def.style.marginLeft = dx + 'px';
   }
   var _alignRO = null, _alignHost = null;

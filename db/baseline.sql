@@ -8624,6 +8624,26 @@ ON CONFLICT (setting_name) DO NOTHING;
 ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS trigger_call TEXT;
 ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS call_armed BOOLEAN NOT NULL DEFAULT FALSE;
 
+-- 2026-12-18, user: a watch says what to DO when it fires ("buy when it drops"), chosen from a list, not typed in the note.
+-- action = 'BUY' | 'SELL' (NULL = just a reminder), action_amount = optional dollars. Information only: nothing trades or books a Done.
+-- A watch has no expiry: it stays ACTIVE across days until it fires and is stopped / reviewed.
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS action TEXT CHECK (action IN ('BUY', 'SELL'));
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS action_amount NUMERIC;
+
+-- 2026-12-18, user: (1) start_mode NOW = count from the current price (default end date: today); CLOSE = count from today's closing
+-- price (default: no end date). A CLOSE watch is pending (started_at NULL) until a newer close lands past start_anchor.
+-- (2) account = the account the watch is about (NULL = any); the watch closes by itself when that account buys / sells the stock
+-- (baseline_qty = shares held at save time) or the stock is added to that account's planner. closed_reason says why.
+-- (3) expires_on = optional last day; an unfired watch closes after it.
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS start_mode TEXT NOT NULL DEFAULT 'NOW' CHECK (start_mode IN ('NOW', 'CLOSE'));
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS start_anchor DATE;
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS started_at TIMESTAMP;
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS expires_on DATE;
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS account TEXT;
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS baseline_qty NUMERIC;
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS closed_reason TEXT;
+UPDATE ref_watch SET started_at = added_at WHERE started_at IS NULL AND start_mode = 'NOW';
+
 -- 2026-09-02: trigger_pct direction. User: "% move should be specific
 -- direction either up or down" -- trigger_pct was a magnitude threshold
 -- (fired on a move of that size either way); now paired with an explicit

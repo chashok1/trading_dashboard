@@ -1221,6 +1221,8 @@ def get_actionable(
                w.trigger_lrr AS watch_trigger_lrr, w.trigger_trr AS watch_trigger_trr,
                w.trigger_trade AS watch_trigger_trade, w.trigger_trend AS watch_trigger_trend,
                w.trigger_price AS watch_trigger_price, w.trigger_call AS watch_trigger_call,
+               w.action AS watch_action, w.action_amount AS watch_action_amount,
+               w.start_mode AS watch_start_mode, w.started_at AS watch_started_at, w.expires_on AS watch_expires_on,
                (w.triggered_at IS NOT NULL) AS watch_triggered,
                w.triggered_reason AS watch_triggered_reason,
                (w.reviewed_at IS NOT NULL) AS watch_reviewed
@@ -1275,7 +1277,7 @@ def get_actionable(
             -- ref_watch isn't baked into drv_actionable at all (see its own
             -- baseline.sql comment), this IS the only source for it.
             SELECT id, note, trigger_pct, trigger_pct_dir, trigger_lrr, trigger_trr, trigger_trade,
-                   trigger_trend, trigger_price, trigger_call, triggered_at, triggered_reason, reviewed_at
+                   trigger_trend, trigger_price, trigger_call, action, action_amount, start_mode, started_at, expires_on, triggered_at, triggered_reason, reviewed_at
             FROM ref_watch
             WHERE ref_watch.tos_symbol = a.tos_symbol
               AND ref_watch.status = 'ACTIVE'
@@ -3146,7 +3148,8 @@ def get_watches(
         params["status"] = status_u
     sql = """
         SELECT w.id, w.tos_symbol, w.note, w.added_at, w.baseline_price,
-               w.trigger_pct, w.trigger_pct_dir, w.trigger_lrr, w.trigger_trr, w.trigger_trade, w.trigger_trend, w.trigger_price, w.trigger_call, w.call_armed,
+               w.trigger_pct, w.trigger_pct_dir, w.trigger_lrr, w.trigger_trr, w.trigger_trade, w.trigger_trend, w.trigger_price, w.trigger_call, w.call_armed, w.action, w.action_amount,
+               w.start_mode, w.started_at, w.expires_on, w.account, w.closed_reason,
                w.status, w.triggered_at, w.triggered_reason, w.emailed_at, w.reviewed_at, w.closed_at,
                q.last_price, q.pct_change
         FROM ref_watch w
@@ -3167,7 +3170,7 @@ def get_watches(
     out = []
     for r in rows:
         d = dict(r)
-        for k in ("added_at", "triggered_at", "emailed_at", "reviewed_at", "closed_at"):
+        for k in ("added_at", "triggered_at", "emailed_at", "reviewed_at", "closed_at", "started_at", "expires_on"):
             if d.get(k) is not None:
                 d[k] = d[k].isoformat()
         out.append(d)
@@ -3194,7 +3197,7 @@ def post_watch(payload: dict):
     # is set, so "notify on a rally" and "notify on a drop" are two distinct
     # watches, never both at once.
     trigger_pct_dir = None
-    if triggers["trigger_pct"]:
+    if triggers["trigger_pct"] not in (None, ""):      # 2026-12-18: 0 is allowed = "any move that way"
         trigger_pct_dir = str(payload.get("trigger_pct_dir") or "").upper().strip()
         if trigger_pct_dir not in ("UP", "DOWN"):
             raise HTTPException(400, "trigger_pct_dir must be 'UP' or 'DOWN' when trigger_pct is set")
@@ -3202,8 +3205,32 @@ def post_watch(payload: dict):
     trigger_call = str(payload.get("trigger_call") or "").upper().strip() or None
     if trigger_call not in (None, "BUY", "SELL"):
         raise HTTPException(400, "trigger_call must be 'BUY' or 'SELL'")
+    # 2026-12-18, user: what to do when it fires, picked from a list (Buy / Sell) with an optional dollar amount
+    action = str(payload.get("action") or "").upper().strip() or None
+    if action not in (None, "BUY", "SELL"):
+        raise HTTPException(400, "action must be 'BUY' or 'SELL'")
+    try:
+        action_amount = float(payload.get("action_amount")) if action and payload.get("action_amount") not in (None, "") else None
+    except (TypeError, ValueError):
+        raise HTTPException(400, "action_amount must be a number")
+    if triggers["trigger_pct"] in ("", None):
+        triggers["trigger_pct"] = None
+    # 2026-12-18, user: count from the current price (ends today by default) or from today's close (no end date by default);
+    # the account the watch is about (it closes when that account buys / sells / plans the stock)
+    start_mode = str(payload.get("start_mode") or "NOW").upper().strip()
+    if start_mode not in ("NOW", "CLOSE"):
+        raise HTTPException(400, "start_mode must be 'NOW' or 'CLOSE'")
+    if "expires_on" in payload:
+        exp_raw = payload.get("expires_on") or None
+    else:
+        exp_raw = datetime.now().date().isoformat() if start_mode == "NOW" else None
+    try:
+        expires_on = datetime.strptime(str(exp_raw)[:10], "%Y-%m-%d").date() if exp_raw else None
+    except ValueError:
+        raise HTTPException(400, "expires_on must be YYYY-MM-DD")
+    account = str(payload.get("account") or "").strip() or None
     has_condition = bool(
-        triggers["trigger_pct"] or triggers["trigger_lrr"] or triggers["trigger_trr"]
+        triggers["trigger_pct"] is not None or triggers["trigger_lrr"] or triggers["trigger_trr"]
         or triggers["trigger_trade"] or triggers["trigger_trend"] or triggers["trigger_price"] or trigger_call
     )
     with session_scope() as s:
@@ -3227,16 +3254,26 @@ def post_watch(payload: dict):
         side_now = s.execute(text("SELECT final_side FROM drv_actionable WHERE tos_symbol = :sym ORDER BY as_of_date DESC LIMIT 1"),
                              {"sym": sym}).scalar()
         call_armed = bool(trigger_call) and str(side_now or "").lower() != trigger_call.lower()
+        from etl.derive_watch import held_qty
+        from api._helpers import expected_market_close_date
+        anchor = s.execute(text("SELECT MAX(export_date) FROM hist_td")).scalar()
+        # a close-based watch starts now only if today's close is already in; otherwise it waits for the next close
+        pending = has_condition and start_mode == "CLOSE" and not (anchor and anchor >= expected_market_close_date())
+        if pending:
+            base = {}
+        qty_now = held_qty(s, sym, account)
         try:
             row = s.execute(text("""
                 INSERT INTO ref_watch (
                     tos_symbol, note, baseline_price, baseline_lrr, baseline_trr, baseline_trade, baseline_trend,
                     trigger_pct, trigger_pct_dir, trigger_lrr, trigger_trr, trigger_trade, trigger_trend, trigger_price,
-                    trigger_call, call_armed, triggered_at, triggered_reason
+                    trigger_call, call_armed, triggered_at, triggered_reason, action, action_amount,
+                    start_mode, start_anchor, started_at, expires_on, account, baseline_qty
                 ) VALUES (
                     :sym, :note, :bp, :blrr, :btrr, :btrade, :btrend,
                     :tpct, :tpctdir, :tlrr, :ttrr, :ttrade, :ttrend, :tprice,
-                    :tcall, :tarmed, :trig_at, :trig_reason
+                    :tcall, :tarmed, :trig_at, :trig_reason, :action, :action_amount,
+                    :smode, :sanchor, :sstart, :expires, :acct, :bqty
                 )
                 RETURNING id
             """), {
@@ -3246,9 +3283,11 @@ def post_watch(payload: dict):
                 "tpct": triggers["trigger_pct"], "tpctdir": trigger_pct_dir,
                 "tlrr": triggers["trigger_lrr"], "ttrr": triggers["trigger_trr"],
                 "ttrade": triggers["trigger_trade"], "ttrend": triggers["trigger_trend"], "tprice": triggers["trigger_price"],
-                "tcall": trigger_call, "tarmed": call_armed,
+                "tcall": trigger_call, "tarmed": call_armed, "action": action, "action_amount": action_amount,
+                "smode": start_mode, "sanchor": anchor if pending else None, "sstart": None if pending else datetime.now(),
+                "expires": expires_on, "acct": account, "bqty": qty_now,
                 "trig_at": None if has_condition else datetime.now(),
-                "trig_reason": None if has_condition else "Reminder (no condition set)",
+                "trig_reason": None if has_condition else "Reminder (no condition set)" + (f" -> {action.title()}" + (f" ${action_amount:,.0f}" if action_amount else "") if action else ""),
             }).first()
         except IntegrityError:
             raise HTTPException(409, f"{sym} is already being watched — stop watching it first")

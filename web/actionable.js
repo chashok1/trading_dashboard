@@ -182,6 +182,9 @@ function _watchConfigSummary(r) {
   if (r.watch_trigger_trend) parts.push('Trend line');
   if (r.watch_trigger_price != null) parts.push('$' + Number(r.watch_trigger_price).toFixed(2));
   if (r.watch_trigger_call) parts.push('Final Call turns ' + (r.watch_trigger_call === 'SELL' ? 'Sell' : 'Buy') + (parts.length > 1 ? ' (with the rest)' : ''));
+  if (r.watch_start_mode === 'CLOSE') parts.push(r.watch_started_at ? "from the close" : "waiting for today's close");
+  if (r.watch_expires_on) parts.push('until ' + String(r.watch_expires_on).slice(0, 10));
+  if (r.watch_action) parts.push('then ' + (r.watch_action === 'SELL' ? 'Sell' : 'Buy') + (r.watch_action_amount ? ' $' + Number(r.watch_action_amount).toLocaleString() : ''));
   return parts.length ? parts.join(' · ') : 'plain reminder (no condition)';
 }
 
@@ -7787,6 +7790,10 @@ function _positionWatchPop(pop, anchorEl) {
 // for this symbol (state.allRows), used only to show current LRR/TRR/
 // Trade/Trend values next to each checkbox so you know what you're
 // setting before you set it.
+function _wpToday(row) {
+  const sd = row && row.session_day ? new Date(row.session_day + 'T12:00:00') : new Date();
+  return sd.getFullYear() + '-' + String(sd.getMonth() + 1).padStart(2, '0') + '-' + String(sd.getDate()).padStart(2, '0');
+}
 function _watchPopHtml(sym, active, row) {
   const fmt = v => v == null ? '—' : '$' + Number(v).toFixed(2);
   if (active) {
@@ -7805,36 +7812,78 @@ function _watchPopHtml(sym, active, row) {
       <div class="wp-title">🔔 ${escapeHtml(sym)} — Watching</div>
       <div style="margin-bottom:7px;color:#64748b;">Since ${escapeHtml(added)}${active.note ? '<br>' + escapeHtml(active.note) : ''}<br>${escapeHtml(_watchConfigSummary({
         watch_trigger_pct: active.trigger_pct, watch_trigger_pct_dir: active.trigger_pct_dir, watch_trigger_lrr: active.trigger_lrr, watch_trigger_trr: active.trigger_trr,
-        watch_trigger_trade: active.trigger_trade, watch_trigger_trend: active.trigger_trend, watch_trigger_price: active.trigger_price, watch_trigger_call: active.trigger_call,
+        watch_trigger_trade: active.trigger_trade, watch_trigger_trend: active.trigger_trend, watch_trigger_price: active.trigger_price, watch_trigger_call: active.trigger_call, watch_action: active.action, watch_action_amount: active.action_amount, watch_start_mode: active.start_mode, watch_started_at: active.started_at, watch_expires_on: active.expires_on,
       }))}</div>
       <div class="wp-actions">
         <button class="btn" id="wpDeleteBtn" title="Stop watching (not reversible)" style="color:#dc2626;border-color:#dc2626;">Stop watching</button>
       </div>
       <div class="wp-status" id="wpStatus"></div>`;
   }
+  // 2026-12-18, user: "redesign, user friendly -- I should figure it out from what I see". Two plain steps (when / then), a live
+  // sentence that says what will happen, and everything else under "More ways".
+  const px = row && row.last_price != null ? Number(row.last_price) : null;
+  const seg = (grp, val, label, on) => `<button type="button" class="wp-seg${on ? ' wp-on' : ''}" data-grp="${grp}" data-val="${val}">${label}</button>`;
   return `
-    <div class="wp-title">🔔 ${escapeHtml(sym)} — Watch</div>
-    <div class="wp-pctrow">
-      <select id="wpPctDir" style="flex:0 0 auto;margin-bottom:0;padding:3px 4px;">
-        <option value="UP">↑ Up</option>
-        <option value="DOWN">↓ Down</option>
-      </select>
-      <input type="number" id="wpPct" step="0.5" min="0" placeholder="4"> % move
-    </div>
-    <label class="wp-trig"><input type="checkbox" id="wpLrr"> LRR <span class="wp-trig-val">(${fmt(row && row.lrr)})</span></label>
-    <label class="wp-trig"><input type="checkbox" id="wpTrr"> TRR <span class="wp-trig-val">(${fmt(row && row.trr)})</span></label>
-    <label class="wp-trig"><input type="checkbox" id="wpTrade"> Trade line <span class="wp-trig-val">(${fmt(row && row.trade_line_value)})</span></label>
-    <label class="wp-trig"><input type="checkbox" id="wpTrend"> Trend line <span class="wp-trig-val">(${fmt(row && row.trend_line_value)})</span></label>
-    <div class="wp-pctrow">$ <input type="number" id="wpPrice" step="0.01" min="0" placeholder="target price"></div>
-    <div class="wp-pctrow" title="Alert when the Actionable Final Call turns Buy or Sell (any buy-side / sell-side call). With other triggers above, both must hold.">Final Call turns <select id="wpCall" style="flex:0 0 auto;margin-bottom:0;padding:3px 4px;"><option value="">(off)</option><option value="BUY">Buy</option><option value="SELL">Sell</option></select><span class="wp-trig-val">now: ${escapeHtml((row && row.final_action) || '—')}</span></div>
+    <div class="wp-title">🔔 ${escapeHtml(sym)} — Watch${px ? ' <span class="wp-now">now ' + fmt(px) + '</span>' : ''}</div>
+    <div class="wp-step">Count from</div>
+    <div class="wp-row">${seg('start', 'NOW', 'Current price', true)}${seg('start', 'CLOSE', "Today's close", false)}</div>
+    <div class="wp-row wp-end">Ends <input type="date" id="wpEnd" value="${_wpToday(row)}" style="width:128px;"><span class="wp-from" id="wpEndHint"></span></div>
+    <input type="hidden" id="wpStart" value="NOW">
+    <div class="wp-step">1. Tell me when the price…</div>
+    <div class="wp-row">${seg('dir', 'DOWN', '↓ Drops', true)}${seg('dir', 'UP', '↑ Rises', false)}<span class="wp-from">from now by</span></div>
+    <div class="wp-row">${[0, 1, 2, 3, 5, 10].map(n => '<button type="button" class="wp-chip" data-pct="' + n + '">' + n + '%</button>').join('')}<input type="number" id="wpPct" step="0.5" min="0" placeholder="other %"><span class="wp-to" id="wpPctTo"></span></div>
+    <div class="wp-step">2. Then tell me to…</div>
+    <div class="wp-row">${seg('act', '', 'Just remind me', true)}${seg('act', 'BUY', 'Buy', false)}${seg('act', 'SELL', 'Sell', false)}<input type="number" id="wpActAmt" step="100" min="0" placeholder="$ amount" style="display:none;"></div>
+    <input type="hidden" id="wpPctDir" value="DOWN"><input type="hidden" id="wpAction" value="">
+    <div class="wp-sum" id="wpSum"></div>
+    <div class="wp-acct" id="wpAcctNote"></div>
+    <details class="wp-more"><summary>More ways to trigger</summary>
+      <div class="wp-more-lbl">When the price crosses one of these lines (either way):</div>
+      <label class="wp-trig"><input type="checkbox" id="wpLrr"> LRR <span class="wp-trig-val">(${fmt(row && row.lrr)})</span></label>
+      <label class="wp-trig"><input type="checkbox" id="wpTrr"> TRR <span class="wp-trig-val">(${fmt(row && row.trr)})</span></label>
+      <label class="wp-trig"><input type="checkbox" id="wpTrade"> Trade line <span class="wp-trig-val">(${fmt(row && row.trade_line_value)})</span></label>
+      <label class="wp-trig"><input type="checkbox" id="wpTrend"> Trend line <span class="wp-trig-val">(${fmt(row && row.trend_line_value)})</span></label>
+      <div class="wp-more-lbl">Or when it crosses an exact price:</div>
+      <div class="wp-pctrow">$ <input type="number" id="wpPrice" step="0.01" min="0" placeholder="price"></div>
+      <div class="wp-more-lbl" title="With the choices above, both must be true.">Or when the Final Call turns (now: ${escapeHtml((row && row.final_action) || '—')}):</div>
+      <div class="wp-pctrow"><select id="wpCall" style="flex:0 0 auto;margin-bottom:0;padding:3px 4px;"><option value="">(off)</option><option value="BUY">Buy</option><option value="SELL">Sell</option></select></div>
+    </details>
     <textarea id="wpNote" placeholder="note (optional)…"></textarea>
     <div class="wp-actions">
-      <button class="btn" id="wpAddBtn">Watch</button>
+      <button class="btn wp-go" id="wpAddBtn">Start watching</button>
     </div>
-    <div class="wp-status" id="wpStatus">Leave every field blank for a plain end-of-close reminder.</div>`;
+    <div class="wp-status" id="wpStatus">It only tells you; nothing is traded. It stays open across days until it fires or you stop it.</div>`;
 }
 
 function _wireWatchPop(sym) {
+  const $w = id => document.getElementById(id);
+  if ($w('wpSum')) {
+    const row = (state.allRows || []).find(r => r.tos_symbol === sym), px = row && row.last_price != null ? Number(row.last_price) : null;
+    const acctW = _roomAccountShort() || '';
+    $w('wpAcctNote').textContent = 'This watch ends by itself if ' + (acctW ? acctW : 'any account') + ' buys or sells ' + sym + ', or you add it to the planner.';
+    const refresh = () => {
+      $w('wpEndHint').textContent = $w('wpEnd').value ? '' : 'blank = stays until it fires';
+      const dir = $w('wpPctDir').value, act = $w('wpAction').value, hasPct = $w('wpPct').value !== '', pct = Number($w('wpPct').value) || 0, amt = Number($w('wpActAmt').value) || 0;
+      $w('wpActAmt').style.display = act ? '' : 'none';
+      const target = px && hasPct ? px * (1 + (dir === 'DOWN' ? -1 : 1) * pct / 100) : null;
+      $w('wpPctTo').textContent = target ? '→ ' + '$' + target.toFixed(2) : '';
+      document.querySelectorAll('.wp-chip').forEach(c => c.classList.toggle('wp-on', hasPct && Number(c.dataset.pct) === pct));
+      const other = ['wpLrr', 'wpTrr', 'wpTrade', 'wpTrend'].some(i => $w(i).checked) || $w('wpPrice').value || $w('wpCall').value;
+      const when = hasPct ? `${sym} ${dir === 'DOWN' ? 'goes below' : 'goes above'} where it is now${pct ? ' by ' + pct + '%' : ''}${target && pct ? ' (to $' + target.toFixed(2) + ')' : ''}` : (other ? `${sym} hits one of the "more ways" you ticked` : '');
+      const then = act ? `${act === 'BUY' ? 'Buy' : 'Sell'}${amt ? ' $' + amt.toLocaleString() : ''}` : 'remind me';
+      const from = $w('wpStart').value === 'CLOSE' ? " (counted from today's closing price)" : '';
+      $w('wpSum').innerHTML = when ? `<b>When</b> ${escapeHtml(when + from)} <b>→</b> ${escapeHtml(then)}${$w('wpEnd').value ? ' <span style="color:#64748b">· until ' + escapeHtml($w('wpEnd').value) + '</span>' : ''}` : 'Pick a % above, or open "More ways to trigger". With nothing picked this is a plain reminder at the close.';
+    };
+    document.querySelectorAll('.wp-seg').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('.wp-seg[data-grp="' + b.dataset.grp + '"]').forEach(x => x.classList.toggle('wp-on', x === b));
+      $w({ dir: 'wpPctDir', act: 'wpAction', start: 'wpStart' }[b.dataset.grp]).value = b.dataset.val;
+      if (b.dataset.grp === 'start') $w('wpEnd').value = b.dataset.val === 'NOW' ? _wpToday(row) : '';      // current price: ends today; today's close: no end date
+      refresh();
+    }));
+    document.querySelectorAll('.wp-chip').forEach(b => b.addEventListener('click', () => { $w('wpPct').value = b.dataset.pct; refresh(); }));
+    ['wpEnd', 'wpPct', 'wpActAmt', 'wpPrice', 'wpLrr', 'wpTrr', 'wpTrade', 'wpTrend', 'wpCall'].forEach(i => { $w(i).addEventListener('input', refresh); $w(i).addEventListener('change', refresh); });
+    refresh();
+  }
   const addBtn = document.getElementById('wpAddBtn');
   if (addBtn) addBtn.addEventListener('click', async () => {
     const statusEl = document.getElementById('wpStatus');
@@ -7846,14 +7895,19 @@ function _wireWatchPop(sym) {
         body: JSON.stringify({
           tos_symbol: sym,
           note: document.getElementById('wpNote').value || null,
-          trigger_pct: pct ? Number(pct) : null,
-          trigger_pct_dir: pct ? document.getElementById('wpPctDir').value : null,
+          trigger_pct: pct !== '' ? Number(pct) : null,
+          trigger_pct_dir: pct !== '' ? document.getElementById('wpPctDir').value : null,
           trigger_lrr: document.getElementById('wpLrr').checked,
           trigger_trr: document.getElementById('wpTrr').checked,
           trigger_trade: document.getElementById('wpTrade').checked,
           trigger_trend: document.getElementById('wpTrend').checked,
           trigger_price: price ? Number(price) : null,
           trigger_call: document.getElementById('wpCall').value || null,
+          action: document.getElementById('wpAction').value || null,
+          start_mode: document.getElementById('wpStart').value || 'NOW',
+          expires_on: document.getElementById('wpEnd').value || null,
+          account: _roomAccountShort() || null,
+          action_amount: document.getElementById('wpActAmt').value ? Number(document.getElementById('wpActAmt').value) : null,
         }),
       });
       closeWatchPop();
