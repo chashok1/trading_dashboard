@@ -3478,7 +3478,7 @@ table.fs-table tr.fs-clickable:hover td { background: var(--act-sell-bg); }
 .actpop-note { margin-top:2px; line-height:1.35; }
 .actpop-symline { height:22px; line-height:22px; white-space:nowrap; }
 /* 2026-10-03: price/shares/earnings band = same top (22px symbol line + 16px gap) and height as .actpop-ctrl-c, contents centered, so all those group centers line up */
-.actpop-px-group { margin-top:16px; height:84px; display:flex; flex-direction:column; justify-content:flex-start; }  /* 2026-10-23: fixed height, top-aligned: price + holding + 2 account lines + trade amount each keep their place */
+.actpop-px-group { margin-top:8px; height:96px; display:flex; flex-direction:column; justify-content:flex-start; }  /* 2026-10-23: fixed height, top-aligned: price + holding + 2 account lines + trade amount each keep their place */
 .actpop-acct-line { font-size:10px; min-height:13px; white-space:nowrap; }
 .actpop-own, .actpop-earn { font-size:10px; font-weight:500; color:#475569; margin-top:2px; }
 .actpop-lvlbar { flex:0 0 auto; align-self:center; }

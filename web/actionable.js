@@ -6602,7 +6602,12 @@ function _renderFocusCard() {
   if (state.focusIdx >= lines.length) state.focusIdx = lines.length - 1;
   const line = lines[state.focusIdx], r = line.row;
   $('fcProg').textContent = `${state.focusIdx + 1} of ${lines.length}`;
-  $('fcSym').textContent = r.tos_symbol || '';
+  // 2026-12-18, user: held amount and shares beside the symbol, in a smaller font ("$4.3K · 4 sh"); that account's, or the total with none.
+  const _hb = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0 && (!line.account || h.name === line.account));
+  const _hq = _hb.reduce((s, h) => s + Number(h.qty), 0);
+  const _sz = (r.account_sizes || []).find(z => z.name === line.account);
+  const _hd = line.account ? (_sz && _sz.held != null ? Number(_sz.held) : _hb.reduce((s, h) => s + (Number(h.amt) || 0), 0)) : Number(r.current_position_dollar) || 0;
+  $('fcSym').innerHTML = escapeHtml(r.tos_symbol || '') + (_hq > 0 ? ' <span class="fc-held">' + _planUsd(_hd) + ' · ' + Math.round(_hq).toLocaleString() + ' sh</span>' : '');
   _renderFocusNotes();
   // 2026-12-14, user: the card carries the Done popup's own fields (call, action, amount, account), no second popup.
   const side = finalCall(r).side;

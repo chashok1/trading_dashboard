@@ -2778,7 +2778,8 @@ function _buildActionPopHtmlV2(row) {
   // then shares/avg-cost/amount and earnings lines under the action pill.
   // (The old "$9k . 10d" line, .actpop-co, was removed 2026-10-02.)
   const nameTxt = row.company_name ? `<span class="actpop-name" title="${escapeHtml(row.company_name)}">${escapeHtml(row.company_name)}</span>` : '';
-  const pxTxt = row.last_price != null ? `<div class="actpop-px">${_fmtUsd2(row.last_price)}</div>` : '';
+  // 2026-12-18, user: Held on top in the big font, the stock price under it, small, labelled "Stk $".
+  const pxTxt = '';
   const hq = Number(row.held_qty), hc = Number(row.held_cost);
   // 2026-12-03 (user): two lines, "Held $12.7K" and "Avg $1,061.42" (avg green below the current price, red above).
   const _px = Number(row.last_price);
@@ -2787,11 +2788,13 @@ function _buildActionPopHtmlV2(row) {
   const _ownRow = (label, val) => `<div class="actpop-own actpop-acct-line">${label ? `<span style="display:inline-block;width:32px;">${label}</span>` : ''}${val}</div>`;
   const _isHeld = row.held_today && hq > 0;
   // Always three lines (the per-account amounts moved to the money table), so nothing beside them moves.
+  const _num = t => `<span style="font-size:12px;font-weight:700;color:#0f172a;">${t}</span>`;   // 2026-12-18, user: numbers 2pt bigger and bold, labels stay small
+  const _stkRow = _ownRow('Stk $', row.last_price != null ? _fmtUsd2(row.last_price).replace(/^\$/, '') : '-');
+  const _heldBig = txt => `<div class="actpop-px"><span style="font-size:11px;font-weight:600;color:#475569;margin-right:6px;">Held</span>${txt}</div>`;
   const ownLine = (_isHeld
-    ? _ownRow('Held', row.current_position_dollar != null ? '$' + _amtK(row.current_position_dollar) : '-')
+    ? _heldBig(row.current_position_dollar != null ? '$' + _amtK(row.current_position_dollar) : '-') + _ownRow('Sh', _num(Math.round(hq).toLocaleString())) + _stkRow
       + _ownRow('Avg', _avg != null ? `<span${_avgColor ? ` style="color:${_avgColor};font-weight:700;"` : ''}>${_fmtUsd2(_avg)}</span>` : '-')
-    : _ownRow('', 'Not held') + _ownRow('', '&nbsp;'))
-    + _ownRow('', '&nbsp;');
+    : _heldBig('Not held') + _ownRow('', '&nbsp;') + _stkRow + _ownRow('', '&nbsp;'));
   const earnLine = hasEd
     ? `<div class="actpop-earn">Earnings in ${edDays <= 3 ? `<span class="opex-soon">${edDays}d</span>` : `${edDays}d`}</div>`
     : '';
