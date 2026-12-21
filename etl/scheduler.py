@@ -1355,6 +1355,16 @@ def main() -> int:
     if blocked is not None:
         return 3
 
+    # A previous scheduler that hung or died mid-fetch leaves the DB "fetch running"
+    # flag behind, which blocks every Yahoo fetch for up to 60 min. We now hold the
+    # single-instance lock, so clear it on startup.
+    try:
+        from etl.yahoo_fetch import _mark_fetch_running
+        _mark_fetch_running(False)
+        log.info("startup: cleared leftover Yahoo 'fetch running' flag")
+    except Exception:
+        log.exception("startup: could not clear Yahoo 'fetch running' flag (continuing)")
+
     src_dirs = args.dirs or get_watch_dirs()
     if not src_dirs:
         log.error("No source dirs found. Run tickers_initial_load.py first to populate ref_load_files.")

@@ -1056,8 +1056,16 @@
       background: #fff; border-radius: 12px;
       padding: 24px 24px; width: 380px; max-width: 95vw;
       box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-      text-align: center; position: relative; max-height: 95vh; overflow-y: auto;
+      text-align: center; position: relative;
+      /* 2026-12-21, user: fixed height so Prev / Undo / Done / Next stay put from stock to stock; the content above scrolls if it is taller. */
+      height: min(1050px, calc(100vh - 32px)); display: flex; flex-direction: column;
     }
+    :is(#rowActPop, #fcForm) .rap-keep { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+    :is(#rowActPop, #fcForm) #rapKeepRow { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+    :is(#rowActPop, #fcForm) #rapKeepRow[hidden] { display: none; }
+    :is(#rowActPop, #fcForm) #rapKeep { width: 84px; }
+    .focus-card .fc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+    .focus-card .fc-btns { flex: 0 0 auto; }
     .focus-card .fc-x { position: absolute; top: 8px; right: 12px; border: none; background: none; font-size: 24px; line-height: 1; color: #78716c; cursor: pointer; }
     .focus-card .fc-sym    { font-size: 40px; font-weight: 900; letter-spacing: -1px; margin-bottom: 8px; }
     .focus-card .fc-held   { font-size: 16px; font-weight: 800; letter-spacing: 0; color: #475569; margin-left: 6px; }
@@ -1241,7 +1249,8 @@
             <button id="watchlistOnlyBtn" class="tip-rich" data-tip="WL: unheld starter buys not yet Technical-ripe">⏳ WL</button>
           </div>
           <div class="seg-ctrl" title="Narrow to your symbols (works with any view)">
-            <button id="myOnlyBtn" class="tip-rich" data-tip="My: narrow to your tracked list (ref_my_stocks) within whatever view is on">⭐ My</button>
+            <button id="myOnlyBtn" class="tip-rich" data-tip="My: narrow to the stocks you pinned (📌) within whatever view is on">⭐ My</button>
+            <button id="prefOnlyBtn" class="tip-rich" data-tip="Preferred: narrow to your starred buys (★)">★ Preferred</button>
             <button id="watchOnlyBtn" class="tip-rich" data-tip="All Symbols  →  Watch List Only">🔔</button>
           </div>
           <button id="ltBulkBtn" class="lt-scope-btn" title="Add the same long-term note to many stocks at once" style="margin-left:2px;">&#128301;+</button>
@@ -1563,11 +1572,13 @@
   <div class="focus-backdrop" id="focusBackdrop">
     <div class="focus-card">
       <button type="button" id="fcX" class="fc-x" title="Close" aria-label="Close">&times;</button>
+      <div class="fc-scroll">
       <div class="fc-prog" id="fcProg"></div>
       <div class="fc-accts" id="fcAccts"></div>
       <div class="fc-sym"  id="fcSym"></div>
       <div class="fc-notes" id="fcNotes"></div>
       <div id="fcForm" style="margin-bottom:8px;"></div>
+      </div>
       <div class="fc-btns">
         <button class="fc-btn-next" id="fcPrevBtn" title="Previous stock (&#8592;)">&#8249; Prev</button>
         <button class="fc-btn-next" id="fcUndoBtn" title="Undo the last Done / Skip / Hide and bring that stock back (U)" disabled>Undo</button>
@@ -1758,7 +1769,7 @@
   <script src="/static/technical_graphs.js?v=20261127a"></script>
   <script src="/static/actionable_pops.js?v=20261218d"></script>
   <script src="/static/actionable_layout.js?v=20261217d"></script>
-  <script src="/static/actionable.js?v=20261218f"></script>
+  <script src="/static/actionable.js?v=20261221g"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261126a" defer></script>
   <script src="/static/today_strip.js?v=20261218a" defer></script>

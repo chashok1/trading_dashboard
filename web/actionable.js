@@ -64,6 +64,7 @@ const state = {
     bull_prob_min: 0,    // TASK_66: minimum bull_prob (0 = no filter)
     agreement_class: '', // TASK_69: '' = all; else exact match on agreement_class
     stopOnly: false,     // TASK_119: STOP chip — filter to stop_breached rows
+    pref_only: false,
     my_only: false,      // 2026-10-03: "My" toggle -- narrows to ref_my_stocks symbols on top of whatever
                          // the other buttons show See matchesBaseFilters.
     asset_class: '',     // '' = all; else exact match on r._assetClass (normalized real_asset_class)
@@ -1362,21 +1363,12 @@ async function loadSources() {
         for (const r of rows) state.sourceMethods[r.source_code] = r.base_weight_method;
       } catch (_) { state.sourceMethods = {}; }
     })(),
-    // 2026-09-13: "My" list (ref_my_stocks) -- reuses the generic /api/ref/*
-    // CRUD (no dedicated endpoint) since ref_my_stocks already exists for
-    // this exact purpose (2026-08-18 sticky_tier1 addition). Membership is
-    // sticky_tier1='Y', NOT active='Y' -- active is the app's whole tracking
-    // universe (~1049 rows, bulk-seeded from the Tickers workbook), while
-    // sticky_tier1 is the actual "my own symbols, always show me these
-    // regardless of Hedgeye" override (see etl/derive_symbol_tier.py's own
-    // docstring) -- using active here would show basically everything.
+    // 2026-12-20, user: "My" = the stocks you pin (the Builder's pin list, user_my_stock), NOT the old ~1049-stock tracking
+    // list (ref_my_stocks, a frozen snapshot of the first workbook load). Adding / removing here pins / unpins in the Builder.
     (async () => {
       try {
-        const resp = await fetchJson('/api/ref/ref_my_stocks?limit=5000');
-        const list = (resp && resp.rows) || [];
-        state.mySymbols = new Set(
-          list.filter(r => r.sticky_tier1 === 'Y').map(r => (r.tos_symbol || '').toUpperCase())
-        );
+        const resp = await fetchJson('/api/builder/my-stocks' + (state.date ? '?date=' + encodeURIComponent(state.date) : ''));
+        state.mySymbols = new Set((resp.stocks || []).map(r => (r.sym || '').toUpperCase()));
       } catch (_) { state.mySymbols = new Set(); }
     })(),
     // Rule track-record (v_rule_scorecard) keyed by composite code, for the
@@ -1959,6 +1951,18 @@ function _isTradeModeHeldSell(r) {
 function _isMySymbol(r) {
   return !!(r.tos_symbol && state.mySymbols && state.mySymbols.has(r.tos_symbol.toUpperCase()));
 }
+function _isPrefSymbol(r) {
+  return !!(r.tos_symbol && state.prefBuys && state.prefBuys.has(r.tos_symbol.toUpperCase()));
+}
+// 2026-12-20: small marks beside the symbol: ★ Preferred buy (a Hedgeye list is bullish on it), 📌 pinned (your own list).
+function _listBadgesHtml(r) {
+  const pref = _isPrefSymbol(r), mine = _isMySymbol(r);
+  if (!pref && !mine) return '';
+  return '<div style="font-size:10px;line-height:1.1;white-space:nowrap;">'
+    + (pref ? '<span title="Preferred buy: on your starred list (a Hedgeye list is bullish on it)" style="color:#b7791f;">&#9733;</span>' : '')
+    + (mine ? '<span title="Pinned: on your own My list (stays until you remove it)">&#128204;</span>' : '')
+    + '</div>';
+}
 // A buy that passes the shared tests but not the stricter ones (used by the sort priority).
 function _isTradeModeDiffBuy(r) {
   return _isTradeModeQualifyingBuyLoose(r) && !_isTradeModeQualifyingBuy(r);
@@ -2016,6 +2020,7 @@ function matchesBaseFilters(r) {
   // 2026-12-16, user: picking an account no longer drops stocks here -- what it does not hold is listed under New adds
   // (ActLayout.ownedIn), whoever else holds it.
   if (state.filters.my_only && !_isMySymbol(r)) return false;
+  if (state.filters.pref_only && !_isPrefSymbol(r)) return false;
   if (state.filters.watch_only) {
     if (!r.watch_id) return false;
   }
@@ -2158,7 +2163,7 @@ function _unratedShown() {
   const f = state.filters;
   const narrowing = f.action || f.source || f.sector || f.industry || f.analyst || f.asset_class || f.style || f.stopOnly
     || f.etfchg_only || f.iichg_only || f.headwind_only || f.act_only || f.plan_only || f.watch_only
-    || f.watchlist_only || f.my_only || f.bull_prob_min > 0 || f.agreement_class || f.conviction !== 'any'
+    || f.watchlist_only || f.my_only || f.pref_only || f.bull_prob_min > 0 || f.agreement_class || f.conviction !== 'any'
     || (f.rr_min || 0) > 0 || (f.rr_max != null && f.rr_max < 100) || (f.quads && f.quads.length)
     || Object.keys(state.colFilters || {}).length;
   if (narrowing) return [];
@@ -2589,13 +2594,14 @@ const _BTN_TIPS = {
   showHidden: ['Hidden', ['Adds the other stocks left out under New adds', 'Done, Skipped, hidden, no-action and $0-buy rows']],
   actionableOnlyBtn: ['Actionable', ['Narrows the other stocks under New adds to ones with something to act on', 'Your holdings and the New adds always show']],
   watchlistOnlyBtn: ['WL (waiting list)', ['Unheld buy ideas waiting for better entry timing', 'Technical not yet ready (not BS/BM)', 'Never includes positions you hold']],
-  myOnlyBtn: ['My', ['Only symbols on your tracked list', 'Narrows whatever view is on', 'Use the + button to edit the list']],
+  myOnlyBtn: ['My', ['Only the stocks you pinned (📌)', 'Narrows whatever view is on', 'Use the + button to edit the list']],
+  prefOnlyBtn: ['Preferred', ['Only your starred buys (★)', 'A star goes away when no Hedgeye list is bullish on the stock', 'Narrows whatever view is on']],
   watchOnlyBtn: ['Watching', ['Only symbols you set an alert on (bell)', 'Narrows whatever view is on']],
 };
 function _refreshToolbarTips() {
   const f = state.filters;
   const on = { showHidden: f.show_hidden, actionableOnlyBtn: f.actionable_only, watchlistOnlyBtn: f.watchlist_only,
-    myOnlyBtn: f.my_only, watchOnlyBtn: f.watch_only };
+    myOnlyBtn: f.my_only, prefOnlyBtn: f.pref_only, watchOnlyBtn: f.watch_only };
   const ignored = {};
   for (const id in _BTN_TIPS) {
     const b = $(id); if (!b) continue;
@@ -2613,6 +2619,7 @@ function _syncViewButtons() {
   const set = (id, on) => { const b = $(id); if (b) b.classList.toggle('active', !!on); };
   set('watchlistOnlyBtn', f.watchlist_only);
   set('myOnlyBtn', f.my_only);
+  set('prefOnlyBtn', f.pref_only);
   set('actionableOnlyBtn', f.actionable_only);
   set('showHidden', f.show_hidden);
   for (const [id, key] of Object.entries(_VIEW_CHECKS)) { const c = $(id); if (c) c.checked = !!f[key]; }
@@ -2667,6 +2674,7 @@ function _resetToggleFiltersForLookup() {
   f.chk_hold = true;
   f.watchlist_only = false;
   f.my_only = false;
+  f.pref_only = false;
   syncFilterUi();
 }
 
@@ -5908,6 +5916,7 @@ function _rowEl(r, ctx) {
           ${r._watchlisted && r._isNew
             ? '<span class="new-pill" title="Winning source data just landed for this date — Technical isn\'t entry-ripe yet, so it waits here rather than promoting to Tier 1">NEW</span>'
             : ''}
+          ${_listBadgesHtml(r)}
           ${hitRateBadge ? '<div style="margin-top:1px;">' + hitRateBadge + '</div>' : ''}
           ${_actionTagHtml(r)}
           ${warnHtml}${idleHtml}
@@ -6207,7 +6216,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
     + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
-    + field('Amount ($)', '<input type="text" inputmode="numeric" id="rapAmt" value="' + _commaAmt(first.amt) + '" placeholder="amount"><a href="#" class="rap-add" id="rapTtmAmt" hidden></a>')
+    + field('Amount ($)', '<input type="text" inputmode="numeric" id="rapAmt" value="' + _commaAmt(first.amt) + '" placeholder="amount"><span class="rap-keep"><span id="rapKeepRow" hidden><span class="rap-lbl" id="rapKeepLbl">Trim to</span><input type="text" inputmode="numeric" id="rapKeep" value="" placeholder="$ left" title="' + escapeHtml('• Type the amount you want left in this account\n• Amount and Shares fill in for you\n• Uses what you hold in the chosen account') + '"></span><a href="#" class="rap-add" id="rapTtmAmt" hidden></a></span>')
     + field('Shares', '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><a href="#" class="rap-add" id="rapTtmSh" hidden></a>')
     + field('Price ($)', '<input type="number" id="rapPx" min="0" step="0.01" value="' + (Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '') + '" placeholder="price"><span class="rap-hint">' + (Number(row.last_price) > 0 ? 'latest ' + fmtUsd(row.last_price) + ' · ' : '') + 'enter your fill</span>')
     + '</div>'
@@ -6219,7 +6228,36 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const amtNum = () => Number(amtBox.value.replace(/,/g, '')) || 0;     // the box shows 15,674
   const pxBox = document.getElementById('rapPx');
   const shHint = () => { const n = _sharesFor(pxRow, amtNum(), acctNow(), sideOf(actSel.value)); sharesBox.value = n || ''; };
-  const showAfter = () => { const el = document.getElementById('rapAfter'); if (el) el.textContent = afterLine(acctNow(), sideOf(actSel.value), amtNum()); };
+  // 2026-12-21, user: "Keep ($)" = what is left in the account after this trade. Type 4,000 to trim (or add) to $4K: Amount, Shares and the action follow.
+  const keepBox = document.getElementById('rapKeep');
+  const heldNow = () => {
+    const sz = sizeOf(acctNow());
+    return sz && sz.computed !== false ? (Number(sz.held) || 0) : (heldQty(acctNow()) * Number(pxRow.last_price) || 0);
+  };
+  const showAfter = () => {
+    const el = document.getElementById('rapAfter'); if (el) el.textContent = afterLine(acctNow(), sideOf(actSel.value), amtNum());
+    syncKeep();
+  };
+  // 2026-12-21, user: no drop-down. A custom sell shows a "Trim to" box, a custom buy a "Fill to" box; type what you want left and Amount / Shares fill in.
+  const keepLbl = document.getElementById('rapKeepLbl');
+  const clearKeep = () => { keepBox.value = ''; };     // a hand-typed Amount / Shares replaces it
+  const syncKeep = () => {
+    const row = document.getElementById('rapKeepRow'); if (!row) return;
+    const a = actSel.value, want = a === 'CSELL' ? 'Trim to' : a === 'CBUY' ? 'Fill to' : '';
+    row.hidden = !want;
+    if (want) keepLbl.textContent = want; else clearKeep();
+  };
+  const applyKeep = () => {
+    const digits = keepBox.value.replace(/\D/g, '');
+    keepBox.value = digits ? _commaAmt(Number(digits)) : '';
+    if (!digits) return;
+    const diff = Number(digits) - heldNow();
+    amtBox.value = _commaAmt(Math.max(0, actSel.value === 'CSELL' ? -diff : diff));
+    document.getElementById('rapSug').textContent = '';
+    shHint(); showAfter();
+    ttmOn = false; showTtm();
+  };
+  keepBox.oninput = applyKeep;
   // 2026-12-16, user: an account over its max can add the trim-to-max amount on top of a Sell Some / custom sell.
   let ttmOn = false;
   const ttmAmt = () => ['SS', 'CSELL'].includes(actSel.value) ? actAmt('TTX', acctNow()) || 0 : 0;
@@ -6242,6 +6280,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     shHint(); showAfter(); showTtm();
   };
   const refill = () => {                                     // another action or account has its own amount
+    clearKeep();
     const f = fill(actSel.value, acctNow());
     amtBox.value = _commaAmt(f.amt);
     document.getElementById('rapSug').textContent = f.note;
@@ -6273,6 +6312,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     let at = 0;
     for (let n = 0; at < amtBox.value.length && n < before; at++) if (amtBox.value[at] !== ',') n++;
     amtBox.setSelectionRange(at, at);
+    clearKeep();
     actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
     document.getElementById('rapSug').textContent = '';
     shHint();
@@ -6282,6 +6322,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   sharesBox.oninput = () => {                                // shares typed: the dollars follow (shares x last price)
     const px = Number(pxBox.value) || Number(row.last_price), n = Number(sharesBox.value);
     if (!(px > 0)) return;
+    clearKeep();
     amtBox.value = _commaAmt(n * px);
     actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
     document.getElementById('rapSug').textContent = '';
@@ -6315,6 +6356,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   };
   ['rapTtmAmt', 'rapTtmSh'].forEach(id => { const a = document.getElementById(id); if (a) a.onclick = toggleTtm; });
   showTtm();
+  syncKeep();
   const after = () => { if (onDone) onDone(); };
   let busy = false;                                          // one Done / Skip / Snooze per stock, even on a double key press
   const once = fn => async () => { if (busy) return; busy = true; try { await fn(); } finally { busy = false; } };
@@ -6585,6 +6627,20 @@ function _focusAccountFor(r, side) {
   return heldBy[0] ? heldBy[0].name : ((sizes[0] && sizes[0].name) || '');
 }
 
+// 2026-12-21, user: today's P/L on the Focus card = shares held (that account, or all) x today's price change per share. Display only.
+function _focusTodayPlHtml(r, qty) {
+  if (!(qty > 0) || r.net_chng == null) return '';
+  const pl = Number(qty) * Number(r.net_chng);
+  const pc = r.pct_change == null ? null : Number(r.pct_change);
+  if (!isFinite(pl)) return '';
+  const a = Math.abs(pl);
+  const amt = (pl < 0 ? '-' : '+') + '$' + (a >= 1000 ? Math.round(a).toLocaleString() : a.toFixed(2));
+  const col = pl >= 0 ? '#15803d' : '#b91c1c';
+  const tip = '&#10;\u2022 Today\u2019s P/L on this holding&#10;\u2022 Shares held \u00d7 today\u2019s price change';
+  return '<div style="font-size:14px;font-weight:700;letter-spacing:0;color:' + col + ';margin-top:2px;" title="' + tip + '">Today ' + amt
+    + (pc != null && isFinite(pc) ? ' (' + (pc >= 0 ? '+' : '') + pc.toFixed(2) + '%)' : '') + '</div>';
+}
+
 function _renderFocusCard() {
   const lines = _focusLines();
   _renderFocusAccts();
@@ -6610,7 +6666,8 @@ function _renderFocusCard() {
   const _hq = _hb.reduce((s, h) => s + Number(h.qty), 0);
   const _sz = (r.account_sizes || []).find(z => z.name === line.account);
   const _hd = line.account ? (_sz && _sz.held != null ? Number(_sz.held) : _hb.reduce((s, h) => s + (Number(h.amt) || 0), 0)) : Number(r.current_position_dollar) || 0;
-  $('fcSym').innerHTML = escapeHtml(r.tos_symbol || '') + (_hq > 0 ? ' <span class="fc-held">' + _planUsd(_hd) + ' · ' + Math.round(_hq).toLocaleString() + ' sh</span>' : '');
+  $('fcSym').innerHTML = escapeHtml(r.tos_symbol || '') + (_hq > 0 ? ' <span class="fc-held">' + _planUsd(_hd) + ' · ' + Math.round(_hq).toLocaleString() + ' sh</span>' : '')
+    + _focusTodayPlHtml(r, _hq);
   _renderFocusNotes();
   // 2026-12-14, user: the card carries the Done popup's own fields (call, action, amount, account), no second popup.
   const side = finalCall(r).side;
@@ -8019,10 +8076,10 @@ function _positionMyPop(pop, anchorEl) {
 function _myPopHtml() {
   const syms = Array.from(state.mySymbols || []).sort();
   const list = syms.length
-    ? syms.map(s => `<span class="my-chip">${escapeHtml(s)}<button class="my-chip-x" data-my-remove="${escapeHtml(s)}" title="Remove from My list">&times;</button></span>`).join('')
+    ? syms.map(s => `<span class="my-chip">${escapeHtml(s)}<button class="my-chip-x" data-my-remove="${escapeHtml(s)}" title="Unpin">&times;</button></span>`).join('')
     : `<div style="color:#94a3b8;">No symbols yet.</div>`;
   return `
-    <div class="mp-title">My List</div>
+    <div class="mp-title">My list (pinned)</div>
     <div class="mp-addrow">
       <input type="text" id="mpSymInput" placeholder="Symbol…" maxlength="12" autocomplete="off">
       <button class="btn" id="mpAddBtn">Add</button>
@@ -8039,6 +8096,11 @@ async function _addMySymbol(sym) {
     // active='Y' too: a brand-new symbol (not yet anywhere in ref_my_stocks)
     // needs to join the tracking universe, not just get pinned within it.
     // For a symbol already active, this is a harmless no-op re-set.
+    await fetchJson('/api/builder/my-stocks/' + encodeURIComponent(s) + '?date=' + encodeURIComponent(state.date || ''), {
+      method: 'PUT',
+      body: JSON.stringify({ note: null }),
+    });
+    // keeps the old behaviour: a newly pinned symbol also joins the daily download tier
     await fetchJson('/api/ref/ref_my_stocks', {
       method: 'PUT',
       body: JSON.stringify({ tos_symbol: s, active: 'Y', sticky_tier1: 'Y' }),
@@ -8057,6 +8119,7 @@ async function _removeMySymbol(sym) {
   try {
     // Unpin only -- leave active alone so the symbol stays in the general
     // tracking universe exactly as it was before it got pinned.
+    await fetchJson('/api/builder/my-stocks/' + encodeURIComponent(sym) + '?date=' + encodeURIComponent(state.date || ''), { method: 'DELETE' });
     await fetchJson('/api/ref/ref_my_stocks', {
       method: 'PUT',
       body: JSON.stringify({ tos_symbol: sym, sticky_tier1: 'N' }),
@@ -8331,6 +8394,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   state.filters.watchlist_only = false;
   state.filters.my_only = false;
+  state.filters.pref_only = false;
 
   state.sourcesReady = loadSources();         // 2026-12-15: the scorecards load together with the dates and the grid, not before them
   await Promise.all([state.sourcesReady, loadDates()]);
@@ -8357,7 +8421,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // busy cursor for date / dropdown / checkbox changes and the filter buttons (web/_common.js)
   if (window.busyCursor) window.busyCursor.watch({ buttons: ['showHidden', 'watchOnlyBtn', 'actionableOnlyBtn', 'watchlistOnlyBtn',
-    'myOnlyBtn', 'quadClearBtn', 'quadQ1Btn', 'quadQ2Btn', 'quadQ3Btn', 'quadQ4Btn', 'clearFiltersBtn'] });
+    'myOnlyBtn', 'prefOnlyBtn', 'quadClearBtn', 'quadQ1Btn', 'quadQ2Btn', 'quadQ3Btn', 'quadQ4Btn', 'clearFiltersBtn'] });
   $('datePicker').addEventListener('change', (e) => {
     state.date = e.target.value;
     loadActionable();
@@ -8513,6 +8577,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (myOnlyBtn) {
     myOnlyBtn.addEventListener('click', () => {
       state.filters.my_only = !state.filters.my_only;
+      _syncViewButtons();
+      applyClientFilter();
+    });
+  }
+  const prefOnlyBtn = $('prefOnlyBtn');
+  if (prefOnlyBtn) {
+    prefOnlyBtn.addEventListener('click', () => {
+      state.filters.pref_only = !state.filters.pref_only;
       _syncViewButtons();
       applyClientFilter();
     });
