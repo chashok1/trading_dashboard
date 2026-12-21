@@ -276,7 +276,7 @@
     .bld-symt th:nth-child(5), .bld-symt td:nth-child(5) { width: 80px; overflow: hidden; text-overflow: ellipsis; }   /* To do: gets the width the Action column does not need */
     .bld-symt th:nth-child(7), .bld-symt td:nth-child(7) { width: 72px; }
     .bld-symt th:nth-child(8), .bld-symt td:nth-child(8) { width: 125px; overflow: hidden; text-overflow: ellipsis; }   /* Room Left: 25% narrower (was 166px), 2026-12-03 */
-    .bld-symt th:nth-child(9), .bld-symt td:nth-child(9) { width: 58px; }
+    .bld-symt th:nth-child(9), .bld-symt td:nth-child(9) { width: 58px; display: none; }   /* One of (buy-one-of groups): retired 2026-12-20, no saved plan uses one */
     .bld-symt th:nth-child(10), .bld-symt td:nth-child(10) { width: 39px; }   /* Action: a short code */
     .bld-symt th:nth-child(5), .bld-symt td:nth-child(5), .bld-symt th:nth-child(10), .bld-symt td:nth-child(10) { text-align: left; white-space: nowrap; }
     /* input boxes start at the same left edge in every row and every block: the Target and Stk Max cells are left-aligned */
@@ -533,7 +533,7 @@
   <script src="/static/actions.js"></script>   <!-- the Action popup (web/actionable_pops_dash.js) needs actionDisplay / actionText / actionIcon from here -->
   <script src="/static/portfolio_mix.js?v=20261020h5"></script>
   <script src="/static/builder_notes.js?v=20261209a"></script>
-  <script src="/static/builder.js?v=20261210a"></script>
+  <script src="/static/builder.js?v=20261221a"></script>
   <script src="/static/actionable_pops_dash.js?v=20261203c" defer></script>
   <script src="/static/act_pop_toggle.js?v=20261118a" defer></script>   <!-- the 💬 switch next to "As of": Action popup on hover, on / off -->
   <script src="/static/warning_badge.js"></script>

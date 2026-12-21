@@ -588,7 +588,10 @@
     const rm = removedSet();
     return heldList().filter(h => h.value > 0 && !h.kept && BUCKETS.includes(h.bucket) && !picked(h.sym) && !rm.has(h.sym));
   }
+  // 2026-12-20, user: stop adding held stocks to the picks on open. Held stocks show as holdings; the "Add all" / Roll up buttons still add them when asked.
+  const AUTO_ADD_HELD_ON_OPEN = false;
   function syncHeldOnOpen() {
+    if (!AUTO_ADD_HELD_ON_OPEN) return;
     if (!S.acct || S.acct === 'ALL' || PL.loading || S.syncHeldFor === S.acct) return;
     S.syncHeldFor = S.acct;
     const rm = removedSet(), held = new Set(heldList().filter(h => h.value > 0).map(h => h.sym));
@@ -1374,7 +1377,7 @@
         const clsPh = cb0 > 0 ? ((r.pos ? r.pos.value : r.model) / cb0 * 100).toFixed(1) : '';
         const pCell = r.pk
           ? `<input type="number" min="0" max="100" step="0.1" data-pct="${esc(r.sym)}" data-fin="${fb}" value="${clsVal}" placeholder="${clsPh}"${fb > 0 ? '' : ' disabled'} style="width:36px;padding-left:3px;padding-right:3px" title="${fb > 0 ? '% of the ' + esc(b) + ' class (the dollars are shown to the right)' : 'Set the ' + esc(b) + ' class target first'}"><span style="font-size:9px;display:inline-block;width:52px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;padding-left:6px;box-sizing:border-box">` +
-            `${fb > 0 && cb0 > 0 ? kBox(r, cb0) : r.pos ? '<b' + minHint(r) + '>' + usd(r.pos.value) + '</b>' : (r.pk.amt > 0 ? '<span class="bld-warn" title="' + esc(noBuyWhy(r.sym, b, fin, amt)) + '">' + esc(noBuyWhy(r.sym, b, fin, amt)) + '</span>' : (r.pk.pct == null ? '<span class="bld-muted" title="No Target typed: nothing is planned for this stock. Actionable decides when and how much to buy.">no amount</span>' : '<span class="bld-muted" title="Nothing to add: no room left under its Stk Room $">nothing to add</span>'))}</span> <button class="bld-btn sm alt" data-drop="${esc(r.sym)}" title="${r.h && r.hold > 0 && !r.kept && r.pk && r.pk.pct !== 0 ? 'Sell all: sets the Target to 0. Press again to take it out of the picks.' : 'Remove from picks'}">×</button>`
+            `${fb > 0 && cb0 > 0 ? kBox(r, cb0) : r.pos ? '<b' + minHint(r) + '>' + usd(r.pos.value) + '</b>' : (r.pk.amt > 0 ? '<span class="bld-warn" title="' + esc(noBuyWhy(r.sym, b, fin, amt)) + '">' + esc(noBuyWhy(r.sym, b, fin, amt)) + '</span>' : (r.pk.pct == null ? (() => { const mn0 = ((S.room || {})[r.sym] || {}).rule_min; return mn0 > 0 ? '<span class="bld-muted" title="No Target typed: the plan buys up to this stock\'s Min (' + usd(mn0) + '). Type a Target to change it. Actionable decides when to buy.">Min ' + usd(mn0) + '</span>' : '<span class="bld-muted" title="No Target typed and this stock has no Min rule: nothing is planned. Actionable decides when and how much to buy.">no amount</span>'; })() : '<span class="bld-muted" title="Nothing to add: no room left under its Stk Room $">nothing to add</span>'))}</span> <button class="bld-btn sm alt" data-drop="${esc(r.sym)}" title="${r.h && r.hold > 0 && !r.kept && r.pk && r.pk.pct !== 0 ? 'Sell all: sets the Target to 0. Press again to take it out of the picks.' : 'Remove from picks'}">×</button>`
           : dash;
         const clsBase = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : hTot;   // same base as the Target % box: a share of the class
         const hPct = r.h ? (clsBase > 0 ? pct(r.hold / clsBase, 1) : '') : dash;
@@ -1415,7 +1418,7 @@
       // 2026-11-18, user: one line per class showing the difference between the class target and what the picks add up to.
       // Under target = "Unallocated" (money the class has room for that no stock was given); over = "Over target" (picks add up to more than allowed).
       // Nothing is bought or sold for you: you type a % on a stock, or press the button (it only changes blank stocks, evenly).
-      {
+      {      // 2026-12-21, user: the Left to set / Over target line is back for Equities too (2026-12-20 had removed it)
         const clsD = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : (zeroTgt ? 0 : null);
         // 2026-12-03, user: with a sector selected, the line is about that sector: its own target against all your picks in it
         const secF = b === 'Equities' && $('srcfScope').value !== 'names' ? $('srcfSector').value : '';
