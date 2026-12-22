@@ -428,7 +428,7 @@
   // 2026-12-07, user: the Target in dollars is a box too -- type it in thousands (8 = $8K). It sets the same Target % (of the class) the % box does.
   function kBox(r, classD) {
     const typed = r.pk.pct != null ? r.pk.pct / 100 * classD / 1000 : null, built = r.pos ? r.pos.value / 1000 : null, f = v => Number(v.toFixed(1));
-    return `<input type="number" min="0" step="0.5" data-kamt="${esc(r.sym)}" data-cls="${classD}" value="${typed == null ? '' : f(typed)}" placeholder="${built == null ? '' : f(built)}" style="width:34px;padding-left:2px;padding-right:2px;box-sizing:border-box" title="Target in thousands of dollars (8 = $8K). Same Target as the % box. Blank = no Target typed.">K`;
+    return `<input type="number" min="0" step="0.5" data-kamt="${esc(r.sym)}" data-cls="${classD}" value="${typed == null ? '' : f(typed)}" placeholder="${built == null ? '' : f(built)}" style="width:34px;padding-left:2px;padding-right:2px;box-sizing:border-box" title="Target in thousands of dollars (8 = $8K). Same Target as the % box. Blank = no Target typed."><span style="margin-left:3px">K</span>`;
   }
   function rangeTd(sym, held, tol) {
     const g = rangeOf(sym);
@@ -904,6 +904,19 @@
   // thin grey bar = portfolio, black line = target. Shown from the start, before anything is picked.
   // 2026-11-15, user: chart and grid side by side, each bar on its own row. The bar is a cell inside the grid row, so it can never drift.
   // Rows are written with a placeholder cell (\u0005section\u0006index\u0007); this swaps in the real bar once the section's scale is known.
+  // 2026-12-21, user: the same bar the asset class grid draws, also used on the picks grids' "Picks total" line. r = { pv, hv, tv } as % of the account.
+  function barViz(r, w) {
+    const pv = r.pv, tv = r.tv;
+    const hv = r.hv, seg = (a, b, c, thin) => b > a ? `<div class="vfill" style="left:${w(a)}%;width:${w(b) - w(a)}%;background:${c}${thin ? ';top:1.5px;height:4px' : ''}"></div>` : '';
+    let main = '';
+    if (hv != null) {
+      if (tv == null) main = seg(0, hv, '#94a3b8');
+      else main = seg(0, Math.min(hv, tv), '#94a3b8') + seg(hv, tv, '#16a34a', true) + seg(tv, hv, '#dc2626', true);
+    }
+    return '<div class="bld-viz"><div class="vrow">' +
+      `<div class="vtrack2">${main}${pv != null && pv > 0 ? `<div class="vhold" style="width:${w(pv)}%;background:#2563eb" title="Picks ${pv.toFixed(1)}%"></div>` : ''}` +
+      `${tv != null && tv > 0 ? `<div class="vtick" style="left:${w(tv)}%" title="Target ${tv.toFixed(1)}%"></div>` : ''}</div></div></div>`;
+  }
   function barCells(html, key, rows) {
     rows = rows || [];
     const any = rows.filter(r => r.pv != null || r.hv != null || r.tv != null);
@@ -912,18 +925,7 @@
     return html.replace(/\u0005[^\u0006]*\u0006(\d+)\u0007/g, (m, i) => {
       const r = rows[+i];
       if (!r || (r.pv == null && r.hv == null && r.tv == null)) return '<td class="bld-bar"></td>';
-      const pv = r.pv, tv = r.tv;
-      // 2026-11-17, user: the bar shows what you HOLD. 2026-11-30, user (same colours as the Actionable header): grey = held,
-      // green = room to buy (up to the target), red = held beyond the target. Picks are the thin blue line underneath; the black tick is the target.
-      const hv = r.hv, seg = (a, b, c, thin) => b > a ? `<div class="vfill" style="left:${w(a)}%;width:${w(b) - w(a)}%;background:${c}${thin ? ';top:1.5px;height:4px' : ''}"></div>` : '';
-      let main = '';
-      if (hv != null) {
-        if (tv == null) main = seg(0, hv, '#94a3b8');
-        else main = seg(0, Math.min(hv, tv), '#94a3b8') + seg(hv, tv, '#16a34a', true) + seg(tv, hv, '#dc2626', true);
-      }
-      return '<td class="bld-bar"><div class="bld-viz"><div class="vrow">' +
-        `<div class="vtrack2">${main}${pv != null && pv > 0 ? `<div class="vhold" style="width:${w(pv)}%;background:#2563eb" title="Picks ${pv.toFixed(1)}%"></div>` : ''}` +
-        `${tv != null && tv > 0 ? `<div class="vtick" style="left:${w(tv)}%" title="Target ${tv.toFixed(1)}%"></div>` : ''}</div></div></div></td>`;
+      return '<td class="bld-bar">' + barViz(r, w) + '</td>';
     });
   }
 
@@ -1044,10 +1046,11 @@
       heldInvested += cur[b] || 0;
       t += R(esc(b), placed, cur[b] || 0, null, null, b, ['cls', b]);
     }
-    t += `<tr><td class="bld-tip" data-tip="All the money your picks place. Over 100% (red) means the picks add up to more than the account.">Total invested</td><td class="bld-bar"></td><td class="n bld-muted" style="font-size:9px">${hasHeld ? f0(heldInvested) : dash}</td>${dolTd(hasHeld ? heldInvested : null)}<td></td><td></td><td class="n">${S.picks.length ? `<b class="${placedTotal > 100.5 ? 'bld-over' : ''}">${f0(placedTotal)}</b>` : dash}</td>${dolTd(S.picks.length ? placedTotal : null)}<td></td></tr>`;
+    // 2026-12-21, user: the 'classes add to ...' warning sits on the Total row, not on Cash (Cash is only the leftover)
     const clsSum = BUCKETS.reduce((a, b) => a + (chosen[b] || 0), 0);
     const overBy = Object.keys(chosen).length && clsSum > 100.05 ? clsSum - 100 : 0;
-    t += R(`Cash${overBy ? ` <span class="bld-over" title="The asset class targets add to ${clsSum.toFixed(1)}%. They need to add to 100% before the plan can be activated.">classes add to ${clsSum.toFixed(1)}%, over by ${overBy.toFixed(1)}</span>` : ''}`, (res.cash && res.cash.dollars || 0) / amt * 100, cur.Cash || 0, 'Cash and money not yet placed', null, undefined, undefined, Object.keys(chosen).length ? Math.max(0, 100 - BUCKETS.reduce((a, b) => a + (chosen[b] || 0), 0)) : fin.Cash);
+    t += `<tr><td class="bld-tip" data-tip="All the money your picks place. Over 100% (red) means the picks add up to more than the account.">Total invested${overBy ? ` <span class="bld-over" title="The asset class targets add to ${clsSum.toFixed(1)}%. They need to add to 100% before the plan can be activated.">classes add to ${clsSum.toFixed(1)}%, over by ${overBy.toFixed(1)}</span>` : ''}</td><td class="bld-bar"></td><td class="n bld-muted" style="font-size:9px">${hasHeld ? f0(heldInvested) : dash}</td>${dolTd(hasHeld ? heldInvested : null)}<td></td><td></td><td class="n">${S.picks.length ? `<b class="${placedTotal > 100.5 ? 'bld-over' : ''}">${f0(placedTotal)}</b>` : dash}</td>${dolTd(S.picks.length ? placedTotal : null)}<td></td></tr>`;
+    t += R('Cash', (res.cash && res.cash.dollars || 0) / amt * 100, cur.Cash || 0, 'Cash and money not yet placed', null, undefined, undefined, Object.keys(chosen).length ? Math.max(0, 100 - BUCKETS.reduce((a, b) => a + (chosen[b] || 0), 0)) : fin.Cash);
     if (cur.Unmapped > 0.04) t += R('Unmapped', null, cur.Unmapped, 'Held with no asset class: cannot be picked');
     t += sec('Risk');
     const fb = v => (v == null ? dash : v.toFixed(2));
@@ -1342,6 +1345,11 @@
     S.clsTotal = {};
     S.unal = {}; S.byHold = {};          // 2026-11-18: per class, what the Unallocated / Over target buttons work on
     const overs = [];   // classes where the picks add up to more than the class allows
+    // the bar on each class's "Picks total" line: same colours as the asset class grid, one common scale across the classes (% of the account)
+    const barBase = acctVal || amt, barRows = {};
+    BUCKETS.forEach(b0 => { const al = allRows.filter(r => r.bucket === b0); barRows[b0] = { pv: al.reduce((a, r) => a + r.model, 0) / amt * 100, hv: al.reduce((a, r) => a + r.hold, 0) / barBase * 100, tv: (fin[b0] || 0) > 0 ? fin[b0] : null }; });
+    const barScale = Math.max(10, ...Object.values(barRows).map(r => Math.max(r.pv || 0, r.hv || 0, r.tv || 0))) * 1.15;
+    const barW = v => Math.min(Math.max(v, 0) / barScale * 100, 100);
     const mixSet = Object.keys((S.preset === 'custom' && S.mix) ? S.mix : (res.mix_target || {})).length > 0;
     for (const b of BUCKETS.concat(['Unmapped'])) {
       const mine = rows.filter(r => r.bucket === b).sort((x, y) => {
@@ -1367,7 +1375,13 @@
       const zeroTgt = mixSet && BUCKETS.includes(b) && !((fin[b] || 0) > 0);
       const overCls = sumPct > 100.5 || ((fin[b] || 0) > 0 && mTot / amt * 100 > fin[b] + 0.5) || (zeroTgt && mTot > Math.min(500, 0.005 * amt));
       if (overCls) overs.push(`${CLS_ABBR[b] || b}: picks ${usd(mTot)}${clsShare != null ? ' = ' + clsShare.toFixed(1) + '% of the class' : ''}${(fin[b] || 0) > 0 ? ' (class target ' + usd(amt * fin[b] / 100) + ')' : (zeroTgt ? ' (class target $0)' : '')}${sumPct > 100.5 ? ', your % boxes add to ' + sumPct.toFixed(1) + '%' : ''}`);
-      t += `<tr class="sec"><td title="${esc(b)}">${esc(CLS_ABBR[b] || b)} ${mine.length ? copyBtn('list', mine.map(r => r.sym), 'Copy the ' + mine.length + ' ' + b + ' symbols') : ''}${hTot > 0 ? `<button type="button" class="bld-clr" style="float:none;margin-left:4px" data-byholdcls="${esc(b)}" title="Set every Target box in this class to what you hold now (a % of the class target), and tick the ${esc(b)} stocks you hold. Other grids are not touched. Nothing is saved until you press Save.">Hlds</button>` : ''}</td><td class="n">${usd(hTot)}<span class="bld-hold1"></span></td><td class="n">${hTot > 0 && (fin[b] || 0) > 0 && amt ? pct(hTot / (amt * fin[b] / 100), 1) : (acctVal ? pct(hTot / acctVal, 1) : '')}</td><td class="n ${hdrCls || (overCls ? 'bld-over' : '')}" title="${(sumShown > 0 ? 'The Target % shown in this class (typed, or gray where blank) add to ' + sumShown.toFixed(1) + '% (green = 100, amber = short, red = over). ' : '') + 'Picks in this class: ' + (clsShare != null ? clsShare.toFixed(1) + '% of the class, ' : '') + pct(mTot / amt, 1) + ' of the whole account'}"><span style="display:inline-block;width:36px;text-align:right;box-sizing:border-box;padding-right:3px" title="Class share: the picks' % boxes (blank ones as shown) add to this">${hdrShare != null ? hdrShare.toFixed(1) : ''}</span><span style="display:inline-block;width:52px;padding-left:6px;box-sizing:border-box;font-size:9px"><b>${usd(mTot)}</b></span></td><td>${(fin[b] || 0) > 0 ? `<span class="bld-muted bld-tsum" title="Class target: ${(fin[b]).toFixed(1)}% of the account = ${usd(amt * fin[b] / 100)}. Picks minus held: ${sgnUsd(mTot - hTot)}">Tgt ${(fin[b]).toFixed(1)}%${amt ? ' ' + usd(amt * fin[b] / 100) : ''}</span>` : ''}</td><td></td><td></td><td></td><td></td><td></td></tr>`;
+      // 2026-12-21, user: the class heading's Target cell shows the class TARGET (e.g. $191K); the sum of the picks is a line under the stocks, just before Left to set.
+      const holdBtn = hTot > 0 ? `<button type="button" class="bld-hold1" data-byholdcls="${esc(b)}" title="Set every Target box in this class to what you hold now (a % of the class target), and tick the ${esc(b)} stocks you hold. Other grids are not touched. Nothing is saved until you press Save.">&#8658;</button>` : '';
+      const heldTds = `<td class="n">${usd(hTot)}<span class="bld-hold1"></span></td><td class="n">${hTot > 0 && (fin[b] || 0) > 0 && amt ? pct(hTot / (amt * fin[b] / 100), 1) : (acctVal ? pct(hTot / acctVal, 1) : '')}</td>`;   // 2026-12-21, user: with a class target the held sum sits on the line under the stocks
+      const hasCT = (fin[b] || 0) > 0 && amt > 0;
+      const pickTd = `<td class="n ${hdrCls || (overCls ? 'bld-over' : '')}" title="${(sumShown > 0 ? 'The Target % shown in this class (typed, or gray where blank) add to ' + sumShown.toFixed(1) + '% (green = 100, amber = short, red = over). ' : '') + 'Picks in this class: ' + (clsShare != null ? clsShare.toFixed(1) + '% of the class, ' : '') + pct(mTot / amt, 1) + ' of the whole account'}"><span style="display:inline-block;width:48px;text-align:right;box-sizing:border-box;padding-right:3px" title="Class share: the picks' % boxes (blank ones as shown) add to this">${hdrShare != null ? hdrShare.toFixed(1) + '%' : ''}</span><span style="display:inline-block;width:52px;padding-left:6px;box-sizing:border-box;font-size:9px"><b>${usd(mTot)}</b></span></td>`;
+      const tgtTd = hasCT ? `<td class="n" title="${'Class target: ' + (fin[b]).toFixed(1) + '% of the account = ' + usd(amt * fin[b] / 100) + '. Picks minus held: ' + sgnUsd(mTot - hTot) + '. The picks add up to ' + usd(mTot) + ' (line under the stocks).'}"><span style="display:inline-block;width:48px;text-align:right;box-sizing:border-box;padding-right:3px">${(fin[b]).toFixed(1)}%</span><span style="display:inline-block;width:52px;padding-left:6px;box-sizing:border-box;font-size:9px"><b>${usd(amt * fin[b] / 100)}</b></span></td>` : '';
+      t += `<tr class="sec"><td title="${esc(b)}">${esc(CLS_ABBR[b] || b)} ${mine.length ? copyBtn('list', mine.map(r => r.sym), 'Copy the ' + mine.length + ' ' + b + ' symbols') : ''}</td>${hasCT ? `<td class="n">${holdBtn}</td><td></td>` : heldTds.replace('<span class="bld-hold1"></span>', holdBtn)}${hasCT ? tgtTd : pickTd}<td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
       mine.forEach(r => {
         // 2026-11-18, user: the Picks box is typed as a % of the WHOLE account; to its right: the class % and the dollars (same total width as before)
         const fb = fin[b] || 0, cb0 = fb > 0 && amt ? amt * fb / 100 : hTot;
@@ -1376,7 +1390,7 @@
         const clsVal = r.pk && r.pk.pct != null ? String(Number(r.pk.pct.toFixed(1))) : '';
         const clsPh = cb0 > 0 ? ((r.pos ? r.pos.value : r.model) / cb0 * 100).toFixed(1) : '';
         const pCell = r.pk
-          ? `<input type="number" min="0" max="100" step="0.1" data-pct="${esc(r.sym)}" data-fin="${fb}" value="${clsVal}" placeholder="${clsPh}"${fb > 0 ? '' : ' disabled'} style="width:36px;padding-left:3px;padding-right:3px" title="${fb > 0 ? '% of the ' + esc(b) + ' class (the dollars are shown to the right)' : 'Set the ' + esc(b) + ' class target first'}"><span style="font-size:9px;display:inline-block;width:52px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;padding-left:6px;box-sizing:border-box">` +
+          ? `<input type="number" min="0" max="100" step="0.1" data-pct="${esc(r.sym)}" data-fin="${fb}" value="${clsVal}" placeholder="${clsPh}"${fb > 0 ? '' : ' disabled'} style="width:36px;padding-left:3px;padding-right:3px" title="${fb > 0 ? '% of the ' + esc(b) + ' class (the dollars are shown to the right)' : 'Set the ' + esc(b) + ' class target first'}"><span style="display:inline-block;width:12px;font-size:10px;vertical-align:middle;text-align:left;padding-left:3px;box-sizing:border-box">%</span><span style="font-size:9px;display:inline-block;width:52px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;padding-left:6px;box-sizing:border-box">` +
             `${fb > 0 && cb0 > 0 ? kBox(r, cb0) : r.pos ? '<b' + minHint(r) + '>' + usd(r.pos.value) + '</b>' : (r.pk.amt > 0 ? '<span class="bld-warn" title="' + esc(noBuyWhy(r.sym, b, fin, amt)) + '">' + esc(noBuyWhy(r.sym, b, fin, amt)) + '</span>' : (r.pk.pct == null ? (() => { const mn0 = ((S.room || {})[r.sym] || {}).rule_min; return mn0 > 0 ? '<span class="bld-muted" title="No Target typed: the plan buys up to this stock\'s Min (' + usd(mn0) + '). Type a Target to change it. Actionable decides when to buy.">Min ' + usd(mn0) + '</span>' : '<span class="bld-muted" title="No Target typed and this stock has no Min rule: nothing is planned. Actionable decides when and how much to buy.">no amount</span>'; })() : '<span class="bld-muted" title="Nothing to add: no room left under its Stk Room $">nothing to add</span>'))}</span> <button class="bld-btn sm alt" data-drop="${esc(r.sym)}" title="${r.h && r.hold > 0 && !r.kept && r.pk && r.pk.pct !== 0 ? 'Sell all: sets the Target to 0. Press again to take it out of the picks.' : 'Remove from picks'}">×</button>`
           : dash;
         const clsBase = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : hTot;   // same base as the Target % box: a share of the class
@@ -1418,6 +1432,9 @@
       // 2026-11-18, user: one line per class showing the difference between the class target and what the picks add up to.
       // Under target = "Unallocated" (money the class has room for that no stock was given); over = "Over target" (picks add up to more than allowed).
       // Nothing is bought or sold for you: you type a % on a stock, or press the button (it only changes blank stocks, evenly).
+      if (hasCT) {      // the picks' sum: same cell as the class heading used to show
+        t += `<tr class="bld-unal"><td style="font-weight:600;white-space:nowrap" title="Totals for the ${esc(CLS_ABBR[b] || b)} class: held, and what the picks add up to, against the class target above.">Total</td>${heldTds}${pickTd.replace('<td class="n', '<td style="text-align:left;white-space:nowrap" class="n')}<td colspan="6" class="bld-bar" title="Bar: grey = held, green = room up to the target, red = held beyond it, blue line = picks, black tick = target (% of the account, same scale for every class)">${barRows[b] ? '<div style="max-width:300px">' + barViz(barRows[b], barW) + '</div>' : ''}</td></tr>`;
+      }
       {      // 2026-12-21, user: the Left to set / Over target line is back for Equities too (2026-12-20 had removed it)
         const clsD = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : (zeroTgt ? 0 : null);
         // 2026-12-03, user: with a sector selected, the line is about that sector: its own target against all your picks in it
@@ -1437,7 +1454,7 @@
           // 2026-11-19, user: no buttons and no boxes here: it only says how much of the class is left to set (or over), so you set each stock yourself
           const clsLeft = clsD > 0 ? un / clsD * 100 : null, sg = over ? '−' : '+';
           t += `<tr class="bld-unal"><td style="color:${col};font-weight:600;white-space:nowrap" title="${over ? 'The ' + esc(lName) + ' picks add up to ' + usd(lTot) + ', more than its target of ' + usd(tgtD) + '.' : 'The ' + esc(lName) + ' target is ' + usd(tgtD) + ' and its picks add up to ' + usd(lTot) + '.'} Nothing is bought or sold for you.">${over ? 'Over target' : 'Left to set'}</td>` +
-            `<td colspan="2"></td><td class="n" style="text-align:left;white-space:nowrap;color:${col};font-weight:600"><span style="display:inline-block;width:36px;text-align:right;box-sizing:border-box;padding-right:3px" title="% of the ${esc(b)} class ${over ? 'over' : 'left'}">${clsLeft != null ? sg + Math.abs(clsLeft).toFixed(1) : ''}</span><span style="font-size:9px;display:inline-block;width:52px;padding-left:6px;box-sizing:border-box"><b>${sg}${usd(Math.abs(un))}</b></span></td>` +
+            `<td colspan="2"></td><td class="n" style="text-align:left;white-space:nowrap;color:${col};font-weight:600"><span style="display:inline-block;width:48px;text-align:right;box-sizing:border-box;padding-right:3px" title="% of the ${esc(b)} class ${over ? 'over' : 'left'}">${clsLeft != null ? sg + Math.abs(clsLeft).toFixed(1) + '%' : ''}</span><span style="font-size:9px;display:inline-block;width:52px;padding-left:6px;box-sizing:border-box"><b>${sg}${usd(Math.abs(un))}</b></span></td>` +
             `<td colspan="6" class="bld-muted" style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><button type="button" class="bld-btn sm alt" data-unal="${esc(b)}" data-mode="${over ? 'trim' : 'spread'}"${can ? '' : ' disabled'} style="margin-right:6px;padding:0 6px;font-size:9px" title="${can ? (over ? 'Take the excess off the stocks you hold in this class that have no % typed, in proportion to what you hold: ' + nb + ' stock' + (nb === 1 ? '' : 's') + ', about ' + usd(Math.abs(un) / nb) + ' each' : 'Share it equally between the stocks in this class that have no % typed: ' + nb + ' stock' + (nb === 1 ? '' : 's') + ', about ' + usd(un / nb) + ' each') : (over ? 'No held stock without a typed % to trim: lower a % yourself' : 'No stock without a typed % to give it to: type a % on one')}">${over ? 'Trim evenly' : 'Spread equally'}</button>${tgtD > 0 ? 'picks are ' + (lTot / tgtD * 100).toFixed(1) + '% of the ' + esc(lName) + ' target (' + usd(lTot) + ' vs ' + usd(tgtD) + ')' : esc(lName) + ' picks ' + usd(lTot) + ' with a target of $0'}</td></tr>`;
         }
       }
@@ -1453,7 +1470,9 @@
     const lim = (S.limitOvers || []);
     const limMsg = lim.length ? `<div class="bld-over" style="font-size:10px;margin:4px 0" title="Picks above the limit you set on those rows. Warning only: nothing is cut.">Your picks go over ${lim.length} limit${lim.length === 1 ? '' : 's'}: ${lim.map(l => esc(l.label) + ' +' + usd(l.by)).join(', ')}</div>`
       : (S.picks.length && !overs.length ? '<div class="bld-up" style="font-size:10px;margin:4px 0">All limits OK</div>' : '');
-    const overMsg = limMsg + (overs.length ? `<div class="bld-over" style="font-size:10px;margin:4px 0">Over the limit - ${overs.map(esc).join(' | ')}. Lower a pick or raise the class target.</div>` : '');
+    // 2026-12-21, user: the class targets are used as typed; if they add to more than 100% the screen says so (nothing is scaled down any more)
+    const mixOverMsg = (res.mix_over || 0) > 0 ? `<div class="bld-over" style="font-size:10px;margin:4px 0">Asset class targets add to ${(100 + res.mix_over).toFixed(1)}%: ${res.mix_over.toFixed(1)}% more than the account. Lower a class target.</div>` : '';
+    const overMsg = mixOverMsg + limMsg + (overs.length ? `<div class="bld-over" style="font-size:10px;margin:4px 0">Over the limit - ${overs.map(esc).join(' | ')}. Lower a pick or raise the class target.</div>` : '');
     const missed = Object.values(holdBy).filter(h => h.value > 0 && !h.kept && BUCKETS.includes(h.bucket) && !picked(h.sym)).sort((a, b) => b.value - a.value);
     const missMsg = missed.length ? `<div class="bld-money" style="color:#b45309" title="Held but not picked. Nothing is sold. Add them to your picks (no amount); to sell one, give it a Target of 0.">${missed.length} holding${missed.length === 1 ? '' : 's'} not in your picks (${usd(missed.reduce((a, h) => a + h.value, 0))}): ${missed.slice(0, 12).map(h => esc(h.sym)).join(', ')}${missed.length > 12 ? ' ...' : ''} <button type="button" class="bld-btn sm alt" data-addheld style="padding:0 8px;font-size:9px;margin-left:4px">Add all</button></div>` : '';
     const bandMsg = bandLines(allRows, fin, amt);

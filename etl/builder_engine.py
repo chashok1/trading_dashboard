@@ -75,6 +75,14 @@ def bucket_stances(ctx: dict, override: Optional[list]) -> dict:
     return out
 
 
+def keep_mix(mix: dict) -> dict:
+    """2026-12-21, user: the asset class targets are used EXACTLY as typed. Unlike normalise_mix this never scales them down when they add
+    to more than 100 (the screen warns instead); Cash is 'the rest', never below 0."""
+    out = {k: max(0.0, float(v or 0)) for k, v in mix.items() if k != "Cash"}
+    out["Cash"] = round(max(0.0, 100.0 - sum(out.values())), 6)
+    return out
+
+
 def target_mix(ctx: dict, req: dict, stances: dict) -> dict:
     """Preset / current / custom -> {bucket: pct, Cash: pct}. Quad-tilted preset applies the tilt."""
     key = req.get("preset") or "balanced"
@@ -84,7 +92,7 @@ def target_mix(ctx: dict, req: dict, stances: dict) -> dict:
         mix["Cash"] = cur.get("Cash", 0.0)
         return normalise_mix(mix)
     if key == "custom":
-        return normalise_mix(req.get("mix") or {})
+        return keep_mix(req.get("mix") or {})
     pr = (ctx.get("presets") or {}).get(key)
     if not pr:
         pr = (ctx.get("presets") or {}).get("balanced") or {"mix": {"Equities": 60, "Fixed Income": 30, "Cash": 10}}
@@ -185,8 +193,10 @@ def build_positions(ctx: dict, req: dict) -> dict:
         elif mult < 1.0:
             mix = risk_dial_trim(mix, mult, floors)
             out["risk"]["applied"] = True
-    mix = normalise_mix(enforce_floors(mix, floors))
+    mix = keep_mix(enforce_floors(mix, floors))
     out["mix_final"] = mix
+    tot_mix = sum(v for k, v in mix.items() if k != "Cash")
+    out["mix_over"] = round(tot_mix - 100.0, 2) if tot_mix > 100.05 else 0.0
     for b, fl in floors.items():
         if mix0.get(b, 0.0) < fl - 1e-9:
             notes.append("Kept holdings already put %s at %.0f%%, %.0f points over target." % (b, fl, fl - mix0.get(b, 0.0)))
