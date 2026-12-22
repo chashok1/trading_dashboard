@@ -2300,7 +2300,7 @@ function renderAssetClassSummary() {
   for (const r of state.baseRows) {
     if (!r.held_today) continue;
     const cls = r._assetClass || 'Unclassified';
-    const amt = Math.abs(Number(r.current_position_dollar) || 0);
+    const amt = Math.abs(_curPos(r));
     byClass.set(cls, (byClass.get(cls) || 0) + amt);
   }
   wrap.innerHTML = '';
@@ -2331,7 +2331,7 @@ function renderSectorSummary() {
   for (const r of state.baseRows) {
     if (!r.held_today) continue;
     const sec = r.sector || 'Unclassified';
-    const amt = Math.abs(Number(r.current_position_dollar) || 0);
+    const amt = Math.abs(_curPos(r));
     bySector.set(sec, (bySector.get(sec) || 0) + amt);
   }
   wrap.innerHTML = '';
@@ -2369,7 +2369,7 @@ function renderStyleSummary() {
   const byStyle = new Map();  // style label -> dollars
   for (const r of state.baseRows) {
     if (!r.held_today) continue;
-    const amt = Math.abs(Number(r.current_position_dollar) || 0);
+    const amt = Math.abs(_curPos(r));
     for (const label of _rowStyleLabels(r)) {
       byStyle.set(label, (byStyle.get(label) || 0) + amt);
     }
@@ -2492,6 +2492,27 @@ function _syncTriggerSourcePills() {
 function _acctDisplayName(acctNum) {
   const a = state.allAccounts.find(x => x.account_number === acctNum);
   return a ? (a.display_name || a.account_number) : acctNum;
+}
+
+// 2026-12-22, user: today's Done amounts that the positions file does not show yet (acct-room done_buy / done_sell) count in
+// what the screen shows as held, marked with a dot. Display only: calls and suggested amounts still come from the file.
+function _doneAdj(sym, account) {
+  const all = state.acctRoomAll || {};
+  let buy = 0, sell = 0;
+  for (const n of (account ? [account] : Object.keys(all))) {
+    const x = ((all[n] || {}).rows || {})[sym];
+    if (x) { buy += Number(x.done_buy) || 0; sell += Number(x.done_sell) || 0; }
+  }
+  return { buy, sell, net: buy - sell };
+}
+function _heldNowUsd(v, sym, account) { return Math.max(0, (Number(v) || 0) + _doneAdj(sym, account).net); }
+function _curPos(r) { return _heldNowUsd(r.current_position_dollar, r.tos_symbol, ''); }
+function _doneMark(sym, account) {
+  const d = _doneAdj(sym, account);
+  if (!(d.buy > 0 || d.sell > 0)) return '';
+  const tip = ['Includes today\u2019s Done, not in your positions file yet', d.buy > 0 ? 'bought ' + _planUsd(d.buy) : '', d.sell > 0 ? 'sold ' + _planUsd(d.sell) : '']
+    .filter(Boolean).map(t => '\u2022 ' + t).join('\n');
+  return ' <span class="done-adj" style="color:#d97706;font-size:10px;cursor:help;" title="' + escapeHtml(tip) + '">&#9679;</span>';
 }
 
 // Returns comma-separated display names for a held_accounts string (account_numbers).
@@ -3324,7 +3345,7 @@ function _dollarsAtStake(row) {
   const a = _chipAction(row);
   const isActionable = a !== 'HOLD' && a !== 'NONE';
   const amt = row._amt == null ? row._amtAny : row._amt;
-  return Math.abs(Number(isActionable ? amt : row.current_position_dollar) || 0);
+  return Math.abs(Number(isActionable ? amt : _curPos(row)) || 0);
 }
 
 // Fallback "edge" for rows with no scored fired composites: the buysell SEQ
@@ -4297,7 +4318,6 @@ async function _fetchAcctRoom() {
   }
   const all = {};
   await Promise.all(Object.entries(state.acctHeader || {})
-    .filter(([, h]) => h.state === 'active' || Number(h.held) > 0)
     .map(async ([a]) => {
       if (a === sn && state.acctRoom.data) { all[a] = state.acctRoom.data; return; }
       try { all[a] = await fetchJson('/api/builder/acct-room?account=' + encodeURIComponent(a) + (state.date ? '&date=' + encodeURIComponent(state.date) : '')); }
@@ -5840,17 +5860,20 @@ function _rowEl(r, ctx) {
     // Final Call cell — reconciled action + confidence badge
     const fcHtml = _finalCallHtml(r);
 
-    let posStr = Number(r.current_position_dollar) ? _amtK(r.current_position_dollar) : '';
+    const _tot = _curPos(r);                              // includes today's Done (see _doneAdj)
+    let posStr = _tot ? _amtK(_tot) : '';
     // 2026-10-23, user: with an account picked in the Acct dropdown the POS cell reads "that account's $ (total $)", e.g. "$4k ($10k)".
     const _selAmt = _posSelectedAmt(r);
     // 2026-11-29, user: the total in brackets only when more than one account holds the stock
-    if (_selAmt != null) {
-      posStr = _posAcctAmt(_selAmt);
-      if (ActLayout.heldAccounts(r).length > 1) posStr += ` (${_posAcctAmt(Number(r.current_position_dollar) || 0)})`;
+    const _ctx = r._ctxAcct || _pickedAccountShort(), _adj = _ctx ? _doneAdj(r.tos_symbol, _ctx).net : 0;
+    if (_selAmt != null || _adj > 0) {
+      posStr = _posAcctAmt(_heldNowUsd(_selAmt, r.tos_symbol, _ctx));
+      if (ActLayout.heldAccounts(r).length > 1) posStr += ` (${_posAcctAmt(_tot)})`;
     }
     // 2026-12-16, user: everything is by account -- a row for an account that holds none of the stock must not show another account's $
-    const _acctCtx = r._ctxAcct || _pickedAccountShort(), _noneHere = !!_acctCtx && _selAmt == null;
-    if (_noneHere) posStr = '0K' + (Number(r.current_position_dollar) ? ` (${_posAcctAmt(Number(r.current_position_dollar))})` : '');      // $0 (total)
+    const _acctCtx = r._ctxAcct || _pickedAccountShort(), _noneHere = !!_acctCtx && _selAmt == null && !(_adj > 0);
+    if (_noneHere) posStr = '0K' + (_tot ? ` (${_posAcctAmt(_tot)})` : '');      // $0 (total)
+    posStr += _doneMark(r.tos_symbol, _acctCtx);
     const _hReason = _hiddenReason(r);
     tr.innerHTML = `
       <td data-col="bulk" style="padding:4px 4px; text-align:center; line-height:1.5;">
@@ -6052,7 +6075,10 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const isAdd = !picked && !rowAcct && !_heldFirst.length;
   const defAcct = isAdd ? (state.newAddAcct || '') : picked || rowAcct || (_heldFirst[0] && _heldFirst[0].name) || (accts.slice().sort((a, b) => _acctRank(a) - _acctRank(b))[0] || '');
   if (defAcct && !accts.includes(defAcct)) accts.push(defAcct);        // the dropdown must always contain the account shown in the label
-  const heldQty = n => { const h = _heldFirst.find(x => x.name === n); return h ? Number(h.qty) : 0; };
+  const heldQty = n => {                       // shares, with today's Done estimated at the latest price
+    const h = _heldFirst.find(x => x.name === n), px = Number(row.last_price);
+    return Math.max(0, (h ? Number(h.qty) : 0) + (n && px > 0 ? Math.round(_doneAdj(sym, n).net / px) : 0));
+  };
   accts.sort((a, b) => (heldQty(b) > 0) - (heldQty(a) > 0));        // accounts that hold the stock first
   const x = picked && state.acctRoom && state.acctRoom.data && (state.acctRoom.data.rows || {})[sym];
   const planned = x ? (x.planned > 0 ? 'BUY' : (x.planned_sell > 0 ? 'SELL' : '')) : '';
@@ -6116,10 +6142,13 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const t = trimFor(acct);
     if (t) return t.act;
     const sz = (row.account_sizes || []).find(a => a.name === acct);
-    return !_heldFirst.length && fc.side !== 'sell' && sz && sz.computed !== false && Number(sz.min) > 0 ? 'BMN' : callAct;
+    return !_heldFirst.length && !(_doneAdj(sym, acct).net > 0) && fc.side !== 'sell' && sz && sz.computed !== false && Number(sz.min) > 0 ? 'BMN' : callAct;
   };
   const act0 = defaultAct(defAcct);
-  const sizeOf = acct => (row.account_sizes || []).find(a => a.name === acct);
+  const sizeOf = acct => {                     // 2026-12-22, user: held includes today's Done
+    const a = (row.account_sizes || []).find(z => z.name === acct);
+    return a && Object.assign({}, a, { held: _heldNowUsd(a.held, sym, acct) });
+  };
   // The amount of one action in one account; null = not known. The call's own amount is the screen's (etl/account_sizing.py).
   const actAmt = (act, acct) => {
     const size = sizeOf(acct);
@@ -6390,7 +6419,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
         await fetchJson('/api/builder/done' + (state.date ? '?date=' + encodeURIComponent(state.date) : ''), { method: 'POST', body: JSON.stringify({ account: acct, symbol: sym, side, amount: amt, suggested: sug > 0 ? sug : null,
           price: Number(pxBox.value) > 0 ? Number(pxBox.value) : null, shares: Number(sharesBox.value) > 0 ? Number(sharesBox.value) : null }) });
         _amtAcct = acct;
-        if (acct === picked) await _fetchAcctRoom();
+        await _fetchAcctRoom();                              // the held figures include this Done at once
       } catch (e) { showStatus('Could not record the amount: ' + e.message, 'error'); return; }
     }
     _pushUndo(sym, _amtAcct, acct);
@@ -6685,14 +6714,16 @@ function _focusTodayPlHtml(r, qty) {
 function _renderFocusHead(r, account) {
   const el = $('fcSym'); if (!el) return;
   const hb = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0 && (!account || h.name === account));
-  const qty = hb.reduce((n, h) => n + Number(h.qty), 0);
+  const qty = hb.reduce((n, h) => n + Number(h.qty), 0), px = Number(r.last_price);
+  const adj = _doneAdj(r.tos_symbol, account).net;
+  const qtyNow = Math.max(0, qty + (px > 0 ? Math.round(adj / px) : 0));        // today's Done, shares estimated
   const sz = (r.account_sizes || []).find(z => z.name === account);
-  const held = account ? (sz && sz.held != null ? Number(sz.held) : hb.reduce((n, h) => n + (Number(h.amt) || 0), 0)) : Number(r.current_position_dollar) || 0;
+  const held = _heldNowUsd(account ? (sz && sz.held != null ? Number(sz.held) : hb.reduce((n, h) => n + (Number(h.amt) || 0), 0)) : r.current_position_dollar, r.tos_symbol, account);
   const pc = r.pct_change == null ? null : Number(r.pct_change);
   const price = Number(r.last_price) > 0 ? 'Stk: ' + fmtUsd(r.last_price) + (pc == null ? '' : ' (' + (pc > 0 ? '+' : '') + pc.toFixed(1) + '%)') : '';
   el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + '</span>'
     + '<span class="fc-cap">' + escapeHtml(account || '') + '</span><span class="fc-cap">' + escapeHtml(price) + '</span>'
-    + '<span class="fc-held">' + (qty > 0 ? _planUsd(held) + ' · ' + Math.round(qty).toLocaleString() + ' sh' : '') + '</span>'
+    + '<span class="fc-held">' + (qtyNow > 0 || held > 0 ? _planUsd(held) + ' · ' + Math.round(qtyNow).toLocaleString() + ' sh' : '') + _doneMark(r.tos_symbol, account) + '</span>'
     + '<span>' + _focusTodayPlHtml(r, qty) + '</span></span>';
 }
 

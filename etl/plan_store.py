@@ -509,6 +509,12 @@ def acct_room_page(session, d: date, account: str) -> dict:
         v = float(h.get("value") or 0.0)
         if v > 0:
             out["rows"][sym] = {"held": v, "held_pct": (v / value * 100.0) if value else None}
+    # 2026-12-22, user: today's Done marks the positions file does not show yet, for every account (with or without a plan):
+    # the screen adds them to what it shows as held. Display only.
+    for sym, v in pc.done_pending(done_rows(session, d, account), holdings).items():
+        for side, key in (("BUY", "done_buy"), ("SELL", "done_sell")):
+            if v.get(side, 0.0) > 0:
+                out["rows"].setdefault(sym, {})[key] = v[side]
     if not row["active"]:
         return out
     plan = pc.clean_plan(row["active"])
