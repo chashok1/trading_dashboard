@@ -82,8 +82,10 @@
 
   function tick() {
     if (seen === null || latest === seen) return;
-    if (document.hidden || busy || Date.now() - changedAt < QUIET_MS) { hide(); return; }
+    if (busy || Date.now() - changedAt < QUIET_MS) { hide(); return; }
     var why = holdReason();
+    // a tab in the background refreshes on its own, with no countdown (nobody is watching it)
+    if (document.hidden) { if (!why) { seen = latest; window.location.reload(); } return; }
     if (why) { left = COUNT_SEC; show('New data is ready. ' + why); return; }
     if (left <= 0) { seen = latest; window.location.reload(); return; }
     show('New data is ready. Refreshing in ' + left + '…');

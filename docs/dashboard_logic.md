@@ -315,7 +315,8 @@ Table `user_calendar_note`; `GET /api/cockpit/calendar` returns them as `days[da
 - Asks `GET /api/data-status` every 10 s. `last_at` = newest processed file or finished derive.
 - When `last_at` changes, it waits until it has been unchanged for 20 s and `busy` is false
   (`busy` = a derive still holds writes on a `drv_*` table), then shows a 5 s countdown and reloads the page.
-- Countdown is held while a popup / form / Focus card is open or the user is typing, and in a hidden tab.
+- Countdown is held while a popup / form / Focus card is open or the user is typing.
+- A background tab reloads by itself, with no countdown, so Dashboard and Actionable both stay current.
 - "Not now" skips this update; the next new data shows the countdown again.
 - A new popup on either screen must be added to `OPEN_WINDOWS` in `auto_reload.js`.
 - Portfolio and Universe keep their own in-place refresh.
