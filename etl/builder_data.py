@@ -284,9 +284,14 @@ def source_names(session, d: date, sources: list, problems: Optional[list] = Non
             on.setdefault(sym, set()).add("MINE")
             bull.add(sym)
     mine_syms = {r[0] for r in _q(session, "SELECT tos_symbol FROM user_my_stock", None, None, "user_my_stock")}
-    pref_syms = {r[0] for r in _q(session, "SELECT tos_symbol FROM user_pref_buy", None, None, "user_pref_buy")}
-    if "PREF" in (sources or []) and pref_syms:   # 2026-12-02, user: preferred buys count only while a Hedgeye list is bullish on them
-        for sym in pref_syms & hedgeye_bullish(session, d, problems):
+    if account and str(account).upper() != "ALL":        # 2026-12-22: stars are per account
+        pref_rows = _q(session, "SELECT tos_symbol, auto FROM user_pref_buy WHERE account_short = :a", {"a": account}, None, "user_pref_buy")
+    else:
+        pref_rows = _q(session, "SELECT tos_symbol, auto FROM user_pref_buy", None, None, "user_pref_buy")
+    pref_syms = {r[0] for r in pref_rows}
+    pref_auto = {r[0] for r in pref_rows if r[1]}
+    if "PREF" in (sources or []) and pref_syms:   # 2026-12-21, user: a star counts while Hedgeye is bullish on it, or it is in My stocks, or it was starred by a buy / holding
+        for sym in pref_syms & (hedgeye_bullish(session, d, problems) | mine_syms | pref_auto):
             on.setdefault(sym, set()).add("PREF")
             bull.add(sym)
     if "ACT" in (sources or []):          # 2026-11-17, user: every stock the Actionable screen gives a buy- or sell-side Final Call

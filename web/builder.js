@@ -60,6 +60,8 @@
   }
   const dq = () => S.date ? 'date=' + encodeURIComponent(S.date) : '';
   const withDate = u => u + (dq() ? (u.includes('?') ? '&' : '?') + dq() : '');
+  // 2026-12-22, user: the stars (Preferred buys) are per account; My stocks are shared
+  const listUrl = (kind, sym) => withDate('/api/builder/' + (kind === 'pref' ? 'pref-buys/' : 'my-stocks/') + encodeURIComponent(sym) + (kind === 'pref' ? '?account=' + encodeURIComponent(S.acct || 'ALL') : ''));
   const post = (u, body, method) => api(withDate(u), { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
   // 2026-11-17: a pick's Buy $ is filled for you (its Stk Room $ share, first come first served, Buy-call stocks first; a Buy call is not needed, this is planning) until you type your own
@@ -130,7 +132,7 @@
       PL.name = null; PL.checked = null; PL.versions = []; PL.activeAt = null; PL.loading = true;
       if ($('planVer')) $('planVer').innerHTML = '<option value="">loading...</option>';
       planPill();
-      loadSourceNames(); planLoad(); schedule(0);
+      loadSourceNames(); renderMyLists(); planLoad(); schedule(0);
     };
     try {
       const so = await api('/api/builder/sources');
@@ -714,20 +716,23 @@
     const fs =$('srcfSource').value, fc = $('srcfClass').value, ff = $('srcfFactor').value, tx = $('srcfText').value.trim().toUpperCase();
     const qsel = [...$('srcfQuad').querySelectorAll('input:checked')].map(i => parseInt(i.value, 10));
     const hidePicked = !!($('srcfHidePicked') && $('srcfHidePicked').checked);
+    // 2026-12-22, user: Hide picked also hides what the account already holds: those stocks are in the grid on the right as held rows
+    const heldNow = new Set((((S.preview || {}).account || {}).holdings || []).filter(h => h.value > 0).map(h => h.sym));
+    const onRight = sym => picked(sym) || heldNow.has(sym);
     // 2026-11-17, user: "Picked grid only" leaves the names list unfiltered (Hide picked still applies)
     const rank = n => (n.pref ? 2 : 0) + (n.mine ? 1 : 0);      // 2026-12-02, user: Preferred buys first, then My stocks, then the rest
     const byRank = list => list.map((n, i) => [n, i]).sort((a, b) => rank(b[0]) - rank(a[0]) || a[1] - b[1]).map(x => x[0]);
     // the exact symbol typed always shows (first), whatever the other filters say
-    const exact = tx ? all.find(n => n.sym.toUpperCase() === tx && (!hidePicked || !picked(n.sym))) : null;
+    const exact = tx ? all.find(n => n.sym.toUpperCase() === tx && (!hidePicked || !onRight(n.sym))) : null;
     const withExact = list => exact ? [exact].concat(list.filter(n => n !== exact)) : list;
-    if ($('srcfScope').value === 'picks') return withExact(byRank(all.filter(n => !hidePicked || !picked(n.sym))));
+    if ($('srcfScope').value === 'picks') return withExact(byRank(all.filter(n => !hidePicked || !onRight(n.sym))));
     return withExact(byRank(all).filter(n => (!fs || n.sources.includes(fs)) &&
       (!qsel.length || quadOk(n, qsel)) &&
       (!sc || (bucketOf(n) === 'Equities' && (sc === '__none' ? noSector(n) : n.sector === sc))) && (!ind || n.industry === ind) &&
       (!fc || (fc === '__missing' ? !bucketOf(n) : bucketOf(n) === fc)) && factorOk(n, ff) &&
       (!tx || n.sym.toUpperCase().includes(tx)) &&
       (!$('srcfAnalyst').value || n.analyst === $('srcfAnalyst').value) &&
-      actOk(n.act, $('srcfAction').value) && (!hidePicked || !picked(n.sym))));
+      actOk(n.act, $('srcfAction').value) && (!hidePicked || !onRight(n.sym))));
   }
 
   // 2026-11-17, user: "Allocate my holdings". Ticks the stocks the account holds (only in asset classes that have a target, or all of
@@ -813,7 +818,7 @@
     `<button type="button" class="bld-ic ${n.mine ? 'on' : 'off'}" data-mine="${esc(n.sym)}" title="${n.mine ? 'In My stocks: click to remove' : 'Add to My stocks (stays until you remove it)'}">&#128204;</button>`;
   async function toggleList(kind, sym) {
     const n = allNames().find(x => x.sym === sym) || {};
-    const url = withDate('/api/builder/' + (kind === 'pref' ? 'pref-buys/' : 'my-stocks/') + encodeURIComponent(sym));
+    const url = listUrl(kind, sym);
     try {
       if (n[kind]) await api(url, { method: 'DELETE' }); else await planSend(url, {}, 'PUT');
       n[kind] = !n[kind];
@@ -821,27 +826,48 @@
       renderSourceNames(); renderMyLists(); if (S.acct && S.acct !== 'ALL') schedule(0);
     } catch (e) { $('myMsg').textContent = e.message; }
   }
+  // 2026-12-21, user: the same ★ and 📌 on the right-hand picks grids. State comes from the two lists (S.prefSet / S.mineSet, filled by renderMyLists).
+  const picksIcons = sym => {
+    const pf = !!(S.prefSet && S.prefSet.has(sym)), my = !!(S.mineSet && S.mineSet.has(sym));
+    return `<button type="button" class="bld-ic ${pf ? 'on' : 'off'}" data-lstpref="${esc(sym)}" title="${pf ? 'Preferred buy: click to remove' : 'Make this a Preferred buy (only while a Hedgeye list is bullish on it)'}">&#9733;</button>` +
+      `<button type="button" class="bld-ic ${my ? 'on' : 'off'}" data-lstmine="${esc(sym)}" title="${my ? 'In My stocks: click to remove' : 'Add to My stocks (stays until you remove it)'}">&#128204;</button>`;
+  };
+  async function togglePicksList(kind, sym) {
+    const set = kind === 'pref' ? S.prefSet : S.mineSet, on = !!(set && set.has(sym));
+    const url = listUrl(kind, sym);
+    try {
+      if (on) await api(url, { method: 'DELETE' }); else await planSend(url, {}, 'PUT');
+      const n = (S.srcNames || []).find(x => x.sym === sym); if (n) n[kind] = !on;
+      $('myMsg').textContent = sym + (on ? ' removed from ' : ' added to ') + (kind === 'pref' ? 'Preferred buys.' : 'My stocks.');
+      renderSourceNames(); renderMyLists(); if (S.acct && S.acct !== 'ALL') schedule(0);
+    } catch (e) { $('myMsg').textContent = e.message; }
+  }
   async function renderMyLists() {
     const box = $('myLists');
     if (!box) return;
     let pf = { stocks: [], removed: [] }, my = { stocks: [] };
-    try { pf = await api(withDate('/api/builder/pref-buys')); my = await api(withDate('/api/builder/my-stocks')); } catch (e) { box.innerHTML = `<span class="bld-warn">${esc(e.message)}</span>`; return; }
+    try { pf = await api(withDate('/api/builder/pref-buys?account=' + encodeURIComponent(S.acct || 'ALL'))); my = await api(withDate('/api/builder/my-stocks')); } catch (e) { box.innerHTML = `<span class="bld-warn">${esc(e.message)}</span>`; return; }
+    const sig = pf.stocks.map(r => r.sym).sort().join() + '|' + my.stocks.map(r => r.sym).sort().join();
+    S.prefSet = new Set(pf.stocks.map(r => r.sym)); S.mineSet = new Set(my.stocks.map(r => r.sym));
+    S.prefInfo = {}; pf.stocks.forEach(r => { S.prefInfo[r.sym] = r; });
+    if (S.listSig !== sig && S.acct && S.acct !== 'ALL' && S.preview) schedule(0);      // the grids on the right show the icons too
+    S.listSig = sig;
     const row = (kind, r) => `<div class="bld-line" style="gap:6px;padding:1px 0"><b>${esc(r.sym)}</b>` +
       `<input type="text" data-note="${kind}:${esc(r.sym)}" value="${esc(r.note || '')}" placeholder="note" style="width:150px">` +
-      (kind === 'mine' && r.also_hedgeye ? '<span class="bld-muted" title="Hedgeye now lists this name too">also on Hedgeye</span>' : '') +
+      (kind === 'mine' && !r.also_hedgeye ? '<span class="bld-muted" title="No Hedgeye list is bullish on it today: it is only here because you keep it">Not on Hedgeye</span>' : '') +
       `<button type="button" class="bld-btn sm alt" data-rm="${kind}:${esc(r.sym)}" title="Remove from this list">Remove</button></div>`;
     box.innerHTML = (pf.removed && pf.removed.length ? `<div class="bld-warn">Removed from Preferred buys (no Hedgeye list is bullish on them now): ${esc(pf.removed.join(', '))}</div>` : '') +
       `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px"><div><b>&#9733; Preferred buys (${pf.stocks.length})</b>${pf.stocks.map(r => row('pref', r)).join('') || '<div class="bld-muted">None. Click &#9733; on a name in the list.</div>'}</div>` +
       `<div><b>&#128204; My stocks (${my.stocks.length})</b>${my.stocks.map(r => row('mine', r)).join('') || '<div class="bld-muted">None. Click &#128204; on a name, or type one above.</div>'}</div></div>`;
     box.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
       const [k, s] = b.dataset.rm.split(':');
-      try { await api(withDate('/api/builder/' + (k === 'pref' ? 'pref-buys/' : 'my-stocks/') + encodeURIComponent(s)), { method: 'DELETE' }); } catch (e) { $('myMsg').textContent = e.message; return; }
+      try { await api(listUrl(k, s), { method: 'DELETE' }); } catch (e) { $('myMsg').textContent = e.message; return; }
       const n = (S.srcNames || []).find(x => x.sym === s); if (n) n[k] = false;
       renderSourceNames(); renderMyLists(); if (S.acct && S.acct !== 'ALL') schedule(0);
     });
     box.querySelectorAll('[data-note]').forEach(i => i.onchange = () => {
       const [k, s] = i.dataset.note.split(':');
-      planSend(withDate('/api/builder/' + (k === 'pref' ? 'pref-buys/' : 'my-stocks/') + encodeURIComponent(s)), { note: i.value }, 'PUT').catch(e => { $('myMsg').textContent = e.message; });
+      planSend(listUrl(k, s), { note: i.value }, 'PUT').catch(e => { $('myMsg').textContent = e.message; });
     });
   }
   // 2026-12-07, user: Td / Tn arrows and the risk-range bar next to the symbol (same look as the dashboard's Macro Rail)
@@ -1333,6 +1359,9 @@
     };
     const dash = '<span class="bld-muted">-</span>';
     // 2026-11-17, user: the Actionable screen's Final Call, as a last column (green = buy side, red = sell side, grey = hold / other)
+    // 2026-12-22, user: the lists each name is on (Lsts), at the end of every picks row
+    const srcBy = {}; (S.srcNames || []).forEach(n => { srcBy[n.sym] = n.sources || []; });
+    const lstsTd = sym => { const l = srcBy[sym] || []; return `<td class="bld-muted" style="font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(l.length ? 'Lists: ' + l.join(', ') : 'On none of the ticked lists')}">${l.length ? esc(l.join(', ')) : '-'}</td>`; };
     const actTd = sym => {
       const fc = (res.final_calls || {})[sym];
       if (!fc || !fc.label) return `<td><span class="bld-muted" data-actpop="${esc(sym)}">-</span></td>`;
@@ -1340,7 +1369,7 @@
       return `<td><span style="color:${col};font-weight:600;font-size:10px" data-actpop="${esc(sym)}">${esc(fc.code || fc.label)}</span></td>`;
     };
     // 2026-10-28, user: two columns -- Equities on the right, every other asset class on the left
-    const head = `<table class="bld-t bld-exp bld-symt"><thead><tr><th>Symbol ${copyBtn('list', rows.map(r => r.sym), 'Copy all ' + rows.length + ' symbols (every asset class)')}</th><th class="n">Held $</th><th class="n bld-tip" data-tip="Held % = this stock's held dollars as a share of its asset class (the class target when one is set, otherwise what you hold in the class). Same basis as the Target % box. The class row shows the share of the whole account.">Held %</th><th class="n">Target</th><th class="bld-tip" data-tip="To do = what it takes to bring this stock to its Target: Buy, Sell or Matched. Hover a row for the Gap (Target minus Held).">To do</th><th class="n bld-tip" data-tip="Range = this stock's Min to Max in this account (the amounts Actionable sizes with; a lower Stk Max caps the top). under / in / over compares what you hold. Actionable decides when to buy or sell.">Range</th><th class="n bld-tip" data-tip="Stk Room $ = the most you can still buy of this ONE stock (its cap less what you hold): its Max rule less what you hold. An ETF counts as an equity, so with no rule of its own it uses your usual stock limit. A dash = no per-stock limit for this class.">Stk Room $</th><th class="n bld-tip" data-tip="Room Left $ = the room left in the buckets this stock sits in: cash, its asset class, sector, style and beta, after the other buys you planned. The word beside a $0 says which bucket is full. The amount planned is the smaller of Stk Room $ and Room Left $. Information only: nothing stops you going over.">Room Left $</th><th class="bld-tip" data-tip="Give two or more picks the same letter to buy any one of them (whichever is better when Actionable says Buy). The $ box beside the letter is the most to buy across the whole group; blank = the biggest room any member has.">One of</th><th title="Action: the Actionable screen's Final Call for this stock">Actn</th></tr></thead><tbody>`;
+    const head = `<table class="bld-t bld-exp bld-symt"><thead><tr><th>Symbol ${copyBtn('list', rows.map(r => r.sym), 'Copy all ' + rows.length + ' symbols (every asset class)')}</th><th class="n">Held $</th><th class="n bld-tip" data-tip="Held % = this stock's held dollars as a share of its asset class (the class target when one is set, otherwise what you hold in the class). Same basis as the Target % box. The class row shows the share of the whole account.">Held %</th><th class="n">Target</th><th class="bld-tip" data-tip="To do = what it takes to bring this stock to its Target: Buy, Sell or Matched. Hover a row for the Gap (Target minus Held).">To do</th><th class="n bld-tip" data-tip="Range = this stock's Min to Max in this account (the amounts Actionable sizes with; a lower Stk Max caps the top). under / in / over compares what you hold. Actionable decides when to buy or sell.">Range</th><th class="n bld-tip" data-tip="Stk Room $ = the most you can still buy of this ONE stock (its cap less what you hold): its Max rule less what you hold. An ETF counts as an equity, so with no rule of its own it uses your usual stock limit. A dash = no per-stock limit for this class.">Stk Room $</th><th class="n bld-tip" data-tip="Room Left $ = the room left in the buckets this stock sits in: cash, its asset class, sector, style and beta, after the other buys you planned. The word beside a $0 says which bucket is full. The amount planned is the smaller of Stk Room $ and Room Left $. Information only: nothing stops you going over.">Room Left $</th><th class="bld-tip" data-tip="Give two or more picks the same letter to buy any one of them (whichever is better when Actionable says Buy). The $ box beside the letter is the most to buy across the whole group; blank = the biggest room any member has.">One of</th><th title="Action: the Actionable screen's Final Call for this stock">Actn</th><th title="Every ticked list the name is on">Lsts</th></tr></thead><tbody>`;
     const side = { left: '', right: '' };
     S.clsTotal = {};
     S.unal = {}; S.byHold = {};          // 2026-11-18: per class, what the Unallocated / Over target buttons work on
@@ -1381,7 +1410,7 @@
       const hasCT = (fin[b] || 0) > 0 && amt > 0;
       const pickTd = `<td class="n ${hdrCls || (overCls ? 'bld-over' : '')}" title="${(sumShown > 0 ? 'The Target % shown in this class (typed, or gray where blank) add to ' + sumShown.toFixed(1) + '% (green = 100, amber = short, red = over). ' : '') + 'Picks in this class: ' + (clsShare != null ? clsShare.toFixed(1) + '% of the class, ' : '') + pct(mTot / amt, 1) + ' of the whole account'}"><span style="display:inline-block;width:48px;text-align:right;box-sizing:border-box;padding-right:3px" title="Class share: the picks' % boxes (blank ones as shown) add to this">${hdrShare != null ? hdrShare.toFixed(1) + '%' : ''}</span><span style="display:inline-block;width:52px;padding-left:6px;box-sizing:border-box;font-size:9px"><b>${usd(mTot)}</b></span></td>`;
       const tgtTd = hasCT ? `<td class="n" title="${'Class target: ' + (fin[b]).toFixed(1) + '% of the account = ' + usd(amt * fin[b] / 100) + '. Picks minus held: ' + sgnUsd(mTot - hTot) + '. The picks add up to ' + usd(mTot) + ' (line under the stocks).'}"><span style="display:inline-block;width:48px;text-align:right;box-sizing:border-box;padding-right:3px">${(fin[b]).toFixed(1)}%</span><span style="display:inline-block;width:52px;padding-left:6px;box-sizing:border-box;font-size:9px"><b>${usd(amt * fin[b] / 100)}</b></span></td>` : '';
-      t += `<tr class="sec"><td title="${esc(b)}">${esc(CLS_ABBR[b] || b)} ${mine.length ? copyBtn('list', mine.map(r => r.sym), 'Copy the ' + mine.length + ' ' + b + ' symbols') : ''}</td>${hasCT ? `<td class="n">${holdBtn}</td><td></td>` : heldTds.replace('<span class="bld-hold1"></span>', holdBtn)}${hasCT ? tgtTd : pickTd}<td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+      t += `<tr class="sec"><td title="${esc(b)}">${esc(CLS_ABBR[b] || b)} ${mine.length ? copyBtn('list', mine.map(r => r.sym), 'Copy the ' + mine.length + ' ' + b + ' symbols') : ''}</td>${hasCT ? `<td class="n">${holdBtn}</td><td></td>` : heldTds.replace('<span class="bld-hold1"></span>', holdBtn)}${hasCT ? tgtTd : pickTd}<td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
       mine.forEach(r => {
         // 2026-11-18, user: the Picks box is typed as a % of the WHOLE account; to its right: the class % and the dollars (same total width as before)
         const fb = fin[b] || 0, cb0 = fb > 0 && amt ? amt * fb / 100 : hTot;
@@ -1425,15 +1454,15 @@
           : '<td></td>';
         const outAll = !!(r.pk && r.pk.pct === 0 && r.h && r.hold > 0 && !r.kept);      // a typed Target of 0 = sell all of it
         S.gridSell[r.sym] = r.kept || !r.h || !r.pk ? 0 : (outAll ? r.hold : (sellToTarget(r) > 0 ? sellToTarget(r) : (/^Sell /.test(r.trade) ? Math.max(0, r.hold - r.model) : 0)));
-        t += `<tr${(!r.pk && !r.kept) ? ' class="zero"' : ''}${gcol ? ` style="box-shadow:inset 3px 0 0 ${gcol}"` : ''}><td>${notInListMark(r)}${symCell(r.sym, gl ? `<span class="bld-badge" style="background:${gcol};color:#fff;padding:1px 5px" title="Buy one of group ${gl}: you buy only one of these">${gl}</span>` : '')}</td><td class="n">${hCell}</td><td class="n bld-muted" style="font-size:9px">${hPct}</td><td class="n">${pCell}</td>` +
-          (sellToTarget(r) > 0 ? `<td class="bld-dn" title="Same as held, but the ${esc(b)} picks are over the class target. This name's share of the excess, split in proportion to its amount.${esc(gap ? ' Gap (Target minus Held): ' + gap + '.' : '')}">Sell ${usd(sellToTarget(r))}</td>${rangeTd(r.sym, r.hold, tol)}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}</tr>`
-            : `<td${!r.kept && r.pk && /^Buy /.test(r.trade) ? ' class="bld-up"' : (!r.kept && r.pk && (outAll || /^Sell /.test(r.trade)) ? ' class="bld-dn"' : (!r.kept && !r.pk && r.h ? ' style="color:#b45309"' : ''))}${(() => { const tt = [!r.pk && !r.kept && r.h ? 'You hold this but it is not in your picks. Nothing is sold: tick it to pick it, then type a Target of 0 if you want it sold.' : '', r.pk && gap ? 'Gap (Target minus Held): ' + gap : '', r.pk && r.pos && r.pos.price == null ? 'No price today: check the price in your broker before buying.' : ''].filter(Boolean).join(' '); return tt ? ' title="' + esc(tt) + '"' : ''; })()}>${esc(r.kept ? 'Kept' : (r.pk ? (outAll ? 'Sell ' + usd(r.hold) : (r.pk.pct == null && !r.pk.grp && !r.h && !(r.pos && r.pos.value > 0) ? 'No amount' : r.trade)) : (r.h ? 'Not in picks' : '')))}</td>${rangeTd(r.sym, r.hold, tol)}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}</tr>`);
+        t += `<tr${(!r.pk && !r.kept) ? ' class="zero"' : ''}${gcol ? ` style="box-shadow:inset 3px 0 0 ${gcol}"` : ''}><td>${notInListMark(r)}${symCell(r.sym, gl ? `<span class="bld-badge" style="background:${gcol};color:#fff;padding:1px 5px" title="Buy one of group ${gl}: you buy only one of these">${gl}</span>` : '')}${picksIcons(r.sym)}</td><td class="n">${hCell}</td><td class="n bld-muted" style="font-size:9px">${hPct}</td><td class="n">${pCell}</td>` +
+          (sellToTarget(r) > 0 ? `<td class="bld-dn" title="Same as held, but the ${esc(b)} picks are over the class target. This name's share of the excess, split in proportion to its amount.${esc(gap ? ' Gap (Target minus Held): ' + gap + '.' : '')}">Sell ${usd(sellToTarget(r))}</td>${rangeTd(r.sym, r.hold, tol)}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}${lstsTd(r.sym)}</tr>`
+            : `<td${!r.kept && r.pk && /^Buy /.test(r.trade) ? ' class="bld-up"' : (!r.kept && r.pk && (outAll || /^Sell /.test(r.trade)) ? ' class="bld-dn"' : (!r.kept && !r.pk && r.h ? ' style="color:#b45309"' : ''))}${(() => { const tt = [!r.pk && !r.kept && r.h ? 'You hold this but it is not in your picks. Nothing is sold: tick it to pick it, then type a Target of 0 if you want it sold.' : '', r.pk && gap ? 'Gap (Target minus Held): ' + gap : '', r.pk && r.pos && r.pos.price == null ? 'No price today: check the price in your broker before buying.' : ''].filter(Boolean).join(' '); return tt ? ' title="' + esc(tt) + '"' : ''; })()}>${esc(r.kept ? 'Kept' : (r.pk ? (outAll ? 'Sell ' + usd(r.hold) : (r.pk.pct == null && !r.pk.grp && !r.h && !(r.pos && r.pos.value > 0) ? 'No amount' : r.trade)) : (r.h ? 'Not in picks' : '')))}</td>${rangeTd(r.sym, r.hold, tol)}${maxTd}${bktTd}${amtCells}${actTd(r.sym)}${lstsTd(r.sym)}</tr>`);
       });
       // 2026-11-18, user: one line per class showing the difference between the class target and what the picks add up to.
       // Under target = "Unallocated" (money the class has room for that no stock was given); over = "Over target" (picks add up to more than allowed).
       // Nothing is bought or sold for you: you type a % on a stock, or press the button (it only changes blank stocks, evenly).
       if (hasCT) {      // the picks' sum: same cell as the class heading used to show
-        t += `<tr class="bld-unal"><td style="font-weight:600;white-space:nowrap" title="Totals for the ${esc(CLS_ABBR[b] || b)} class: held, and what the picks add up to, against the class target above.">Total</td>${heldTds}${pickTd.replace('<td class="n', '<td style="text-align:left;white-space:nowrap" class="n')}<td colspan="6" class="bld-bar" title="Bar: grey = held, green = room up to the target, red = held beyond it, blue line = picks, black tick = target (% of the account, same scale for every class)">${barRows[b] ? '<div style="max-width:300px">' + barViz(barRows[b], barW) + '</div>' : ''}</td></tr>`;
+        t += `<tr class="bld-unal"><td style="font-weight:600;white-space:nowrap" title="Totals for the ${esc(CLS_ABBR[b] || b)} class: held, and what the picks add up to, against the class target above.">Total</td>${heldTds}${pickTd.replace('<td class="n', '<td style="text-align:left;white-space:nowrap" class="n')}<td colspan="7" class="bld-bar" title="Bar: grey = held, green = room up to the target, red = held beyond it, blue line = picks, black tick = target (% of the account, same scale for every class)">${barRows[b] ? '<div style="max-width:300px">' + barViz(barRows[b], barW) + '</div>' : ''}</td></tr>`;
       }
       {      // 2026-12-21, user: the Left to set / Over target line is back for Equities too (2026-12-20 had removed it)
         const clsD = (fin[b] || 0) > 0 && amt ? amt * fin[b] / 100 : (zeroTgt ? 0 : null);
@@ -1455,7 +1484,22 @@
           const clsLeft = clsD > 0 ? un / clsD * 100 : null, sg = over ? '−' : '+';
           t += `<tr class="bld-unal"><td style="color:${col};font-weight:600;white-space:nowrap" title="${over ? 'The ' + esc(lName) + ' picks add up to ' + usd(lTot) + ', more than its target of ' + usd(tgtD) + '.' : 'The ' + esc(lName) + ' target is ' + usd(tgtD) + ' and its picks add up to ' + usd(lTot) + '.'} Nothing is bought or sold for you.">${over ? 'Over target' : 'Left to set'}</td>` +
             `<td colspan="2"></td><td class="n" style="text-align:left;white-space:nowrap;color:${col};font-weight:600"><span style="display:inline-block;width:48px;text-align:right;box-sizing:border-box;padding-right:3px" title="% of the ${esc(b)} class ${over ? 'over' : 'left'}">${clsLeft != null ? sg + Math.abs(clsLeft).toFixed(1) + '%' : ''}</span><span style="font-size:9px;display:inline-block;width:52px;padding-left:6px;box-sizing:border-box"><b>${sg}${usd(Math.abs(un))}</b></span></td>` +
-            `<td colspan="6" class="bld-muted" style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><button type="button" class="bld-btn sm alt" data-unal="${esc(b)}" data-mode="${over ? 'trim' : 'spread'}"${can ? '' : ' disabled'} style="margin-right:6px;padding:0 6px;font-size:9px" title="${can ? (over ? 'Take the excess off the stocks you hold in this class that have no % typed, in proportion to what you hold: ' + nb + ' stock' + (nb === 1 ? '' : 's') + ', about ' + usd(Math.abs(un) / nb) + ' each' : 'Share it equally between the stocks in this class that have no % typed: ' + nb + ' stock' + (nb === 1 ? '' : 's') + ', about ' + usd(un / nb) + ' each') : (over ? 'No held stock without a typed % to trim: lower a % yourself' : 'No stock without a typed % to give it to: type a % on one')}">${over ? 'Trim evenly' : 'Spread equally'}</button>${tgtD > 0 ? 'picks are ' + (lTot / tgtD * 100).toFixed(1) + '% of the ' + esc(lName) + ' target (' + usd(lTot) + ' vs ' + usd(tgtD) + ')' : esc(lName) + ' picks ' + usd(lTot) + ' with a target of $0'}</td></tr>`;
+            `<td colspan="7" class="bld-muted" style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><button type="button" class="bld-btn sm alt" data-unal="${esc(b)}" data-mode="${over ? 'trim' : 'spread'}"${can ? '' : ' disabled'} style="margin-right:6px;padding:0 6px;font-size:9px" title="${can ? (over ? 'Take the excess off the stocks you hold in this class that have no % typed, in proportion to what you hold: ' + nb + ' stock' + (nb === 1 ? '' : 's') + ', about ' + usd(Math.abs(un) / nb) + ' each' : 'Share it equally between the stocks in this class that have no % typed: ' + nb + ' stock' + (nb === 1 ? '' : 's') + ', about ' + usd(un / nb) + ' each') : (over ? 'No held stock without a typed % to trim: lower a % yourself' : 'No stock without a typed % to give it to: type a % on one')}">${over ? 'Trim evenly' : 'Spread equally'}</button>${tgtD > 0 ? 'picks are ' + (lTot / tgtD * 100).toFixed(1) + '% of the ' + esc(lName) + ' target (' + usd(lTot) + ' vs ' + usd(tgtD) + ')' : esc(lName) + ' picks ' + usd(lTot) + ' with a target of $0'}</td></tr>`;
+        }
+      }
+      // 2026-12-21, user: the starred stocks you do not hold and have not picked, in one place under the Equities picks. Display only: no amount, nothing planned.
+      if (b === 'Equities') {
+        const have = new Set(allRows.map(r => r.sym)), pinfo = res.pref_info || {};
+        const stars = [...(S.prefSet || [])].filter(sym => !have.has(sym) && ((pinfo[sym] || {}).bucket || 'Equities') === 'Equities').sort();
+        if (stars.length) {
+          t += `<tr class="sec"><td colspan="11" title="Starred stocks you do not hold and have not picked. Nothing is planned for them: press Pick it to give one a Target, or the star to remove it.">&#9733; Preferred, not in the plan (${stars.length})</td></tr>`;
+          stars.forEach(sym => {
+            const pi = (S.prefInfo || {})[sym] || {}, fc = (res.final_calls || {})[sym];
+            const col = fc && fc.side === 'buy' ? '#0f9d58' : fc && fc.side === 'sell' ? '#e5484d' : '#8a93a6';
+            const call = fc && (fc.code || fc.label) ? `<span style="color:${col};font-weight:600;font-size:10px" data-actpop="${esc(sym)}">${esc(fc.code || fc.label)}</span>` : '<span class="bld-muted">-</span>';
+            const tag = pi.on_hedgeye === false ? '<span class="bld-muted" style="font-size:9px" title="No Hedgeye list is bullish on it today. It stays because you bought it or keep it in My stocks.">Not on Hedgeye</span>' : '';
+            t += `<tr class="zero"><td>${symCell(sym)}${picksIcons(sym)}</td><td class="n bld-muted">-</td><td></td><td><button type="button" class="bld-btn sm alt" data-pickpref="${esc(sym)}" style="padding:0 6px;font-size:9px" title="Add it to your picks (the Target stays blank until you type one)">Pick it</button></td><td>${call}</td><td colspan="4">${tag}</td><td><button type="button" class="bld-btn sm alt" data-lstpref="${esc(sym)}" title="Remove the star">&times;</button></td>${lstsTd(sym)}</tr>`;
+          });
         }
       }
       side[b === 'Equities' ? 'right' : 'left'] += t;
@@ -1561,6 +1605,14 @@
       planDirty(); schedule(0);
     });
     // 2026-12-09, user: a small arrow next to a stock's Held amount fills that one Target from the holding (same maths as the class Hlds button).
+    $('symTable').querySelectorAll('[data-pickpref]').forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      const sym = b.dataset.pickpref;
+      if (!picked(sym)) S.picks.push({ sym, bucket: 'Equities', pct: null, amt: null, grp: '' });
+      planDirty(); renderSourceNames(); schedule(0);
+    });
+    $('symTable').querySelectorAll('[data-lstpref]').forEach(b => b.onclick = e => { e.stopPropagation(); togglePicksList('pref', b.dataset.lstpref); });
+    $('symTable').querySelectorAll('[data-lstmine]').forEach(b => b.onclick = e => { e.stopPropagation(); togglePicksList('mine', b.dataset.lstmine); });
     $('symTable').querySelectorAll('[data-hold1]').forEach(btn => btn.onclick = e => {
       e.stopPropagation();
       const sym = btn.dataset.hold1, b = btn.dataset.b, res = S.preview || {}, cb0 = (res.amount || 0) * (((res.mix_final || {})[b]) || 0) / 100;
@@ -1691,7 +1743,10 @@
     try {
       const res = await post('/api/builder/preview', buildReq());
       if (seq !== S.reqSeq) return;
+      const heldSig = ((res.account && res.account.holdings) || []).filter(h => h.value > 0).map(h => h.sym).sort().join();
+      const heldChanged = heldSig !== S.heldSig; S.heldSig = heldSig;
       S.preview = res;
+      if (heldChanged) renderSourceNames();          // 2026-12-22: Hide picked / held needs the holdings
       applyBought(res);
       S.room = res.room || {};
       let refill = false;

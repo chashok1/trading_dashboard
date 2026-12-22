@@ -264,10 +264,10 @@
     .bld-cmp3 .bld-exp th:nth-child(5), .bld-cmp3 .bld-exp td:nth-child(5) { text-align: left; }   /* Target boxes start at the same left edge in every row */
     /* the symbol table below: two columns (every class but Equities on the left, Equities on the right) */
     .bld-sym2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 14px 20px; align-items: start; margin-top: 10px; }
-    .bld-sym2 > div { min-width: 0; overflow-x: auto; }
+    .bld-sym2 > div { min-width: 0; overflow-x: hidden; }   /* 2026-12-22, user: no scroll bar */
     /* every asset class table (Fixed Income, Currency, Equities...) uses the same column positions, so the columns line up across the two blocks */
-    .bld-sym2 table.bld-symt { table-layout: fixed; width: 100%; min-width: 794px; }
-    .bld-symt th:nth-child(1), .bld-symt td:nth-child(1) { width: 100px; overflow: hidden; text-overflow: ellipsis; }
+    .bld-sym2 table.bld-symt { table-layout: fixed; width: 100%; min-width: 938px; }
+    .bld-symt th:nth-child(1), .bld-symt td:nth-child(1) { width: 134px; overflow: hidden; text-overflow: ellipsis; }
     /* 2026-12-02, user: columns in reading order -- Symbol, Held $, Held %, Target, To do (Gap merged in), Stk Max, Stk Room, Room Left, One of, Actn. Same widths as before, moved with their columns. */
     .bld-symt th:nth-child(2), .bld-symt td:nth-child(2) { width: 59px; }
     .bld-symt th:nth-child(3), .bld-symt td:nth-child(3) { width: 47px; }
@@ -279,6 +279,7 @@
     .bld-symt th:nth-child(9), .bld-symt td:nth-child(9) { width: 58px; display: none; }   /* One of (buy-one-of groups): retired 2026-12-20, no saved plan uses one */
     .bld-symt th:nth-child(10), .bld-symt td:nth-child(10) { width: 39px; }   /* Action: a short code */
     .bld-symt th:nth-child(5), .bld-symt td:nth-child(5), .bld-symt th:nth-child(10), .bld-symt td:nth-child(10) { text-align: left; white-space: nowrap; }
+    .bld-symt th:nth-child(11), .bld-symt td:nth-child(11) { width: 110px; text-align: left; padding-left: 10px; overflow: hidden; text-overflow: ellipsis; }   /* Lsts (2026-12-22, user): margin before the values */
     /* input boxes start at the same left edge in every row and every block: the Target and Stk Max cells are left-aligned */
     .bld-symt th:nth-child(4), .bld-symt td:nth-child(4), .bld-symt th:nth-child(8), .bld-symt td:nth-child(8) { text-align: left; }
     .bld-symt td:nth-child(4) input, .bld-symt td:nth-child(8) input { box-sizing: border-box; }
@@ -482,7 +483,7 @@
             <select id="srcfAction" title="Actionable Final Call"><option value="">All actions</option><option value="any">Any action</option><option value="buy">Buy side</option><option value="sell">Sell side</option></select>
             <span class="bld-quadf" id="srcfQuad" title="Show only names Hedgeye favours (Bull) in the Quad(s) ticked. A stock takes its sector's view.">Quad favored <label><input type="checkbox" value="0">Q1</label><label><input type="checkbox" value="1">Q2</label><label><input type="checkbox" value="2">Q3</label><label><input type="checkbox" value="3">Q4</label> <select id="srcfQuadMode" title="Any = favoured in at least one ticked Quad. All = favoured in every ticked Quad."><option value="any">Any</option><option value="all">All</option></select></span>
             <input type="search" id="srcfText" placeholder="Symbol" title="Filter by symbol. Type a full symbol to show it even when it is on none of the ticked lists." style="width:90px">
-            <label class="bld-muted" style="white-space:nowrap" title="Hide the stocks already in your picks, so only the ones left to choose show"><input type="checkbox" id="srcfHidePicked" checked> Hide picked</label>
+            <label class="bld-muted" style="white-space:nowrap" title="Hide the stocks already in your picks or held in this account (they show in the grid on the right), so only the ones left to choose show"><input type="checkbox" id="srcfHidePicked" checked> Hide picked / held</label>
             <select id="srcfScope" title="Which grids the filters cut: both, the Target grid (your picks, right) only, or the Selection grid (names to choose from, middle) only"><option value="both">Filters: both grids</option><option value="picks">Filters: Target grid only</option><option value="names">Filters: Selection grid only</option></select>
 
           </div>
@@ -533,7 +534,7 @@
   <script src="/static/actions.js"></script>   <!-- the Action popup (web/actionable_pops_dash.js) needs actionDisplay / actionText / actionIcon from here -->
   <script src="/static/portfolio_mix.js?v=20261020h5"></script>
   <script src="/static/builder_notes.js?v=20261209a"></script>
-  <script src="/static/builder.js?v=20261221o"></script>
+  <script src="/static/builder.js?v=20261222h"></script>
   <script src="/static/actionable_pops_dash.js?v=20261203c" defer></script>
   <script src="/static/act_pop_toggle.js?v=20261118a" defer></script>   <!-- the 💬 switch next to "As of": Action popup on hover, on / off -->
   <script src="/static/warning_badge.js"></script>

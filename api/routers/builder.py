@@ -120,7 +120,12 @@ def post_preview(body: dict = Body(...), date: Optional[str] = Query(None)):
         res["group_outlooks"] = _group_outlooks(s, d)
         # 2026-11-17, user: the Actionable screen's Final Call for every picked / held name (a column in the picked list)
         try:
-            want = sorted(set(pvals) | set(hvals) | {str(x.get("sym") or "").upper() for x in ((body.get("plan") or {}).get("picks") or []) if x.get("sym")})
+            _prefs = ps.pref_syms(s, account)       # 2026-12-21: the starred names show in the Equities grid, so their Final Call is needed too
+            want = sorted(set(pvals) | set(hvals) | _prefs | {str(x.get("sym") or "").upper() for x in ((body.get("plan") or {}).get("picks") or []) if x.get("sym")})
+            try:
+                res["pref_info"] = {k: {"bucket": v.get("bucket"), "company": v.get("company")} for k, v in (bd.name_info(s, d, sorted(_prefs)) or {}).items()} if _prefs else {}
+            except Exception:
+                res["pref_info"] = {}
             res["final_calls"] = {r[0]: {"label": r[1], "code": r[2], "side": r[3]} for r in s.execute(text(
                 "SELECT tos_symbol, final_action, final_code, final_side FROM drv_actionable WHERE as_of_date = :d AND tos_symbol = ANY(:s)"),
                 {"d": d, "s": want}).all()} if want else {}
@@ -173,7 +178,7 @@ def post_preview(body: dict = Body(...), date: Optional[str] = Query(None)):
                 zero = {str(x["sym"]).upper() for x in plan_picks if x.get("pct") is not None and float(x["pct"]) == 0}
                 sells = pc.grid_sells((res.get("vs_account") or {}).get("rows"), picked, zero)
                 res["room"] = pc.room_for(body["plan"], holder, cands, info, ps.style_groups(), ps.sizes_for(s, d, account, syms), None,
-                                          ps.account_default_size(s, d, account), sells, prefs=ps.pref_syms(s))
+                                          ps.account_default_size(s, d, account), sells, prefs=ps.pref_syms(s, account))
                 res["room_default"] = ps.account_default_size(s, d, account)
                 after, sold = pc.after_sales(holder, sells)
                 meta = pc.cash_summary(body["plan"], after, info, ps.style_groups())
@@ -292,7 +297,7 @@ def get_source_names(sources: str = Query(""), account: Optional[str] = Query(No
     problems: list = []
     codes = [c for c in sources.split(",") if c]
     with session_scope() as s:
-        ps.pref_list(s, d)           # 2026-12-02: deletes starred names no Hedgeye list is bullish on any more
+        ps.pref_list(s, d, account)           # 2026-12-02: deletes starred names no Hedgeye list is bullish on any more
         names = bd.source_names(s, d, codes, problems, account, call_days)
     return {"names": names, "problems": problems}
 
@@ -573,12 +578,12 @@ def get_my_stocks(date: Optional[str] = Query(None)):
 
 
 @router.get("/api/builder/pref-buys")
-def get_pref_buys(date: Optional[str] = Query(None)):
-    """Preferred buys (starred names inside the Hedgeye bullish universe). Names no Hedgeye list is bullish on any more are deleted
-    here and returned in `removed`."""
+def get_pref_buys(date: Optional[str] = Query(None), account: Optional[str] = Query(None)):
+    """Preferred buys (stars) of one account (none / ALL = every account's). Stars no Hedgeye list, My stocks or buy / holding backs any more
+    are deleted here and returned in `removed`."""
     d = _resolve_date(date)
     with session_scope() as s:
-        out = ps.pref_list(s, d)
+        out = ps.pref_list(s, d, account)
         live = [r["sym"] for r in out["stocks"]]
         info = bd.name_info(s, d, live) if live else {}
         for r in out["stocks"]:
@@ -587,16 +592,16 @@ def get_pref_buys(date: Optional[str] = Query(None)):
 
 
 @router.put("/api/builder/pref-buys/{sym}")
-def put_pref_buy(sym: str, body: Optional[dict] = Body(None), date: Optional[str] = Query(None)):
+def put_pref_buy(sym: str, body: Optional[dict] = Body(None), date: Optional[str] = Query(None), account: Optional[str] = Query(None)):
     d = _resolve_date(date)
     with session_scope() as s:
-        return _plan_call(ps.add_pref, s, d, sym, (body or {}).get("note"))
+        return _plan_call(ps.add_pref, s, d, sym, (body or {}).get("note"), account)
 
 
 @router.delete("/api/builder/pref-buys/{sym}")
-def delete_pref_buy(sym: str):
+def delete_pref_buy(sym: str, account: Optional[str] = Query(None)):
     with session_scope() as s:
-        ps.remove_pref(s, sym)
+        ps.remove_pref(s, sym, account)
     return {"ok": True}
 
 

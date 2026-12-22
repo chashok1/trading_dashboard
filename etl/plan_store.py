@@ -204,45 +204,109 @@ def add_my_stock(session, d: date, sym: str, note: Optional[str] = None) -> dict
 
 
 # ---------------------------------------------------------------- preferred buys
-def pref_syms(session) -> set:
-    """The starred names as saved (no Hedgeye check). Use pref_list for the checked list."""
+def _all_acct(account) -> bool:
+    return not account or str(account).upper() == "ALL"
+
+
+def pref_syms(session, account: Optional[str] = None) -> set:
+    """The starred names as saved (no Hedgeye check) for one account; no account / ALL = every account's stars. Use pref_list for the checked list."""
     try:
-        return {r[0] for r in session.execute(text("SELECT tos_symbol FROM user_pref_buy")).fetchall()}
+        if _all_acct(account):
+            return {r[0] for r in session.execute(text("SELECT tos_symbol FROM user_pref_buy")).fetchall()}
+        return {r[0] for r in session.execute(text("SELECT tos_symbol FROM user_pref_buy WHERE account_short = :a"), {"a": account}).fetchall()}
     except Exception as e:      # table missing on a fresh DB
         log.warning("pref_syms: %s", e)
         session.rollback()
         return set()
 
 
-def pref_list(session, d: date) -> dict:
-    """Preferred buys. 2026-12-02, user: a starred name that no Hedgeye list is bullish on any more is DELETED (and reported in
-    `removed`); coming back later means starring it again. {stocks: [{sym, note, added_at}], removed: [sym]}."""
-    rows = session.execute(text("SELECT tos_symbol, note, added_at FROM user_pref_buy ORDER BY tos_symbol")).fetchall()
+def sync_held_stars(session, d: date) -> list:
+    """2026-12-22, user: a stock you hold is a stock you bought, so every equity an account holds is starred FOR THAT ACCOUNT the first time it shows
+    up in its positions file (this also stars what it holds today). user_pref_seen remembers what was already seen per account, so a star
+    you removed stays removed. Returns [(account, symbol)] starred now."""
+    new: list = []
+    try:
+        seen = {(r[0], r[1]) for r in session.execute(text("SELECT account_short, tos_symbol FROM user_pref_seen")).fetchall()}
+        for acct in bd.account_groups(session, None):
+            for sym, h in (snapshot(session, d, acct, []).get("holdings") or {}).items():
+                if h.get("bucket") == "Equities" and float(h.get("value") or 0) > 0 and not h.get("is_cash") and (acct, sym) not in seen:
+                    new.append((acct, sym))
+        for acct, sym in new:
+            session.execute(text("INSERT INTO user_pref_seen (account_short, tos_symbol) VALUES (:a, :s) ON CONFLICT DO NOTHING"), {"a": acct, "s": sym})
+            session.execute(text("INSERT INTO user_pref_buy (account_short, tos_symbol, auto) VALUES (:a, :s, TRUE) ON CONFLICT DO NOTHING"), {"a": acct, "s": sym})
+        if new:
+            session.commit()
+        return new
+    except Exception as e:      # tables missing on an old DB, or no positions: never break the list over it
+        log.warning("sync_held_stars: %s", e)
+        session.rollback()
+        return []
+
+
+def mark_bought(session, account: str, sym: str) -> None:
+    """A buy was marked Done in an account: the stock is starred for that account (and stays starred after it is sold, until the user removes it)."""
+    sym = (sym or "").strip().upper()
+    if not sym or _all_acct(account):
+        return
+    try:
+        session.execute(text("INSERT INTO user_pref_seen (account_short, tos_symbol) VALUES (:a, :s) ON CONFLICT DO NOTHING"), {"a": account, "s": sym})
+        session.execute(text("INSERT INTO user_pref_buy (account_short, tos_symbol, auto) VALUES (:a, :s, TRUE) ON CONFLICT (account_short, tos_symbol) DO UPDATE SET auto = TRUE"),
+                        {"a": account, "s": sym})
+        session.commit()
+    except Exception as e:
+        log.warning("mark_bought: %s", e)
+        session.rollback()
+
+
+def pref_list(session, d: date, account: Optional[str] = None) -> dict:
+    """Preferred buys, per account (none / ALL = every account's stars, one row per stock with `accounts`). 2026-12-22, user: a star stays while a
+    Hedgeye list is bullish on it, OR it is in My stocks, OR it was starred by a buy / a holding (auto). Only a star with none of these is
+    DELETED (reported in `removed`). {stocks: [{sym, note, added_at, on_hedgeye, mine, auto, accounts}], removed: [sym]}."""
+    sync_held_stars(session, d)
+    rows = session.execute(text("SELECT account_short, tos_symbol, note, added_at, auto FROM user_pref_buy ORDER BY tos_symbol, account_short")).fetchall()
     if not rows:
         return {"stocks": [], "removed": []}
     hed = hedgeye_names(session, d)
-    gone = [r[0] for r in rows if r[0] not in hed]
+    mine = {r[0] for r in session.execute(text("SELECT tos_symbol FROM user_my_stock")).fetchall()}
+    gone = [(r[0], r[1]) for r in rows if r[1] not in hed and r[1] not in mine and not r[4]]
+    for a, sym in gone:
+        session.execute(text("DELETE FROM user_pref_buy WHERE account_short = :a AND tos_symbol = :s"), {"a": a, "s": sym})
     if gone:
-        session.execute(text("DELETE FROM user_pref_buy WHERE tos_symbol = ANY(:s)"), {"s": gone})
         session.commit()
-    return {"stocks": [{"sym": r[0], "note": r[1], "added_at": r[2].isoformat() if r[2] else None} for r in rows if r[0] in hed],
-            "removed": gone}
+    gone_set = set(gone)
+    out: dict = {}
+    for a, sym, note, added, auto in rows:
+        if (a, sym) in gone_set or (not _all_acct(account) and a != account):
+            continue
+        o = out.setdefault(sym, {"sym": sym, "note": note, "added_at": added.isoformat() if added else None, "on_hedgeye": sym in hed,
+                                 "mine": sym in mine, "auto": False, "accounts": []})
+        o["auto"] = o["auto"] or bool(auto)
+        if a and a not in o["accounts"]:
+            o["accounts"].append(a)
+    return {"stocks": sorted(out.values(), key=lambda x: x["sym"]), "removed": sorted({g[1] for g in gone})}
 
 
-def add_pref(session, d: date, sym: str, note: Optional[str] = None) -> dict:
+def add_pref(session, d: date, sym: str, note: Optional[str] = None, account: Optional[str] = None) -> dict:
     sym = (sym or "").strip().upper()
     if not sym:
         raise PlanError("Type a symbol.")
-    if sym not in hedgeye_names(session, d):
-        raise PlanError("%s is not bullish on any Hedgeye list today, so it cannot be a preferred buy. Use My stocks for your own names." % sym)
-    session.execute(text("INSERT INTO user_pref_buy (tos_symbol, note) VALUES (:s, :n) "
-                         "ON CONFLICT (tos_symbol) DO UPDATE SET note = COALESCE(EXCLUDED.note, user_pref_buy.note)"), {"s": sym, "n": note})
+    if _all_acct(account):
+        raise PlanError("Choose an account first: the stars are kept per account.")
+    mine = session.execute(text("SELECT 1 FROM user_my_stock WHERE tos_symbol = :s"), {"s": sym}).first()
+    if sym not in hedgeye_names(session, d) and not mine:
+        raise PlanError("%s is not bullish on any Hedgeye list today and is not in My stocks, so it cannot be a preferred buy. Add it to My stocks first." % sym)
+    session.execute(text("INSERT INTO user_pref_buy (account_short, tos_symbol, note) VALUES (:a, :s, :n) "
+                         "ON CONFLICT (account_short, tos_symbol) DO UPDATE SET note = COALESCE(EXCLUDED.note, user_pref_buy.note)"), {"a": account, "s": sym, "n": note})
     session.commit()
     return {"sym": sym}
 
 
-def remove_pref(session, sym: str) -> None:
-    session.execute(text("DELETE FROM user_pref_buy WHERE tos_symbol = :s"), {"s": (sym or "").strip().upper()})
+def remove_pref(session, sym: str, account: Optional[str] = None) -> None:
+    sym = (sym or "").strip().upper()
+    if _all_acct(account):
+        session.execute(text("DELETE FROM user_pref_buy WHERE tos_symbol = :s"), {"s": sym})
+    else:
+        session.execute(text("DELETE FROM user_pref_buy WHERE tos_symbol = :s AND account_short = :a"), {"s": sym, "a": account})
     session.commit()
 
 
@@ -352,6 +416,8 @@ def record_done(session, d: date, account: str, sym: str, side: str, amount: flo
     except Exception as e:      # table not created yet
         session.rollback()
         raise PlanError("The Done table is missing: run  python -m db.init_db  once. (%s)" % str(e).splitlines()[0])
+    if side == "BUY":
+        mark_bought(session, account, sym)
     _PC_CACHE.clear()
     return {"ok": True, "sym": sym, "side": side, "amount": float(amount)}
 

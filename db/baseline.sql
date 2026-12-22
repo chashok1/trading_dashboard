@@ -9802,9 +9802,22 @@ CREATE TABLE IF NOT EXISTS user_wait_rank (
 
 -- 2026-12-02: Builder preferred buys (starred names inside the Hedgeye bullish universe). Deleted when no Hedgeye list is bullish on them.
 CREATE TABLE IF NOT EXISTS user_pref_buy (
-    tos_symbol TEXT PRIMARY KEY,
-    note       TEXT,
-    added_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    account_short TEXT NOT NULL DEFAULT '',
+    tos_symbol    TEXT NOT NULL,
+    note          TEXT,
+    added_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    auto          BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (account_short, tos_symbol)
+);
+-- 2026-12-22: stars are per account. auto = starred by a buy marked Done or a holding (kept after a sale until the user removes it).
+-- user_pref_seen = holdings already seen per account, so a star the user removed stays removed. An old DB keeps the old shape until
+-- python -m scripts.migrate_pref_by_account is run once (a DO block would be swallowed by init_db).
+ALTER TABLE user_pref_buy ADD COLUMN IF NOT EXISTS auto BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS user_pref_seen (
+    account_short TEXT NOT NULL DEFAULT '',
+    tos_symbol    TEXT NOT NULL,
+    seen_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_short, tos_symbol)
 );
 
 -- 2026-11-14: history of pasted monthly-quad imports (ref_quad_periods) so each can be reviewed/undone.
