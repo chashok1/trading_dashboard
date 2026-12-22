@@ -6107,11 +6107,17 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
       + (dates ? '<div>' + escapeHtml(dates) + '</div>' : '');
   };
   // 2026-12-14, user: one dropdown with every action and its amount for the chosen account, plus custom buy / sell.
-  const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['BTX', 'Buy to Max'], ['TTX', 'Trim to Max'], ['CBUY', 'Custom buy'], ['CSELL', 'Custom sell']];
-  const sideOf = act => ['BMN', 'BS', 'BM', 'BTX', 'CBUY'].includes(act) ? 'BUY' : 'SELL';
+  const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['BU', 'Buy Unit'], ['BHU', 'Buy Half Unit'], ['SU', 'Sell Unit'], ['SHU', 'Sell Half Unit'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['BTX', 'Buy to Max'], ['TTX', 'Trim to Max'], ['CBUY', 'Custom buy'], ['CSELL', 'Custom sell']];
+  const sideOf = act => ['BMN', 'BS', 'BM', 'BU', 'BHU', 'BTX', 'CBUY'].includes(act) ? 'BUY' : 'SELL';
   const callCode = String(fc.code || '').toUpperCase();
   const callAct = (fc.side === 'buy' || fc.side === 'sell') && ACTS.some(o => o[0] === callCode) ? callCode : (side0 === 'BUY' ? 'CBUY' : 'CSELL');
-  const defaultAct = acct => { const t = trimFor(acct); return t ? t.act : callAct; };
+  // 2026-12-22, user: a new add (held in no account) opens on Buy to Min, when the account has a Min for it
+  const defaultAct = acct => {
+    const t = trimFor(acct);
+    if (t) return t.act;
+    const sz = (row.account_sizes || []).find(a => a.name === acct);
+    return !_heldFirst.length && fc.side !== 'sell' && sz && sz.computed !== false && Number(sz.min) > 0 ? 'BMN' : callAct;
+  };
   const act0 = defaultAct(defAcct);
   const sizeOf = acct => (row.account_sizes || []).find(a => a.name === acct);
   // The amount of one action in one account; null = not known. The call's own amount is the screen's (etl/account_sizing.py).
@@ -6127,6 +6133,12 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     if (act === 'STM') return mn > 0 ? Math.max(0, hd - mn) : null;
     if (act === 'BTX') return mx > 0 ? Math.max(0, mx - hd) : null;
     if (act === 'TTX') return mx > 0 ? Math.max(0, hd - mx) : null;
+    // 2026-12-22, user: one unit / half a unit of the account's unit size; a sell never exceeds what is held
+    const part = { BU: 1, BHU: 0.5, SU: 1, SHU: 0.5 }[act];
+    if (part) {
+      const u = Number(size.unit) || 0;
+      return u > 0 ? (sideOf(act) === 'BUY' ? u * part : Math.min(u * part, hd)) : null;
+    }
     const sells = act === 'SS' || act === 'STM' || act === 'SA';
     if (!sells && !(size.max > 0)) return null;
     return _callAmounts(size, row.consolidated_action, Number(size.held) || 0)[act];
@@ -6178,7 +6190,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const listWord = '';      // 2026-12-15, user: the "List: ADD" line is gone
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
   host.innerHTML = '<div class="rap-inline">' + listWord
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapBars"></div>' + planLine + '</div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapBars"></div>' + planLine + '</div>'
     + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until<br>call changes</span><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to<br>recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
@@ -6201,13 +6213,33 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const sz = sizeOf(acctNow());
     return sz && sz.computed !== false ? (Number(sz.held) || 0) : (heldQty(acctNow()) * Number(pxRow.last_price) || 0);
   };
+  // 2026-12-22, user: warn when this stock was already marked Done today in this account on the same side. It never blocks:
+  // the first Done press turns the button into "Done again?", the second one saves.
+  const doneBefore = (acct, side) => {
+    const list = row.done_accounts || [];
+    if (!acct || !(list.includes(acct) || list.includes('*'))) return '';
+    const d = (row.done_detail || {})[acct] || {};
+    if (d.did && sideOf(String(d.did).toUpperCase()) !== side) return '';
+    const what = Number(d.amt) > 0 ? ': ' + (side === 'BUY' ? 'bought ' : 'sold ') + _planUsd(d.amt) + (Number(d.shares) > 0 ? ' \u00b7 ' + Math.round(d.shares).toLocaleString() + ' sh' : '') : '';
+    return 'Already done today in ' + acct + what;
+  };
+  let againArmed = false;
+  const doneBtnLabel = again => { const b = $('fcDoneBtn'); if (b) b.innerHTML = again ? 'Done again?' : '&#10003; Done'; };
   // 2026-12-22, user: bars for this stock (Min / Max / planned), its sector and its asset class (web/position_bars.js)
   const showBars = () => {
     const el = document.getElementById('rapBars'); if (!el) return;
     const acct = acctNow(), room = acct ? _moneyRoom(acct) : null;
     // 2026-12-22, user: the stripes take the colour of the action picked on the card (custom / to-Max ones use Buy More / Sell Some)
-    el.style.setProperty('--pb-act', _actColor({ CBUY: 'BM', BTX: 'BM', CSELL: 'SS', TTX: 'SS' }[actSel.value] || actSel.value));
+    el.style.setProperty('--pb-act', _actColor({ CBUY: 'BM', BTX: 'BM', BU: 'BM', BHU: 'BS', CSELL: 'SS', TTX: 'SS', SU: 'SS', SHU: 'SS' }[actSel.value] || actSel.value));
     _renderFocusHead(row, acct);
+    const warnEl = document.getElementById('rapDone');
+    const warn = doneBefore(acct, sideOf(actSel.value));
+    if (warnEl) {
+      warnEl.innerHTML = warn ? escapeHtml(warn) + ' &nbsp;<a href="#" class="rap-add" id="rapUndoDone" title="\u2022 Removes today\u2019s Done for this stock in this account\n\u2022 From your history and from the plan\u2019s done amount\n\u2022 If it was done twice, both are removed">Remove it</a>' : '';
+      const link = document.getElementById('rapUndoDone');
+      if (link) link.onclick = e => { e.preventDefault(); _removeDone(sym, acct); };
+    }
+    againArmed = false; doneBtnLabel(false);                      // anything changed on the card: ask again
     const afterEl = document.getElementById('rapAfter');          // 2026-12-22, user: the total after the trade ends the call line
     if (afterEl) afterEl.textContent = afterLine(acct, sideOf(actSel.value), amtNum());
     el.innerHTML = positionBarsHtml({ acct, sym, side: sideOf(actSel.value), amt: amtNum(), size: sizeOf(acct), room });
@@ -6244,7 +6276,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   keepBox.oninput = applyKeep;
   // 2026-12-16, user: an account over its max can add the trim-to-max amount on top of a Sell Some / custom sell.
   let ttmOn = false;
-  const ttmAmt = () => ['SS', 'CSELL'].includes(actSel.value) ? actAmt('TTX', acctNow()) || 0 : 0;
+  const ttmAmt = () => ['SS', 'SU', 'SHU', 'CSELL'].includes(actSel.value) ? actAmt('TTX', acctNow()) || 0 : 0;
   const showTtm = () => {
     const v = ttmAmt(), n = v > 0 ? _sharesFor(pxRow, v, acctNow(), 'SELL') : null;
     [['rapTtmAmt', _planUsd(v)], ['rapTtmSh', n == null ? '' : n.toLocaleString() + ' sh']].forEach(([id, what]) => {
@@ -6348,8 +6380,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const acct = acctNow();
     const act = actSel.value, side = sideOf(act);
     // 2026-12-16: a custom amount logs the call's code only when it is on the call's side
-    const logCode = act.startsWith('C') ? (side === fc.side.toUpperCase() ? row._fc_code : (side === 'SELL' ? 'SS' : 'BS')) : ({ BTX: 'BM', TTX: 'SS' }[act] || act);
+    const logCode = act.startsWith('C') ? (side === fc.side.toUpperCase() ? row._fc_code : (side === 'SELL' ? 'SS' : 'BS')) : ({ BTX: 'BM', TTX: 'SS', BU: 'BS', BHU: 'BS', SU: 'SS', SHU: 'SS' }[act] || act);
     if (!acct) { showStatus('Pick an account for this Done first', 'error'); const sel = document.getElementById('rapAcct'); if (sel) { sel.classList.add('rap-need'); sel.focus(); } return; }      // 2026-12-15, user: a Done always belongs to an account
+    if (!againArmed && doneBefore(acct, side)) { againArmed = true; doneBtnLabel(true); return; }
     const sug = fill(act, acct).sug;
     let _amtAcct = null;
     if (amt > 0 && acct) {                                   // the amount (a part is fine) goes against that account's plan for today
@@ -6406,6 +6439,26 @@ async function focusUndo() {
     _renderFocusCard();
   }
   showStatus('Undid ' + u.sym + ' - back at its recommendation', 'success', 2500);
+}
+// 2026-12-22, user: "Remove it" on the card's "Already done today" line. Takes back today's Done(s) for one stock in one
+// account (history and plan amount) and redraws the card so the right amount can be entered.
+async function _removeDone(sym, account) {
+  if (state.removingDone) return;
+  state.removingDone = true;
+  try {
+    const acct = encodeURIComponent(account), s = encodeURIComponent(sym);
+    await fetchJson('/api/builder/done?account=' + acct + '&symbol=' + s + (state.date ? '&date=' + encodeURIComponent(state.date) : ''), { method: 'DELETE' });
+    await fetchJson('/api/actionable/' + s + '/action?date=' + encodeURIComponent(state.date) + '&account=' + acct, { method: 'DELETE' });
+    state.undoStack = state.undoStack.filter(u => !(u.sym === sym && u.doneAcct === account));
+    await loadActionable({ preserveState: true });
+    if ($('focusBackdrop').classList.contains('open')) {
+      const fromRow = state.focusFromRow;
+      openFocusMode(sym, account);
+      state.focusFromRow = fromRow;
+    }
+    showStatus('Removed today\u2019s Done for ' + sym + ' in ' + account, 'success', 2500);
+  } catch (e) { showStatus('Could not remove: ' + e.message, 'error'); }
+  finally { state.removingDone = false; }
 }
 async function _undoPlanDone(sym) {
   const sn = _roomAccountShort();
@@ -6520,8 +6573,12 @@ function openFocusMode(sym, acct) {
   // 2026-12-17, user: from a row's Done button the card starts on that row; from the Focus button, at the top
   state.focusStart = null;
   state.focusIdx = 0;
+  state.focusFromRow = typeof sym === 'string';          // 2026-12-22, user: no "All done" message for a card opened from a row
   if (typeof sym === 'string') {
-    const line = state.gridLines.find(l => l.row.tos_symbol === sym && l.account === (acct || '')) || state.gridLines.find(l => l.row.tos_symbol === sym);
+    let line = state.gridLines.find(l => l.row.tos_symbol === sym && l.account === (acct || '')) || state.gridLines.find(l => l.row.tos_symbol === sym);
+    // some rows with a Done button are not in gridLines ("not a new add" lines): add this one so its own card opens
+    const row = line ? null : state.allRows.find(r => r.tos_symbol === sym);
+    if (row) { line = { row, account: acct || '', act: false }; state.gridLines.push(line); }
     if (line) {
       state.focusStart = { sym, acct: line.account };
       state.focusIdx = Math.max(0, _focusLines().indexOf(line));
@@ -6654,7 +6711,7 @@ function _renderFocusCard() {
       return;
     }
     closeFocusMode();
-    showStatus('All done! No more rows.', 'success', 3000);
+    if (!state.focusFromRow) showStatus('All done! No more rows.', 'success', 3000);
     return;
   }
   if (state.focusIdx >= lines.length) state.focusIdx = lines.length - 1;

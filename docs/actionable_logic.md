@@ -1214,3 +1214,8 @@ Display only: no call or amount depends on it.
   named in one warning line.
 - No sector / class bars when the account has no active plan, or the stock has no acct-room row
   (not held, not planned, no Buy call).
+
+**Already done warning (2026-12-22):** the card shows "Already done today in <account>" (from `done_accounts` / `done_detail`)
+when the same side was already marked Done; Done then needs a second press ("Done again?"). Never blocks.
+Its "Remove it" link deletes today's Done(s) for that stock and account (`DELETE /api/builder/done` and
+`DELETE /api/actionable/{sym}/action`).
