@@ -2676,7 +2676,10 @@ def get_actionable_freshness(date: Optional[str] = Query(None)):
 @router.get("/api/data-status")
 def get_data_status():
     """Latest processed_at across ALL source files (any file_type in
-    meta_file_processed). Polled by Actionable/Dashboard/Portfolio/Universe to
+    meta_file_processed). `busy` is true while a derive still holds writes on a
+    drv_* table (a file is marked processed before its derive finishes), so
+    web/auto_reload.js does not reload the page halfway.
+    Polled by Actionable/Dashboard/Portfolio/Universe to
     auto-refresh once when any file finishes loading (and its derive cascade
     runs), instead of only refreshing on a manual Refresh click or date
     change. Was `/api/actionable/data-status`, scoped to TOSL/YFiles only
@@ -2693,7 +2696,15 @@ def get_data_status():
                 (SELECT MAX(processed_at) FROM meta_file_processed),
                 (SELECT MAX(finished_at) FROM meta_derived_run WHERE status = 'success'))
         """)).scalar()
-    return {"last_at": last_at.isoformat() if last_at else None}
+        busy = s.execute(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+                 WHERE l.mode = 'RowExclusiveLock' AND c.relkind = 'r'
+                   AND LEFT(c.relname, 4) = 'drv_'
+                   AND l.database = (SELECT oid FROM pg_database
+                                      WHERE datname = current_database()))
+        """)).scalar()
+    return {"last_at": last_at.isoformat() if last_at else None, "busy": bool(busy)}
 
 
 @router.get("/api/actionable/quad-rotation")

@@ -307,3 +307,15 @@ Click a day, type in "+ Add a note or event for this day", press Enter (or Add).
 in the day list (Enter or click away) and deleted. One date per note; weekends / holidays are not shown in the grid. "My notes" in the legend hides or shows them.
 Table `user_calendar_note`; `GET /api/cockpit/calendar` returns them as `days[date].notes`; `POST/PATCH/DELETE /api/cockpit/calendar/notes[/{id}]`
 (`api/routers/cockpit.py`); UI `web/calendar_panel.js`.
+
+## Auto page refresh (Dashboard + Actionable), 2026-12-22
+
+`web/auto_reload.js` replaces the old silent in-place refresh on both screens.
+
+- Asks `GET /api/data-status` every 10 s. `last_at` = newest processed file or finished derive.
+- When `last_at` changes, it waits until it has been unchanged for 20 s and `busy` is false
+  (`busy` = a derive still holds writes on a `drv_*` table), then shows a 5 s countdown and reloads the page.
+- Countdown is held while a popup / form / Focus card is open or the user is typing, and in a hidden tab.
+- "Not now" skips this update; the next new data shows the countdown again.
+- A new popup on either screen must be added to `OPEN_WINDOWS` in `auto_reload.js`.
+- Portfolio and Universe keep their own in-place refresh.

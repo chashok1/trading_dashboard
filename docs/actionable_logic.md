@@ -1200,3 +1200,17 @@ for that account only. Rows without an account (bulk buttons, older clicks) stil
 ## 2026-12-17 -- One card for Done and Focus
 
 A row's Done (tick) button opens the Focus card on that row; Prev / Next move on in grid order. The clicked row is shown even if it is a Hold or already actioned. Bottom buttons: Prev, Undo, Done, Next. Skip today, Hide today and 💤 (hide until the call changes) sit above the reset line; there is no date box on the card. Screen wording says "Hide"; stored values stay SNOOZED. The separate Done popup, "Back to grid" and the key hint line are removed (keys still work).
+
+## Position bars on the Done popup / Focus card (2026-12-22)
+
+`web/position_bars.js`, drawn under the "Held: X -> Y" line; redraws as action / amount / shares / account change.
+Display only: no call or amount depends on it.
+
+- **This stock**: solid = held, striped = this trade, ticks = account Min / Max, triangle = where the whole planned
+  buy (or sell) ends. Green in range, amber below Min, red over Max. Replaced the "Min / Max / Unit" text line.
+- **Sector, asset class**: held + this trade + other stocks' planned buys, against the plan target; "free" is what is
+  left after all of those. Source: `levels` in `GET /api/builder/acct-room`. Sector shows only if the plan sets it.
+- "Free cash: $X" (or "Short of cash by $X") is always shown under the bars. A tighter style / beta / Quad limit is
+  named in one warning line.
+- No sector / class bars when the account has no active plan, or the stock has no acct-room row
+  (not held, not planned, no Buy call).

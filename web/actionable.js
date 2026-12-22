@@ -2275,25 +2275,6 @@ async function checkEodFeed() {
   }
 }
 
-// ---- Auto-refresh once when any source file finishes processing ----------
-// Mirrors hedgeye_panel.js's checkForNewEmail: poll a lightweight signal and
-// reload only when it changes, so the grid picks up new data (any file
-// type — quotes, RR, CALL, positions, etc.) without waiting for a manual
-// Refresh click, and without refreshing on every poll.
-let _lastDataSignal = null;
-async function checkForNewData() {
-  try {
-    const status = await fetchJson('/api/data-status');
-    const sig = (status && status.last_at) || '';
-    if (_lastDataSignal !== null && sig !== _lastDataSignal) {
-      loadActionable({ preserveState: true });
-      checkFreshness();
-      checkEodFeed();
-    }
-    _lastDataSignal = sig;
-  } catch (_) { /* non-critical, ignore */ }
-}
-
 async function rederiveStale() {
   const btn = $('staleRederiveBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Re-deriving...'; }
@@ -6091,7 +6072,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const name = !fc.feasible || fc.confidence === 'none' ? '—' : (fc.label || actionText(fc));
     // 2026-12-15, user: only the action is coloured; amount and shares stay plain.
     // 2026-12-16, user: the call on its own line, bigger ("BUY SOME 10 sh $2K"); Held and then Min / Max / Unit under it.
-    let head = (acct ? '<span class="rap-acct">' + escapeHtml(acct) + '</span> &nbsp;' : '') + '<b class="rap-act" style="color:' + _rowActColor(row) + '">' + escapeHtml(name) + '</b>', tail = '';
+    let head = '<b class="rap-act" style="color:' + _rowActColor(row) + '">' + escapeHtml(name) + '</b>', tail = '';
     if (a && a.computed !== false) {
       if (trading) {
         const amt = _acctTradeAmt(a, fc.side);
@@ -6100,11 +6081,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
         if (!amt) tail = '<div class="rap-why">' + escapeHtml(_zeroWhy(a, fc.side)) + '</div>';     // the reason on its own line
       }
     }
-    return head + tail;
-  };
-  const sizesLine = acct => {
-    const a = (row.account_sizes || []).find(z => z.name === acct);
-    return a && a.computed !== false && a.max > 0 ? 'Min ' + _planUsd(a.min) + ' / Max ' + _planUsd(a.max) + ' / Unit ' + _planUsd(a.unit) : '';
+    return head + ' <span id="rapAfter" style="font-weight:700;white-space:nowrap;"></span>' + tail;
   };
   // 2026-12-16, user: the card says what to do and why.
   const todayLine = acct => _todayLineFor(sym, acct);
@@ -6115,27 +6092,19 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     if (!l || l.side !== 'sell' || callAmt(acct) !== 0 || !(heldQty(acct) > 0) || !(Number(l.shares) > 0) || !(px > 0)) return null;
     return { act: l.signal === 'SELL_ALL' ? 'SA' : 'SS', amt: Math.min(Number(l.shares), heldQty(acct)) * px };
   };
+  // 2026-12-22, user: the sentence that repeated the call line is gone; only what the call line does not say is left.
   const todoLine = acct => {
     if (!acct) return 'Choose the account first';
-    const t = _todoParts(pxRow, acct);
-    return escapeHtml(t.main + (t.today ? '. ' + t.today : ''));
+    const t = _todoParts(pxRow, acct), side = finalCall(row).side;
+    const unknown = (side === 'buy' || side === 'sell') && _callAmtFor(row, acct) == null ? 'Amount not worked out yet' : '';
+    return escapeHtml([unknown, t.today].filter(Boolean).join('. '));
   };
   const whyLines = acct => {
-    const side = fc.side, want = side === 'buy' ? ['ADD', 'INCREASE'] : side === 'sell' ? ['REMOVE', 'REDUCE'] : ['HOLD'];
-    const word = a => String(a || '').charAt(0) + String(a || '').slice(1).toLowerCase();
-    let srcs = row.source_actions || [];
-    if (typeof srcs === 'string') { try { srcs = JSON.parse(srcs); } catch (_) { srcs = []; } }
-    const lists = srcs.filter(a => !a.warning_only && want.includes(String(a.action).toUpperCase())).map(a => a.source + ' says ' + word(a.action));
-    const tech = ACTS.find(o => o[0] === String(row.rr_action || '').toUpperCase());
-    if (tech) lists.push('Technical says ' + tech[1]);
     const l = todayLine(acct), d = v => { const p = String(v || '').split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : ''; };
-    const pct = row.pct_change == null ? null : Number(row.pct_change);
-    const now = [Number(row.last_price) > 0 ? fmtUsd(row.last_price) + (pct == null ? '' : ' (' + (pct > 0 ? '+' : '') + pct.toFixed(1) + '%)') : '',
-      row.last_bought_date ? 'last bought ' + d(row.last_bought_date) : '', row.last_sold_date ? 'last sold ' + d(row.last_sold_date) : ''].filter(Boolean).join(' · ');
+    const dates = [row.last_bought_date ? 'last bought ' + d(row.last_bought_date) : '', row.last_sold_date ? 'last sold ' + d(row.last_sold_date) : ''].filter(Boolean).join(' \u00b7 ');
     const line = (k, v) => v ? '<div><span>' + escapeHtml(k) + '</span> ' + escapeHtml(v) + '</div>' : '';
-    return line(side === 'buy' ? 'Why buy:' : side === 'sell' ? 'Why sell:' : 'Why hold:', lists.join(' · '))
-      + (l && l.reason ? line(l.side === 'sell' ? "Today's sell:" : "Today's buy:", l.reason) : '')
-      + line('Now:', now);
+    return (l && l.reason ? line(l.side === 'sell' ? "Today's sell:" : "Today's buy:", l.reason) : '')
+      + (dates ? '<div>' + escapeHtml(dates) + '</div>' : '');
   };
   // 2026-12-14, user: one dropdown with every action and its amount for the chosen account, plus custom buy / sell.
   const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['BTX', 'Buy to Max'], ['TTX', 'Trim to Max'], ['CBUY', 'Custom buy'], ['CSELL', 'Custom sell']];
@@ -6196,9 +6165,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const sz = sizeOf(acct);
     if (!sz || sz.computed === false) return '';
     const hd = Number(sz.held) || 0, a = Number(amt) || 0;
-    const sh = heldQty(acct) > 0 ? ' · ' + Math.round(heldQty(acct)).toLocaleString() + ' sh' : '';
-    if (!(a > 0)) return 'Held: ' + _planUsd(hd) + sh;
-    return 'Held: ' + _planUsd(hd) + sh + ' → ' + _planUsd(side === 'BUY' ? hd + a : Math.max(0, hd - a));
+    if (!(a > 0)) return '';                                              // the header already shows what is held
+    return '→ ' + _planUsd(side === 'BUY' ? hd + a : Math.max(0, hd - a));      // 2026-12-22, user: only the total after the trade
   };
   // 2026-12-16, user: what Skip and Snooze do, on hover
   const SKIP_TIP = '• Skip: not today, but keep it in sight\n• Recorded as skipped; dimmed, stays in the grid\n• Drops out of Focus\n• Until the next day\'s data, or sooner if the call changes\n• Applies to the chosen account only';
@@ -6206,13 +6174,12 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   // 2026-12-14, user: roomier popup. Styles are .rap-* in actionable.html.
   const planLine = planned
     ? '<div class="rap-plan">Plan (' + escapeHtml(picked) + '): <b>' + (planned === 'BUY' ? 'Buy' : 'Sell') + ' ' + _planUsd(planned === 'BUY' ? x.planned : x.planned_sell) + '</b> still to do.</div>'
-    : '<div class="rap-plan rap-muted">Nothing is planned for this stock' + (picked ? ' in ' + escapeHtml(picked) : '') + '. You can still record what you did.</div>';
+    : '';      // 2026-12-22, user: no "Nothing is planned" line; the stock bar shows the plan
   const listWord = '';      // 2026-12-15, user: the "List: ADD" line is gone
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
   host.innerHTML = '<div class="rap-inline">' + listWord
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapAfter" class="rap-call" style="font-weight:700;margin-top:12px;">' + escapeHtml(afterLine(defAcct, sideOf(act0), first.amt)) + '</div><div id="rapSizes" class="rap-sizes">' + sizesLine(defAcct) + '</div>' + planLine + '</div>'
-    + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until call changes</span></div>'
-    + '<div class="rap-resetrow"><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to recommendation</button></div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapBars"></div>' + planLine + '</div>'
+    + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until<br>call changes</span><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to<br>recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
     + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
@@ -6234,8 +6201,25 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const sz = sizeOf(acctNow());
     return sz && sz.computed !== false ? (Number(sz.held) || 0) : (heldQty(acctNow()) * Number(pxRow.last_price) || 0);
   };
+  // 2026-12-22, user: bars for this stock (Min / Max / planned), its sector and its asset class (web/position_bars.js)
+  const showBars = () => {
+    const el = document.getElementById('rapBars'); if (!el) return;
+    const acct = acctNow(), room = acct ? _moneyRoom(acct) : null;
+    // 2026-12-22, user: the stripes take the colour of the action picked on the card (custom / to-Max ones use Buy More / Sell Some)
+    el.style.setProperty('--pb-act', _actColor({ CBUY: 'BM', BTX: 'BM', CSELL: 'SS', TTX: 'SS' }[actSel.value] || actSel.value));
+    _renderFocusHead(row, acct);
+    const afterEl = document.getElementById('rapAfter');          // 2026-12-22, user: the total after the trade ends the call line
+    if (afterEl) afterEl.textContent = afterLine(acct, sideOf(actSel.value), amtNum());
+    el.innerHTML = positionBarsHtml({ acct, sym, side: sideOf(actSel.value), amt: amtNum(), size: sizeOf(acct), room });
+    if (!acct || room || barsAsked.has(acct)) return;                // this account's plan figures are not loaded yet: fetch once
+    barsAsked.add(acct);
+    fetchJson('/api/builder/acct-room?account=' + encodeURIComponent(acct) + (state.date ? '&date=' + encodeURIComponent(state.date) : ''))
+      .then(d => { state.acctRoomAll[acct] = d; if (el.isConnected) showBars(); })
+      .catch(e => console.warn('position bars:', e));
+  };
+  const barsAsked = new Set();
   const showAfter = () => {
-    const el = document.getElementById('rapAfter'); if (el) el.textContent = afterLine(acctNow(), sideOf(actSel.value), amtNum());
+    showBars();
     syncKeep();
   };
   // 2026-12-21, user: no drop-down. A custom sell shows a "Trim to" box, a custom buy a "Fill to" box; type what you want left and Amount / Shares fill in.
@@ -6301,7 +6285,6 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     actSel.innerHTML = actOptions(acctNow(), actSel.value === lastDef ? next : actSel.value);
     lastDef = next;
     document.getElementById('rapCall').innerHTML = callLine(acctNow());
-    document.getElementById('rapSizes').innerHTML = sizesLine(acctNow());
     showWords(acctNow());
     refill();
   };
@@ -6344,7 +6327,6 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     pxBox.value = Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '';
     actSel.innerHTML = actOptions(defAcct, act0);
     document.getElementById('rapCall').innerHTML = callLine(defAcct);
-    document.getElementById('rapSizes').innerHTML = sizesLine(defAcct);
     showWords(defAcct);
     lastDef = act0;
     const f0 = fill(act0, defAcct);
@@ -6357,6 +6339,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   ['rapTtmAmt', 'rapTtmSh'].forEach(id => { const a = document.getElementById(id); if (a) a.onclick = toggleTtm; });
   showTtm();
   syncKeep();
+  showBars();
   const after = () => { if (onDone) onDone(); };
   let busy = false;                                          // one Done / Skip / Snooze per stock, even on a double key press
   const once = fn => async () => { if (busy) return; busy = true; try { await fn(); } finally { busy = false; } };
@@ -6595,12 +6578,13 @@ function _renderFocusNotes() {
   el.innerHTML = `<span class="fc-note-btn lt lt-quick-btn${r.conviction_hold ? ' on' : ''}" data-sym="${sym}" title="Long-term note (analyst-call reminder)">&#128301; LT${r.conviction_hold ? ' &#10003;' : ''}</span>`
     + `<span class="fc-note-btn watch watch-quick-btn${r.watch_id ? ' on' : ''}" data-sym="${sym}" title="Watch this stock: price / level alert or a reminder">&#128276; Watch${r.watch_id ? ' &#10003;' : ''}</span>`;
   // 2026-12-15, user: a stock marked Done / Skipped earlier today comes back only when its Final Call changed; say so.
+  const prior = $('fcPrior');
+  prior.textContent = '';
   const pa = r.prior_action;
   if (pa) {
     const was = (typeof actionDisplay === 'function' && actionDisplay(pa.call_code).label) || pa.call_code;
     const now = finalCall(r).label || r.final_code || '';
-    el.innerHTML += `<div style="flex-basis:100%;font-size:11px;color:#b45309;">${pa.user_action === 'SKIPPED' ? 'Skipped' : pa.user_action === 'SNOOZED' ? 'Hidden' : 'Done'} earlier on ${escapeHtml(was)} &middot; call is now ${escapeHtml(now)}</div>`;
-    el.style.flexWrap = 'wrap';
+    prior.innerHTML = `${pa.user_action === 'SKIPPED' ? 'Skipped' : pa.user_action === 'SNOOZED' ? 'Hidden' : 'Done'} earlier on ${escapeHtml(was)} &middot; call is now ${escapeHtml(now)}`;
   }
 }
 document.addEventListener('click', (e) => {
@@ -6627,7 +6611,7 @@ function _focusAccountFor(r, side) {
   return heldBy[0] ? heldBy[0].name : ((sizes[0] && sizes[0].name) || '');
 }
 
-// 2026-12-21, user: today's P/L on the Focus card = shares held (that account, or all) x today's price change per share. Display only.
+// 2026-12-22, user: today's P/L beside the held amount = shares held x today's price change per share, with the %. Display only.
 function _focusTodayPlHtml(r, qty) {
   if (!(qty > 0) || r.net_chng == null) return '';
   const pl = Number(qty) * Number(r.net_chng);
@@ -6635,10 +6619,24 @@ function _focusTodayPlHtml(r, qty) {
   if (!isFinite(pl)) return '';
   const a = Math.abs(pl);
   const amt = (pl < 0 ? '-' : '+') + '$' + (a >= 1000 ? Math.round(a).toLocaleString() : a.toFixed(2));
-  const col = pl >= 0 ? '#15803d' : '#b91c1c';
-  const tip = '&#10;\u2022 Today\u2019s P/L on this holding&#10;\u2022 Shares held \u00d7 today\u2019s price change';
-  return '<div style="font-size:14px;font-weight:700;letter-spacing:0;color:' + col + ';margin-top:2px;" title="' + tip + '">Today ' + amt
-    + (pc != null && isFinite(pc) ? ' (' + (pc >= 0 ? '+' : '') + pc.toFixed(2) + '%)' : '') + '</div>';
+  const pct = pc != null && isFinite(pc) ? ' (' + (pc >= 0 ? '+' : '') + pc.toFixed(2) + '%)' : '';
+  return ' <span class="fc-held" style="color:' + (pl >= 0 ? '#15803d' : '#b91c1c') + ';white-space:nowrap;" title="&#8226; Today\u2019s P/L on this holding">' + amt + pct + '</span>';
+}
+
+// 2026-12-22, user: header of the card. The symbol spans two rows; beside it the account and stock price (small black text) over
+// that account's holding and today's P/L. Redrawn when the card's account changes.
+function _renderFocusHead(r, account) {
+  const el = $('fcSym'); if (!el) return;
+  const hb = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0 && (!account || h.name === account));
+  const qty = hb.reduce((n, h) => n + Number(h.qty), 0);
+  const sz = (r.account_sizes || []).find(z => z.name === account);
+  const held = account ? (sz && sz.held != null ? Number(sz.held) : hb.reduce((n, h) => n + (Number(h.amt) || 0), 0)) : Number(r.current_position_dollar) || 0;
+  const pc = r.pct_change == null ? null : Number(r.pct_change);
+  const price = Number(r.last_price) > 0 ? 'Stk: ' + fmtUsd(r.last_price) + (pc == null ? '' : ' (' + (pc > 0 ? '+' : '') + pc.toFixed(1) + '%)') : '';
+  el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + '</span>'
+    + '<span class="fc-cap">' + escapeHtml(account || '') + '</span><span class="fc-cap">' + escapeHtml(price) + '</span>'
+    + '<span class="fc-held">' + (qty > 0 ? _planUsd(held) + ' · ' + Math.round(qty).toLocaleString() + ' sh' : '') + '</span>'
+    + '<span>' + _focusTodayPlHtml(r, qty) + '</span></span>';
 }
 
 function _renderFocusCard() {
@@ -6649,6 +6647,7 @@ function _renderFocusCard() {
       $('fcProg').textContent = '0 of 0';
       $('fcSym').textContent = '—';
       $('fcNotes').innerHTML = '';
+      $('fcPrior').textContent = '';
       $('fcForm').innerHTML = '<div style="padding:18px 0;color:#64748b;">No stocks held in the ticked accounts.</div>';
       state.focusForm = null;
       const pop = $('sourcePop'); if (pop && pop.classList.contains('focus-side')) pop.style.display = 'none';
@@ -6661,13 +6660,6 @@ function _renderFocusCard() {
   if (state.focusIdx >= lines.length) state.focusIdx = lines.length - 1;
   const line = lines[state.focusIdx], r = line.row;
   $('fcProg').textContent = `${state.focusIdx + 1} of ${lines.length}`;
-  // 2026-12-18, user: held amount and shares beside the symbol, in a smaller font ("$4.3K · 4 sh"); that account's, or the total with none.
-  const _hb = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0 && (!line.account || h.name === line.account));
-  const _hq = _hb.reduce((s, h) => s + Number(h.qty), 0);
-  const _sz = (r.account_sizes || []).find(z => z.name === line.account);
-  const _hd = line.account ? (_sz && _sz.held != null ? Number(_sz.held) : _hb.reduce((s, h) => s + (Number(h.amt) || 0), 0)) : Number(r.current_position_dollar) || 0;
-  $('fcSym').innerHTML = escapeHtml(r.tos_symbol || '') + (_hq > 0 ? ' <span class="fc-held">' + _planUsd(_hd) + ' · ' + Math.round(_hq).toLocaleString() + ' sh</span>' : '')
-    + _focusTodayPlHtml(r, _hq);
   _renderFocusNotes();
   // 2026-12-14, user: the card carries the Done popup's own fields (call, action, amount, account), no second popup.
   const side = finalCall(r).side;
@@ -8399,8 +8391,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   state.sourcesReady = loadSources();         // 2026-12-15: the scorecards load together with the dates and the grid, not before them
   await Promise.all([state.sourcesReady, loadDates()]);
   checkFreshness();
-  checkForNewData();
-  setInterval(checkForNewData, 30000);
 
   // Sync UI to restored state
   syncFilterUi();
