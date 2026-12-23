@@ -1044,6 +1044,26 @@ def maybe_run_quote_history_fetch() -> None:
             derive_usd_correlation(s, anchor)
 
 
+_MARKET_VOL_SLOTS = [(8, 0), (16, 30)]   # 8:00 picks up a figure that was not there the evening before
+_market_vol_done: set = set()             # {(date, slot)}
+
+
+def maybe_run_market_volume_fetch() -> None:
+    """2026-12-23: NYSE / Nasdaq volume for the Today panel (etl/market_volume.py), twice each trading day, two requests each."""
+    global _market_vol_done
+    now_et = _yahoo_fetch_et_now()
+    today = now_et.date()
+    if not is_trading_day(today):
+        return
+    _market_vol_done = {k for k in _market_vol_done if k[0] == today}
+    due = [t for t in _MARKET_VOL_SLOTS if (now_et.hour, now_et.minute) >= t and (today, t) not in _market_vol_done]
+    if not due:
+        return
+    _market_vol_done.update((today, t) for t in due)   # mark first: no retry storm on failure
+    from etl.market_volume import fetch_market_volume
+    log.info("scheduler: market volume pull: %s", fetch_market_volume())
+
+
 def maybe_run_perf_base_fetch() -> None:
     """2026-10-15: monthly Yahoo pull of period-start closes (etl/fetch_perf_base.py)
     behind the Macro Rail MTD/QTD/YTD columns. Once per calendar month (state file),
@@ -1492,6 +1512,14 @@ def main() -> int:
                 except Exception:
                     try:
                         log.exception("morning record failed (continuing)")
+                    except Exception:
+                        pass
+            if tick % 60 == 0:
+                try:
+                    maybe_run_market_volume_fetch()
+                except Exception:
+                    try:
+                        log.exception("maybe_run_market_volume_fetch failed (continuing)")
                     except Exception:
                         pass
             if tick % 60 == 0:

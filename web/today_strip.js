@@ -217,6 +217,24 @@
     return html ? '<div class="ts-r' + (wide && wide.indexOf('ts-full') >= 0 ? ' ts-rfull' : '') + '"><div class="ts-lab">' + label + '</div><div class="ts-chips' + (wide ? ' ' + wide : '') + '">' + html + '</div></div>' : '';
   }
 
+  // 2026-12-23, user: NYSE + Nasdaq share volume against the prior day and the 1M / 3M / 1Y averages, in its own panel above
+  // MKT SIT (Dashboard only; #mktVolPanel).
+  function volumePanel(v) {
+    var panel = document.getElementById('mktVolPanel'), body = document.getElementById('mktVolBody');
+    if (!panel || !body) return;
+    if (!v) { panel.style.display = 'none'; return; }
+    var bn = function (x) { return (x / 1e9).toFixed(2) + 'B'; };
+    var cells = [['Prior day', 'prior'], ['1M avg', 'm1'], ['3M avg', 'm3'], ['1Y avg', 'y1']].map(function (p) {
+      var c = v.chg[p[1]], r = c == null ? null : Math.round(c);
+      return '<span style="text-align:center;"><span style="display:block; font-size:9px; color:#888;">' + p[0] + '</span><b class="' + (r > 0 ? 'ts-ut' : r < 0 ? 'ts-dt' : '') + '" style="font-size:12px;">' +
+        (r == null ? '--' : sgn(r) + Math.abs(r) + '%') + '</b></span>';
+    }).join('');
+    var tip = 'NYSE ' + bn(v.nyse) + ' + Nasdaq ' + bn(v.nasdaq) + ' = ' + bn(v.total) + ' shares (Yahoo; off-exchange OTC trading is not included)';
+    body.innerHTML = '<div title="' + esc(tip) + '"><div style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:#534ab7; margin-bottom:4px;">Market volume &middot; ' +
+      v.date.slice(5).replace('-', '/') + ' vs</div><div style="display:flex; justify-content:space-between; gap:8px;">' + cells + '</div></div>';
+    panel.style.display = 'block';
+  }
+
   function render() {
     var host = document.getElementById('todayStripBody');
     if (!host || !data) return;
@@ -230,6 +248,7 @@
       '<div class="ts-tab ts-rfull">' + (host.parentNode && host.parentNode.getAttribute('data-compact') ? compactHtml(d) : tableHtml(d)) + '</div>' +
       // The Areas line (one chip per Hedgeye theme: row('Areas', themeChips(areas, 'ts-w3'), 'ts-units ts-full')) is switched off for now.
       '</div>';
+    volumePanel(d.volume);
     if (window.mwRender) window.mwRender();   // the Book chip lives inside this panel, so redraw it after every render
     alignStyles(host); watchAlign(host);
   }

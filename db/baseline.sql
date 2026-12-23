@@ -9908,3 +9908,12 @@ CREATE TABLE IF NOT EXISTS hist_window_morning (
     box JSONB NOT NULL, gauges JSONB NOT NULL,
     spx_chg_pct NUMERIC, spx_range_pct NUMERIC, vix_close NUMERIC, vix_chg_pct NUMERIC, results_at TIMESTAMP
 );
+
+-- 2026-12-23: NYSE / Nasdaq share volume from Yahoo for the Today panel (etl/market_volume.py). A cache: overwritten on refetch.
+CREATE TABLE IF NOT EXISTS cache_market_volume (
+    trade_date DATE NOT NULL,
+    exchange   TEXT NOT NULL,
+    volume     BIGINT NOT NULL,
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (trade_date, exchange)
+);

@@ -3386,6 +3386,10 @@ def get_today_strip(date: Optional[str] = Query(None)):
                    "rr_pos": _rr_pos(last, rr["lrr"], rr["trr"]) if rr else None,
                    "outlook": rr["outlook"] if rr else None}
 
+        # 2026-12-23, user: NYSE + Nasdaq volume line (etl/market_volume.py; None until the first fetch).
+        from etl.market_volume import summary as _vol_summary
+        volume = _vol_summary(s, d)
+
         # Breadth across the symbols this system tracks (stocks and ETFs; index, futures and feed tickers left out).
         b = s.execute(text(
             "SELECT COUNT(*) FILTER (WHERE pct_change > 0), COUNT(*) FILTER (WHERE pct_change < 0) FROM drv_quote "
@@ -3413,7 +3417,8 @@ def get_today_strip(date: Optional[str] = Query(None)):
         up, dn = int(row[0] or 0), int(row[1] or 0)
         return {"up": up, "down": dn, "n": up + dn, "pct": round(100.0 * up / (up + dn)) if (up + dn) else None}
     return {"as_of": d.isoformat(), "price_time": stamp.isoformat() if stamp else None,
-            "cross": cross, "usd": usd, "rates": rates, "sectors": sectors, "vol": vol, "fx": fx, "breadth": _bre(b), "holdings": _bre(h), "themes": theme_out}
+            "cross": cross, "usd": usd, "rates": rates, "sectors": sectors, "vol": vol, "fx": fx, "breadth": _bre(b), "holdings": _bre(h), "themes": theme_out,
+            "volume": volume}
 
 
 # ---------------------------------------------------------------------------
