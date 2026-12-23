@@ -176,6 +176,7 @@ function fmtDateMD(d) {
 // user request) -- ↑ for UP, ↓ for DOWN, never a bare "±".
 function _watchConfigSummary(r) {
   const parts = [];
+  if (r.watch_down_day) parts.push('every down day');
   if (r.watch_trigger_pct != null) parts.push(`${r.watch_trigger_pct_dir === 'DOWN' ? '↓' : '↑'}${r.watch_trigger_pct}%`);
   if (r.watch_trigger_lrr) parts.push('LRR');
   if (r.watch_trigger_trr) parts.push('TRR');
@@ -6305,9 +6306,10 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
     + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
     + field('Amount ($)', '<input type="text" inputmode="numeric" id="rapAmt" value="' + _commaAmt(first.amt) + '" placeholder="amount"><span class="rap-keep"><span id="rapKeepRow" hidden><span class="rap-lbl" id="rapKeepLbl">Trim to</span><input type="text" inputmode="numeric" id="rapKeep" value="" placeholder="$ left" title="' + escapeHtml('• Type the amount you want left in this account\n• Amount and Shares fill in for you\n• Uses what you hold in the chosen account') + '"></span><a href="#" class="rap-add" id="rapTtmAmt" hidden></a></span>')
-    + field('Shares', '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><a href="#" class="rap-add" id="rapTtmSh" hidden></a>')
+    + field('Shares', '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><span class="rap-keep"><a href="#" class="rap-add" id="rapOne" hidden title="' + escapeHtml('• Fills in a sell of everything but 1 share in this account\n• Done then adds a buy-back note\n• The note reminds you on every day the price is down, until you buy back') + '">Trim to 1 share</a><a href="#" class="rap-add" id="rapTtmSh" hidden></a></span>')
     + field('Price ($)', '<input type="number" id="rapPx" min="0" step="0.01" value="' + (Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '') + '" placeholder="price"><span class="rap-hint">' + (Number(row.last_price) > 0 ? 'latest ' + fmtUsd(row.last_price) + ' · ' : '') + 'enter your fill</span>')
     + '</div>'
+    + '<div id="rapOneRow" class="rap-one-on" hidden><b>Trimming to 1 share.</b> Done will add a buy-back reminder for down days.</div>'
     + '<div id="rapSug" class="rap-sug">' + escapeHtml(first.note) + '</div>'
     + '</div>';
   const acctNow = () => picked || (document.getElementById('rapAcct') ? document.getElementById('rapAcct').value : '');
@@ -6362,6 +6364,37 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const showAfter = () => {
     showBars();
     syncKeep();
+    showOne();
+  };
+  // 2026-12-23, user: trim to 1 share, then a buy-back note that reminds on every down day. No amount is fixed now: you decide what to
+  // buy on the day, at that day's price.
+  let oneOn = false;
+  const showOne = () => {
+    const link = document.getElementById('rapOne'); if (!link) return;
+    link.hidden = !(acctNow() && heldQty(acctNow()) > 1);
+    document.getElementById('rapOneRow').hidden = !oneOn;
+    link.textContent = oneOn ? '\u2713 Trim to 1 share \u00b7 undo' : 'Trim to 1 share';   // 2026-12-23, user: the card shows it is on
+    link.classList.toggle('on', oneOn);
+    [sharesBox, amtBox].forEach(b => b.classList.toggle('rap-one-box', oneOn));
+  };
+  const setOne = on => { oneOn = on; showOne(); };
+  document.getElementById('rapOne').onclick = e => {
+    e.preventDefault();
+    if (oneOn) { actSel.value = defaultAct(acctNow()); refill(); return; }     // second click: back to the recommendation
+    const n = Math.floor(heldQty(acctNow()) - 1);
+    if (!(n > 0)) return;
+    sharesBox.value = n;
+    sharesBox.oninput();                                      // amount follows, action becomes Custom sell
+    setOne(true);
+  };
+  const addBuyBack = async acct => {
+    try {
+      const res = await fetchJson('/api/actionable/watch', { method: 'POST', body: JSON.stringify({ tos_symbol: sym, account: acct, down_day: true,
+        action: 'BUY', expires_on: null, note: 'Buy back' }) });
+      await loadActionable({ preserveState: true });
+      showStatus('Buy-back note added for ' + sym + ': reminds you on every down day', 'success', 4000);
+      return res.id;
+    } catch (e) { showStatus('Done is saved, but the buy-back note was not added: ' + e.message, 'error'); return null; }
   };
   // 2026-12-21, user: no drop-down. A custom sell shows a "Trim to" box, a custom buy a "Fill to" box; type what you want left and Amount / Shares fill in.
   const keepLbl = document.getElementById('rapKeepLbl');
@@ -6405,6 +6438,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     shHint(); showAfter(); showTtm();
   };
   const refill = () => {                                     // another action or account has its own amount
+    oneOn = false;
     clearKeep();
     const f = fill(actSel.value, acctNow());
     amtBox.value = _commaAmt(f.amt);
@@ -6436,6 +6470,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     let at = 0;
     for (let n = 0; at < amtBox.value.length && n < before; at++) if (amtBox.value[at] !== ',') n++;
     amtBox.setSelectionRange(at, at);
+    oneOn = false;
     clearKeep();
     actSel.value = sideOf(actSel.value) === 'BUY' ? 'CBUY' : 'CSELL';
     document.getElementById('rapSug').textContent = '';
@@ -6443,8 +6478,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     showAfter();
     ttmOn = false; showTtm();
   };
-  sharesBox.oninput = () => {                                // shares typed: the dollars follow (shares x last price)
+  sharesBox.oninput = ev => {                                // shares typed: the dollars follow (shares x last price)
     const px = Number(pxBox.value) || Number(row.last_price), n = Number(sharesBox.value);
+    if (ev) oneOn = false;                                   // typed by hand (not a price change or the 1-share link)
     if (!(px > 0)) return;
     clearKeep();
     amtBox.value = _commaAmt(n * px);
@@ -6470,6 +6506,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     document.getElementById('rapCall').innerHTML = callLine(defAcct);
     showWords(defAcct);
     lastDef = act0;
+    oneOn = false;
     const f0 = fill(act0, defAcct);
     amtBox.value = _commaAmt(f0.amt);
     document.getElementById('rapSug').textContent = f0.note;
@@ -6480,6 +6517,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   ['rapTtmAmt', 'rapTtmSh'].forEach(id => { const a = document.getElementById(id); if (a) a.onclick = toggleTtm; });
   showTtm();
   syncKeep();
+  showOne();
   showBars();
   const after = () => { if (onDone) onDone(); };
   let busy = false;                                          // one Done / Skip / Snooze per stock, even on a double key press
@@ -6505,6 +6543,11 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     _pushUndo(sym, _amtAcct, acct);
     await inlineAction(sym, logCode || 'DONE', { noAsk: true, account: acct,     // log what was chosen
       detail: { did: logCode, rec: row._fc_code, amt: amt, sug: sug, shares: Number(sharesBox.value) || null, price: Number(pxBox.value) || null } });
+    if (oneOn && side === 'SELL') {
+      const id = await addBuyBack(acct);
+      const last = state.undoStack[state.undoStack.length - 1];
+      if (id && last) last.watchId = id;                      // Undo takes the note back too
+    }
     after();
   });
   const needAcct = () => {                                   // Skip / Snooze belong to an account too
@@ -6538,6 +6581,7 @@ async function focusUndo() {
     const dq = state.date ? '&date=' + encodeURIComponent(state.date) : '';
     if (u.acct) await fetchJson('/api/builder/done?account=' + encodeURIComponent(u.acct) + '&symbol=' + encodeURIComponent(u.sym) + dq, { method: 'DELETE' });
     await fetchJson('/api/actionable/' + encodeURIComponent(u.sym) + '/action?date=' + encodeURIComponent(state.date) + (u.doneAcct ? '&account=' + encodeURIComponent(u.doneAcct) : ''), { method: 'DELETE' });
+    if (u.watchId) await fetchJson('/api/actionable/watch/' + u.watchId, { method: 'DELETE' });
   } catch (e) { showStatus('Undo failed: ' + e.message, 'error'); return; }
   await loadActionable({ preserveState: true });
   const open = $('focusBackdrop').classList.contains('open');
@@ -6777,20 +6821,14 @@ function _focusAccountFor(r, side) {
   return heldBy[0] ? heldBy[0].name : ((sizes[0] && sizes[0].name) || '');
 }
 
-// 2026-12-22, user: today's P/L beside the held amount = shares held x today's price change per share, with the %. Display only.
-function _focusTodayPlHtml(r, qty) {
-  if (!(qty > 0) || r.net_chng == null) return '';
-  const pl = Number(qty) * Number(r.net_chng);
-  const pc = r.pct_change == null ? null : Number(r.pct_change);
-  if (!isFinite(pl)) return '';
-  const a = Math.abs(pl);
-  const amt = (pl < 0 ? '-' : '+') + '$' + (a >= 1000 ? Math.round(a).toLocaleString() : a.toFixed(2));
-  const pct = pc != null && isFinite(pc) ? ' (' + (pc >= 0 ? '+' : '') + pc.toFixed(2) + '%)' : '';
-  return ' <span class="fc-held" style="color:' + (pl >= 0 ? '#15803d' : '#b91c1c') + ';white-space:nowrap;" title="&#8226; Today\u2019s P/L on this holding">' + amt + pct + '</span>';
+// 2026-12-22, user: header of the card. The symbol, then two boxes: the account's holding and today's P/L on it.
+// 2026-12-23, user: each box has its main number large on the left, filling the height of two small lines on the right:
+// $held | account / shares, and today's P/L | stock price / day %. Today's P/L = shares held x today's price change per
+// share. Display only. Redrawn when the card's account changes.
+function _focusHeadBox(cls, big, bigAttr, top, bottom) {
+  return '<span class="fc-box ' + cls + '"><span class="fc-big"' + bigAttr + '>' + big + '</span>'
+    + '<span class="fc-top">' + top + '</span><span class="fc-bot">' + bottom + '</span></span>';
 }
-
-// 2026-12-22, user: header of the card. The symbol spans two rows; beside it the account and stock price (small black text) over
-// that account's holding and today's P/L. Redrawn when the card's account changes.
 function _renderFocusHead(r, account) {
   const el = $('fcSym'); if (!el) return;
   const hb = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0 && (!account || h.name === account));
@@ -6799,12 +6837,20 @@ function _renderFocusHead(r, account) {
   const qtyNow = Math.max(0, qty + (px > 0 ? Math.round(adj / px) : 0));        // today's Done, shares estimated
   const sz = (r.account_sizes || []).find(z => z.name === account);
   const held = _heldNowUsd(account ? (sz && sz.held != null ? Number(sz.held) : hb.reduce((n, h) => n + (Number(h.amt) || 0), 0)) : r.current_position_dollar, r.tos_symbol, account);
+  const has = qtyNow > 0 || held > 0;
+  const holding = _focusHeadBox('fc-hold', has ? _planUsd(held) : '', '', escapeHtml(account || ''),
+    (has ? Math.round(qtyNow).toLocaleString() + ' sh' : '') + _doneMark(r.tos_symbol, account));
+  const pl = qty > 0 && r.net_chng != null ? qty * Number(r.net_chng) : NaN;
+  const a = Math.abs(pl);
+  const plTxt = isFinite(pl) ? (pl < 0 ? '-' : '+') + '$' + (a >= 1000 ? Math.round(a).toLocaleString() : a.toFixed(2)) : '';
+  const plAttr = isFinite(pl) ? ' style="color:' + (pl >= 0 ? '#15803d' : '#b91c1c') + '" title="&#8226; Today\u2019s P/L on this holding"' : '';
   const pc = r.pct_change == null ? null : Number(r.pct_change);
-  const price = Number(r.last_price) > 0 ? 'Stk: ' + fmtUsd(r.last_price) + (pc == null ? '' : ' (' + (pc > 0 ? '+' : '') + pc.toFixed(1) + '%)') : '';
-  el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + '</span>'
-    + '<span class="fc-cap">' + escapeHtml(account || '') + '</span><span class="fc-cap">' + escapeHtml(price) + '</span>'
-    + '<span class="fc-held">' + (qtyNow > 0 || held > 0 ? _planUsd(held) + ' · ' + Math.round(qtyNow).toLocaleString() + ' sh' : '') + _doneMark(r.tos_symbol, account) + '</span>'
-    + '<span>' + _focusTodayPlHtml(r, qty) + '</span></span>';
+  const day = _focusHeadBox('fc-day', plTxt, plAttr, px > 0 ? 'Stk ' + fmtUsd(px) : '',
+    pc == null || !isFinite(pc) ? '' : '<span style="font-weight:700;color:' + (pc > 0 ? '#15803d' : pc < 0 ? '#b91c1c' : '#64748b') + '">'
+      + (pc > 0 ? '+' : '') + pc.toFixed(2) + '%</span>');                        // 2026-12-23, user: the day's change in green / red
+  el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + '</span>' + holding + day + '</span>';
+  const head = el.firstElementChild;
+  if (head.scrollWidth > head.clientWidth) head.classList.add('tight');          // long symbol or amount: smaller numbers, same card
 }
 
 function _renderFocusCard() {
@@ -8029,7 +8075,7 @@ function _watchPopHtml(sym, active, row) {
       <div class="wp-title">🔔 ${escapeHtml(sym)} — Watching</div>
       <div style="margin-bottom:7px;color:#64748b;">Since ${escapeHtml(added)}${active.note ? '<br>' + escapeHtml(active.note) : ''}<br>${escapeHtml(_watchConfigSummary({
         watch_trigger_pct: active.trigger_pct, watch_trigger_pct_dir: active.trigger_pct_dir, watch_trigger_lrr: active.trigger_lrr, watch_trigger_trr: active.trigger_trr,
-        watch_trigger_trade: active.trigger_trade, watch_trigger_trend: active.trigger_trend, watch_trigger_price: active.trigger_price, watch_trigger_call: active.trigger_call, watch_action: active.action, watch_action_amount: active.action_amount, watch_start_mode: active.start_mode, watch_started_at: active.started_at, watch_expires_on: active.expires_on,
+        watch_trigger_trade: active.trigger_trade, watch_trigger_trend: active.trigger_trend, watch_trigger_price: active.trigger_price, watch_trigger_call: active.trigger_call, watch_action: active.action, watch_action_amount: active.action_amount, watch_start_mode: active.start_mode, watch_started_at: active.started_at, watch_expires_on: active.expires_on, watch_down_day: active.down_day,
       }))}</div>
       <div class="wp-actions">
         <button class="btn" id="wpDeleteBtn" title="Stop watching (not reversible)" style="color:#dc2626;border-color:#dc2626;">Stop watching</button>
@@ -8042,19 +8088,19 @@ function _watchPopHtml(sym, active, row) {
   const seg = (grp, val, label, on) => `<button type="button" class="wp-seg${on ? ' wp-on' : ''}" data-grp="${grp}" data-val="${val}">${label}</button>`;
   return `
     <div class="wp-title">🔔 ${escapeHtml(sym)} — Watch${px ? ' <span class="wp-now">now ' + fmt(px) + '</span>' : ''}</div>
-    <div class="wp-step">Count from</div>
-    <div class="wp-row">${seg('start', 'NOW', 'Current price', true)}${seg('start', 'CLOSE', "Today's close", false)}</div>
+    <div class="wp-step" id="wpFromStep">Count from</div>
+    <div class="wp-row" id="wpFromRow">${seg('start', 'NOW', 'Current price', true)}${seg('start', 'CLOSE', "Today's close", false)}</div>
     <div class="wp-row wp-end">Ends <input type="date" id="wpEnd" value="${_wpToday(row)}" style="width:128px;"><span class="wp-from" id="wpEndHint"></span></div>
     <input type="hidden" id="wpStart" value="NOW">
     <div class="wp-step">1. Tell me when the price…</div>
-    <div class="wp-row">${seg('dir', 'DOWN', '↓ Drops', true)}${seg('dir', 'UP', '↑ Rises', false)}<span class="wp-from">from now by</span></div>
-    <div class="wp-row">${[0, 1, 2, 3, 5, 10].map(n => '<button type="button" class="wp-chip" data-pct="' + n + '">' + n + '%</button>').join('')}<input type="number" id="wpPct" step="0.5" min="0" placeholder="other %"><span class="wp-to" id="wpPctTo"></span></div>
+    <div class="wp-row">${seg('dir', 'DOWN', '↓ Drops', true)}${seg('dir', 'UP', '↑ Rises', false)}${seg('dir', 'DAY', '↓ Every down day', false)}<span class="wp-from" id="wpByLbl">from now by</span></div>
+    <div class="wp-row" id="wpPctRow">${[0, 1, 2, 3, 5, 10].map(n => '<button type="button" class="wp-chip" data-pct="' + n + '">' + n + '%</button>').join('')}<input type="number" id="wpPct" step="0.5" min="0" placeholder="other %"><span class="wp-to" id="wpPctTo"></span></div>
     <div class="wp-step">2. Then tell me to…</div>
     <div class="wp-row">${seg('act', '', 'Just remind me', true)}${seg('act', 'BUY', 'Buy', false)}${seg('act', 'SELL', 'Sell', false)}<input type="number" id="wpActAmt" step="100" min="0" placeholder="$ amount" style="display:none;"></div>
     <input type="hidden" id="wpPctDir" value="DOWN"><input type="hidden" id="wpAction" value="">
     <div class="wp-sum" id="wpSum"></div>
     <div class="wp-acct" id="wpAcctNote"></div>
-    <details class="wp-more"><summary>More ways to trigger</summary>
+    <details class="wp-more" id="wpMore"><summary>More ways to trigger</summary>
       <div class="wp-more-lbl">When the price crosses one of these lines (either way):</div>
       <label class="wp-trig"><input type="checkbox" id="wpLrr"> LRR <span class="wp-trig-val">(${fmt(row && row.lrr)})</span></label>
       <label class="wp-trig"><input type="checkbox" id="wpTrr"> TRR <span class="wp-trig-val">(${fmt(row && row.trr)})</span></label>
@@ -8079,7 +8125,9 @@ function _wireWatchPop(sym) {
     const acctW = _roomAccountShort() || '';
     $w('wpAcctNote').textContent = 'This watch ends by itself if ' + (acctW ? acctW : 'any account') + ' buys or sells ' + sym + ', or you add it to the planner.';
     const refresh = () => {
-      $w('wpEndHint').textContent = $w('wpEnd').value ? '' : 'blank = stays until it fires';
+      const day = $w('wpPctDir').value === 'DAY';                     // 2026-12-23: repeats every down day; works on its own
+      ['wpFromStep', 'wpFromRow', 'wpByLbl', 'wpPctRow', 'wpMore'].forEach(i => { $w(i).style.display = day ? 'none' : ''; });
+      $w('wpEndHint').textContent = $w('wpEnd').value ? '' : 'blank = stops if it leaves your Hedgeye and My lists';
       const dir = $w('wpPctDir').value, act = $w('wpAction').value, hasPct = $w('wpPct').value !== '', pct = Number($w('wpPct').value) || 0, amt = Number($w('wpActAmt').value) || 0;
       $w('wpActAmt').style.display = act ? '' : 'none';
       const target = px && hasPct ? px * (1 + (dir === 'DOWN' ? -1 : 1) * pct / 100) : null;
@@ -8089,11 +8137,13 @@ function _wireWatchPop(sym) {
       const when = hasPct ? `${sym} ${dir === 'DOWN' ? 'goes below' : 'goes above'} where it is now${pct ? ' by ' + pct + '%' : ''}${target && pct ? ' (to $' + target.toFixed(2) + ')' : ''}` : (other ? `${sym} hits one of the "more ways" you ticked` : '');
       const then = act ? `${act === 'BUY' ? 'Buy' : 'Sell'}${amt ? ' $' + amt.toLocaleString() : ''}` : 'remind me';
       const from = $w('wpStart').value === 'CLOSE' ? " (counted from today's closing price)" : '';
+      if (day) { $w('wpSum').innerHTML = `<b>On every day</b> ${escapeHtml(sym)} is below the previous close, from the next trading day <b>→</b> ${escapeHtml(then)}${$w('wpEnd').value ? ' <span style="color:#64748b">· until ' + escapeHtml($w('wpEnd').value) + '</span>' : ''}`; return; }
       $w('wpSum').innerHTML = when ? `<b>When</b> ${escapeHtml(when + from)} <b>→</b> ${escapeHtml(then)}${$w('wpEnd').value ? ' <span style="color:#64748b">· until ' + escapeHtml($w('wpEnd').value) + '</span>' : ''}` : 'Pick a % above, or open "More ways to trigger". With nothing picked this is a plain reminder at the close.';
     };
     document.querySelectorAll('.wp-seg').forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll('.wp-seg[data-grp="' + b.dataset.grp + '"]').forEach(x => x.classList.toggle('wp-on', x === b));
       $w({ dir: 'wpPctDir', act: 'wpAction', start: 'wpStart' }[b.dataset.grp]).value = b.dataset.val;
+      if (b.dataset.grp === 'dir') $w('wpEnd').value = b.dataset.val === 'DAY' || $w('wpStart').value === 'CLOSE' ? '' : _wpToday(row);      // every down day: no end date
       if (b.dataset.grp === 'start') $w('wpEnd').value = b.dataset.val === 'NOW' ? _wpToday(row) : '';      // current price: ends today; today's close: no end date
       refresh();
     }));
@@ -8106,10 +8156,11 @@ function _wireWatchPop(sym) {
     const statusEl = document.getElementById('wpStatus');
     const pct = document.getElementById('wpPct').value;
     const price = document.getElementById('wpPrice').value;
+    const day = document.getElementById('wpPctDir').value === 'DAY';
     try {
       await fetchJson('/api/actionable/watch', {
         method: 'POST',
-        body: JSON.stringify({
+        body: JSON.stringify(Object.assign({
           tos_symbol: sym,
           note: document.getElementById('wpNote').value || null,
           trigger_pct: pct !== '' ? Number(pct) : null,
@@ -8125,7 +8176,8 @@ function _wireWatchPop(sym) {
           expires_on: document.getElementById('wpEnd').value || null,
           account: _roomAccountShort() || null,
           action_amount: document.getElementById('wpActAmt').value ? Number(document.getElementById('wpActAmt').value) : null,
-        }),
+        }, day ? { down_day: true, start_mode: 'NOW', trigger_pct: null, trigger_pct_dir: null, trigger_lrr: false, trigger_trr: false,
+          trigger_trade: false, trigger_trend: false, trigger_price: null, trigger_call: null } : {})),
       });
       closeWatchPop();
       loadActionable();  // refresh grid so the 🔔 badge appears

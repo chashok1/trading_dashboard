@@ -24,6 +24,12 @@
   var left = COUNT_SEC;
   var box = null, msg = null;
   var lastKeyAt = 0;
+  var mine = '';          // the user's own price refresh: 'running' or 'done' (no countdown for it)
+
+  window.autoReload = {
+    start: function () { mine = 'running'; hide(); },
+    done: function (ok) { mine = ok ? 'done' : ''; }
+  };
 
   function onScreen(el) {
     var st = window.getComputedStyle(el);
@@ -59,7 +65,7 @@
       msg = document.createElement('span');
       box.appendChild(msg);
       box.appendChild(button('Refresh now', '#2563eb', function () { window.location.reload(); }));
-      box.appendChild(button('Not now', 'transparent', function () { seen = latest; hide(); }));
+      box.appendChild(button('Not now', 'transparent', function () { seen = latest; mine = ''; hide(); }));
       // Keep clicks on the box from closing a popup that is open behind it.
       ['mousedown', 'click'].forEach(function (t) {
         box.addEventListener(t, function (e) { e.stopPropagation(); });
@@ -81,6 +87,14 @@
   }
 
   function tick() {
+    if (mine === 'running') return;
+    if (mine === 'done') {
+      var held = holdReason();
+      if (held) { show('Prices updated. ' + held); return; }
+      mine = '';
+      window.location.reload();
+      return;
+    }
     if (seen === null || latest === seen) return;
     if (busy || Date.now() - changedAt < QUIET_MS) { hide(); return; }
     var why = holdReason();

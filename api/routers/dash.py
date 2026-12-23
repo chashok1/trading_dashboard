@@ -1225,7 +1225,7 @@ def get_actionable(
                w.start_mode AS watch_start_mode, w.started_at AS watch_started_at, w.expires_on AS watch_expires_on,
                (w.triggered_at IS NOT NULL) AS watch_triggered,
                w.triggered_reason AS watch_triggered_reason,
-               (w.reviewed_at IS NOT NULL) AS watch_reviewed
+               (w.reviewed_at IS NOT NULL) AS watch_reviewed, w.down_day AS watch_down_day
         FROM drv_actionable a
         LEFT JOIN drv_tn_td_bb_rr rr
                ON rr.tos_symbol = a.tos_symbol AND rr.as_of_date = a.as_of_date
@@ -1277,7 +1277,7 @@ def get_actionable(
             -- ref_watch isn't baked into drv_actionable at all (see its own
             -- baseline.sql comment), this IS the only source for it.
             SELECT id, note, trigger_pct, trigger_pct_dir, trigger_lrr, trigger_trr, trigger_trade,
-                   trigger_trend, trigger_price, trigger_call, action, action_amount, start_mode, started_at, expires_on, triggered_at, triggered_reason, reviewed_at
+                   trigger_trend, trigger_price, trigger_call, action, action_amount, start_mode, started_at, expires_on, triggered_at, triggered_reason, reviewed_at, down_day
             FROM ref_watch
             WHERE ref_watch.tos_symbol = a.tos_symbol
               AND ref_watch.status = 'ACTIVE'
@@ -3160,7 +3160,7 @@ def get_watches(
     sql = """
         SELECT w.id, w.tos_symbol, w.note, w.added_at, w.baseline_price,
                w.trigger_pct, w.trigger_pct_dir, w.trigger_lrr, w.trigger_trr, w.trigger_trade, w.trigger_trend, w.trigger_price, w.trigger_call, w.call_armed, w.action, w.action_amount,
-               w.start_mode, w.started_at, w.expires_on, w.account, w.closed_reason,
+               w.start_mode, w.started_at, w.expires_on, w.account, w.closed_reason, w.down_day,
                w.status, w.triggered_at, w.triggered_reason, w.emailed_at, w.reviewed_at, w.closed_at,
                q.last_price, q.pct_change
         FROM ref_watch w
@@ -3240,8 +3240,9 @@ def post_watch(payload: dict):
     except ValueError:
         raise HTTPException(400, "expires_on must be YYYY-MM-DD")
     account = str(payload.get("account") or "").strip() or None
+    down_day = bool(payload.get("down_day"))      # 2026-12-23: buy-back note, fires on every down day
     has_condition = bool(
-        triggers["trigger_pct"] is not None or triggers["trigger_lrr"] or triggers["trigger_trr"]
+        down_day or triggers["trigger_pct"] is not None or triggers["trigger_lrr"] or triggers["trigger_trr"]
         or triggers["trigger_trade"] or triggers["trigger_trend"] or triggers["trigger_price"] or trigger_call
     )
     with session_scope() as s:
@@ -3279,12 +3280,12 @@ def post_watch(payload: dict):
                     tos_symbol, note, baseline_price, baseline_lrr, baseline_trr, baseline_trade, baseline_trend,
                     trigger_pct, trigger_pct_dir, trigger_lrr, trigger_trr, trigger_trade, trigger_trend, trigger_price,
                     trigger_call, call_armed, triggered_at, triggered_reason, action, action_amount,
-                    start_mode, start_anchor, started_at, expires_on, account, baseline_qty
+                    start_mode, start_anchor, started_at, expires_on, account, baseline_qty, down_day
                 ) VALUES (
                     :sym, :note, :bp, :blrr, :btrr, :btrade, :btrend,
                     :tpct, :tpctdir, :tlrr, :ttrr, :ttrade, :ttrend, :tprice,
                     :tcall, :tarmed, :trig_at, :trig_reason, :action, :action_amount,
-                    :smode, :sanchor, :sstart, :expires, :acct, :bqty
+                    :smode, :sanchor, :sstart, :expires, :acct, :bqty, :down
                 )
                 RETURNING id
             """), {
@@ -3296,7 +3297,7 @@ def post_watch(payload: dict):
                 "ttrade": triggers["trigger_trade"], "ttrend": triggers["trigger_trend"], "tprice": triggers["trigger_price"],
                 "tcall": trigger_call, "tarmed": call_armed, "action": action, "action_amount": action_amount,
                 "smode": start_mode, "sanchor": anchor if pending else None, "sstart": None if pending else datetime.now(),
-                "expires": expires_on, "acct": account, "bqty": qty_now,
+                "expires": expires_on, "acct": account, "bqty": qty_now, "down": down_day,
                 "trig_at": None if has_condition else datetime.now(),
                 "trig_reason": None if has_condition else "Reminder (no condition set)" + (f" -> {action.title()}" + (f" ${action_amount:,.0f}" if action_amount else "") if action else ""),
             }).first()

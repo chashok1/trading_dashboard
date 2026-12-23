@@ -760,12 +760,16 @@
     const icon = btn.querySelector('.mt-quotes-icon') || btn;
     btn.disabled = true;
     icon.classList.add('mt-spin');
+    // The user's own click reloads the page without asking (auto_reload.js).
+    const reloader = auto ? null : window.autoReload;
+    if (reloader) reloader.start();
+    let ok = false;
     try {
       const url = '/api/yahoo-fetch/quotes-now' + (auto ? '?auto=1' : '');
       const r = await fetch(url, {method: 'POST'});
       const d = await r.json();
       icon.classList.remove('mt-spin');
-      const ok = !d.error && !d.skipped;
+      ok = !d.error && !d.skipped;
       if (ok) {
         icon.textContent = '✓';
         loadTape();
@@ -788,6 +792,7 @@
       icon.textContent = '!';
       if (auto) { btn.disabled = false; return; }
     }
+    if (reloader) reloader.done(ok);
     setTimeout(() => { icon.textContent = '⟳'; btn.disabled = false; }, 3000);
   }
 

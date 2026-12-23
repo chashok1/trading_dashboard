@@ -8630,6 +8630,14 @@ ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS call_armed BOOLEAN NOT NULL DEFAU
 ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS action TEXT CHECK (action IN ('BUY', 'SELL'));
 ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS action_amount NUMERIC;
 
+-- 2026-12-23, user: buy-back note after "Trim to 1 share": fires again on EVERY day the price is below the previous close,
+-- until the stock is bought back (etl/derive_watch.py::check_down_day).
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS down_day BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- 2026-12-23, user: a watch with no end date also stops when the stock drops off BOTH the Hedgeye lists and the My list.
+-- was_listed = seen on one of them since the watch was made (a stock never listed is not closed by this rule).
+ALTER TABLE ref_watch ADD COLUMN IF NOT EXISTS was_listed BOOLEAN NOT NULL DEFAULT FALSE;
+
 -- 2026-12-18, user: (1) start_mode NOW = count from the current price (default end date: today); CLOSE = count from today's closing
 -- price (default: no end date). A CLOSE watch is pending (started_at NULL) until a newer close lands past start_anchor.
 -- (2) account = the account the watch is about (NULL = any); the watch closes by itself when that account buys / sells the stock

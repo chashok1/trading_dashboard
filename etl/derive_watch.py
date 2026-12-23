@@ -22,10 +22,12 @@ ephemeral state, not a historical annotation.
 from __future__ import annotations
 
 import logging
+from typing import Optional
 
 from sqlalchemy import text
 
 from etl.db import session_scope
+from etl.market_date import MARKET_OPEN, _now_et, is_trading_day
 
 log = logging.getLogger(__name__)
 
@@ -83,13 +85,25 @@ def _close(s, wid, why):
     s.execute(text("UPDATE ref_watch SET status = 'CLOSED', closed_at = now(), closed_reason = :w WHERE id = :id"), {"w": why, "id": wid})
 
 
+def is_listed(s, sym: str) -> Optional[bool]:
+    """On the My list, or on any Hedgeye list on the latest day (a stock dropped from Risk Range does not count).
+    None = the lists are not built, so nothing can be said."""
+    day = s.execute(text("SELECT MAX(as_of_date) FROM drv_source_standing")).scalar()
+    if day is None:
+        return None
+    return bool(s.execute(text("""
+        SELECT EXISTS (SELECT 1 FROM ref_my_stocks WHERE tos_symbol = :sym AND active = 'Y')
+            OR EXISTS (SELECT 1 FROM drv_source_standing WHERE as_of_date = :d AND tos_symbol = :sym AND on_list
+                       AND outlook IS DISTINCT FROM 'DROPPED')"""), {"sym": sym, "d": day}).scalar())
+
+
 def close_finished_watches(s) -> int:
     """2026-12-18, user: a watch goes away (per account) when you buy or sell that stock or add it to the planner after setting it,
     and an unfired watch ends after its last day. Returns how many were closed."""
     import json
     from datetime import date
     n = 0
-    rows = s.execute(text("""SELECT id, tos_symbol, account, added_at, baseline_qty, expires_on, (triggered_at IS NOT NULL) AS fired
+    rows = s.execute(text("""SELECT id, tos_symbol, account, added_at, baseline_qty, expires_on, (triggered_at IS NOT NULL) AS fired, down_day, was_listed
                              FROM ref_watch WHERE status = 'ACTIVE'""")).mappings().all()
     for r in rows:
         sym, acct, since = r["tos_symbol"], r["account"], r["added_at"]
@@ -100,13 +114,27 @@ def close_finished_watches(s) -> int:
            s.execute(text("""SELECT 1 FROM user_plan_done WHERE tos_symbol = :sym AND created_at > :since
                              AND (CAST(:acct AS TEXT) IS NULL OR account_short = CAST(:acct AS TEXT)) LIMIT 1"""), p).first():
             why = "You bought or sold it"
+        elif r["down_day"] and r["baseline_qty"] is not None:
+            # The trim is not in the positions file yet when the note is made, so a falling holding is expected:
+            # remember the lowest seen, and close only when it goes back up (bought back).
+            qty, low = held_qty(s, sym, acct), float(r["baseline_qty"])
+            if qty < low - 1e-6:
+                s.execute(text("UPDATE ref_watch SET baseline_qty = :q WHERE id = :id"), {"q": qty, "id": r["id"]})
+            elif qty > low + 0.5:
+                why = "You bought it back"
         elif r["baseline_qty"] is not None and abs(held_qty(s, sym, acct) - float(r["baseline_qty"])) > 1e-6:
             why = "Your holding changed (bought or sold)"
         elif s.execute(text("""SELECT 1 FROM user_plan_pick WHERE members @> CAST(:m AS JSONB) AND made_at > :since
                                AND (CAST(:acct AS TEXT) IS NULL OR account_short = CAST(:acct AS TEXT)) LIMIT 1"""), p).first():
             why = "You added it to the planner"
-        elif r["expires_on"] is not None and not r["fired"] and date.today() > r["expires_on"]:
+        elif r["expires_on"] is not None and (r["down_day"] or not r["fired"]) and date.today() > r["expires_on"]:
             why = "Reached its end date"
+        elif r["expires_on"] is None:
+            listed = is_listed(s, sym)
+            if listed and not r["was_listed"]:
+                s.execute(text("UPDATE ref_watch SET was_listed = TRUE WHERE id = :id"), {"id": r["id"]})
+            elif listed is False and r["was_listed"]:
+                why = "Off the Hedgeye lists and your My list"
         if why:
             _close(s, r["id"], why)
             n += 1
@@ -132,6 +160,44 @@ def start_pending_watches(s) -> int:
                           baseline_trade = :td, baseline_trend = :tn WHERE id = :id"""),
                   {"p": b["last_price"], "l": b["lrr"], "t": b["trr"], "td": b["a_trade_value"], "tn": b["a_trend_value"], "id": r["id"]})
         n += 1
+    return n
+
+
+def down_day_state(added_day, price_day, today, now_time, net_chng) -> Optional[bool]:
+    """Is today a down day for a buy-back note? True / False; None = no usable price for today (leave the note as it is).
+    Starts the first trading day AFTER the note was made."""
+    if price_day != today or today <= added_day or now_time < MARKET_OPEN or not is_trading_day(today) or net_chng is None:
+        return None
+    return float(net_chng) < 0
+
+
+def check_down_day(s) -> int:
+    """2026-12-23, user: buy-back notes fire again on every down day (price below the previous close). The flag follows
+    today's price: it clears if the stock turns up again. Returns how many newly fired today."""
+    now = _now_et()
+    rows = s.execute(text("""
+        SELECT w.id, w.added_at, w.triggered_at, w.action, w.action_amount,
+               q.net_chng, q.pct_change, q.export_date
+        FROM ref_watch w
+        LEFT JOIN LATERAL (
+            SELECT net_chng, pct_change, export_date FROM drv_quote
+            WHERE tos_symbol = w.tos_symbol ORDER BY as_of_date DESC LIMIT 1
+        ) q ON TRUE
+        WHERE w.status = 'ACTIVE' AND w.down_day
+    """)).mappings().all()
+    n = 0
+    for r in rows:
+        down = down_day_state(r["added_at"].date(), r["export_date"], now.date(), now.time(), r["net_chng"])
+        if down is None:
+            continue
+        if not down:
+            s.execute(text("UPDATE ref_watch SET triggered_at = NULL, triggered_reason = NULL WHERE id = :id"), {"id": r["id"]})
+        elif r["triggered_at"] is None or r["triggered_at"].date() < now.date():
+            pct = "" if r["pct_change"] is None else f" {float(r['pct_change']):.1f}%"
+            s.execute(text("""UPDATE ref_watch SET triggered_at = now(), triggered_reason = :reason,
+                              reviewed_at = NULL, emailed_at = NULL WHERE id = :id"""),
+                      {"reason": f"Down day{pct}" + action_text(r["action"], r["action_amount"]), "id": r["id"]})
+            n += 1
     return n
 
 
@@ -165,10 +231,10 @@ def check_watches() -> int:
                 SELECT a_trade_value, a_trend_value FROM drv_technicals
                 WHERE tos_symbol = w.tos_symbol ORDER BY as_of_date DESC LIMIT 1
             ) mt ON TRUE
-            WHERE w.status = 'ACTIVE' AND w.triggered_at IS NULL AND (w.start_mode = 'NOW' OR w.started_at IS NOT NULL)
+            WHERE w.status = 'ACTIVE' AND w.triggered_at IS NULL AND NOT w.down_day AND (w.start_mode = 'NOW' OR w.started_at IS NOT NULL)
         """)).mappings().all()
 
-        n = 0
+        n = check_down_day(s)
         for r in rows:
             last = r["last_price"]
             reason = None
