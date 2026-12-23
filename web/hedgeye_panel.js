@@ -391,7 +391,7 @@
       p('Snapshot, not live.', 'The lights and the Gamma Throttle, Realized Vol and Flip numbers are fixed when the morning report is made and are not updated during the day. ' +
         'The only live part is SPX itself, compared with the flip line.') +
       p('Gamma Thrtle pill.', 'Its colour follows where SPX is now against the flip line: red = below it, green = above it, amber = within 0.3%. ' +
-        '&#9660; = below, &#9650; = above. A struck-through number with &#9888; means the morning throttle no longer matches the live side (for example, a positive throttle while SPX is below the flip), so do not rely on the number. ' +
+        '&#9660; = below, &#9650; = above. &ldquo;Below flip&rdquo; or &ldquo;Above flip&rdquo; with &#9888; means the morning throttle (shown after &ldquo;AM&rdquo;) no longer matches the live side (for example, a positive throttle while SPX is below the flip), so do not rely on the number. ' +
         'It clears again by itself if SPX moves back. Without a flip line the colour just follows the sign of the throttle.') +
       p('Panel header.', 'Gamma Throttle above 0 = dealers calm the market; below 0 (red badge) = they make moves bigger. ' +
         'Realized Vol is how much the market actually moved over the last 10 days. A VIX above it means options are expensive, which usually goes with calm. ' +
@@ -527,8 +527,8 @@
 
   // 2026-10-22, user-directed: the Gamma Throttle is a snapshot from the morning report and nobody updates it, but the flip line is where
   // dealer gamma is zero, so SPX's CURRENT side of it says what gamma is now. The colour follows that side (below = red, above = green,
-  // within the "near" band = amber); the number is struck through, with a warning mark, when its sign disagrees with the live side. Every
-  // refresh re-checks, so a dip below the flip and back above clears the strike and the red again. Without a flip line it is as before.
+  // within the "near" band = amber); when its sign disagrees with the live side the pill reads Below/Above flip with the AM number. Every
+  // refresh re-checks, so a dip below the flip and back above clears the wording and the red again. Without a flip line it is as before.
   function _gammaThrottlePill(msr) {
     var val = msr.gamma_throttle, f = msr.flip;
     var sign = val >= 0 ? 'var(--pct-up,#0f9d58)' : 'var(--pct-down,#e5484d)';
@@ -542,11 +542,11 @@
       note = NL2 + 'Live check: SPX ' + f.spx.toFixed(0) + ' is ' + Math.abs(f.diff).toFixed(0) + ' pts ' + f.side + ' the flip line ' + f.flip.toFixed(0) +
         (below ? ' -- dealers are in negative gamma now.' : ' -- dealers are in positive gamma now.') +
         (f.crossed ? NL1 + 'SPX crossed the flip since the last close.' : '') +
-        (conflict ? NL1 + 'The ' + val.toFixed(2) + ' throttle is the morning report snapshot (taken before this move), so it is struck through.' : '');
+        (conflict ? NL1 + 'The ' + val.toFixed(2) + ' throttle is the morning report snapshot (taken before this move), so the pill says where SPX is now.' : '');
     }
-    var num = conflict ? '<s style="text-decoration-thickness:2px;">' + esc(val.toFixed(2)) + '</s>' : esc(val.toFixed(2));
     var warn = (conflict || val < 0) ? '&#9888; ' : '';
-    var inner = '<span style="text-transform:none; letter-spacing:0;">' + _msPill(warn + 'Gamma Thrtle ' + num + arrow, color, 10) + '</span>';
+    var inner = '<span style="text-transform:none; letter-spacing:0;">' + _msPill(warn + (conflict ? (below ? 'Below flip' : 'Above flip') + arrow + ' &middot; AM ' + esc(val.toFixed(2))
+      : 'Gamma Thrtle ' + esc(val.toFixed(2)) + arrow), color, 10) + '</span>';
     var idx = _richTip(_popBox('Gamma Thrtle', _gammaThrottleTip(val) + note));
     return '<span data-hetip="' + idx + '">' + inner + '</span>';
   }
@@ -631,10 +631,10 @@
     // on 'Market News' panel" (see web/dashboard_news_list.js instead).
     // This panel's own link (linked(), ext_links['mkt_situation']) is back
     // to its original Hedgeye Market Situation Report URL, unchanged.
-    // Line 1: MKT SIT, Gamma, Vol, enter spread evenly; line 2: date left, SPX-vs-flip badge right. Same 10px type on both.
+    // 2026-12-23, user: line 1: MKT SIT, SPX-vs-flip badge, enter; line 2: date left, Gamma and Vol right. Same 10px type on both.
     var rowCss = 'display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:10px; ';
     var panelTitle = '<div style="' + rowCss + 'font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:#534ab7;">' +
-      '<span>' + linked('MKT SIT', 'mkt_situation') + '</span>' + msrMetricsHtml +
+      '<span>' + linked('MKT SIT', 'mkt_situation') + '</span>' + flipHtml +
       '<a href="#" id="msrManualLink" title="The email has no Gamma Throttle / 10-day vol / SPX flip line -- type them in" ' +
       'style="text-decoration:none; text-transform:none; letter-spacing:0; font-weight:400;">&#9998; enter</a>' +
       '</div>' +
@@ -644,7 +644,7 @@
         (function () { var m = /^(\S+)\s+(.+)$/.exec(msrLabel || ''); return m ? '<span>' + esc(m[1]) + '</span><span>' + esc(m[2]) + '</span>' : '<span>' + esc(msrLabel || '') + '</span>'; })() + '</span>' +
       // 2026-11-11, user: "vol funds selling" sits next to the SPX-vs-Flip pill; filled by web/spx_rv.js (window.spxRvSellPillHtml).
       '<span style="display:inline-flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:3px 6px; margin:2px 0 2px auto;"><span id="msrVolFundsSlot" style="display:inline-flex;">' +
-      (window.spxRvSellPillHtml ? window.spxRvSellPillHtml() : '') + '</span>' + flipHtml + '</span></div>';
+      (window.spxRvSellPillHtml ? window.spxRvSellPillHtml() : '') + '</span>' + msrMetricsHtml + '</span></div>';
     var mDate = (msr && msr.date) || currentDate() || '';
     var mForm = '<form id="msrManualForm" data-date="' + esc(mDate) + '" style="display:none; margin:0 0 6px; font-size:11px; ' +
       'text-transform:none; font-weight:400; color:var(--text-1,#111827);">' +
