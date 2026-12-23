@@ -3134,26 +3134,29 @@ function _pvvAgreementIcon(row, fcSide) {
   return ` <span title="${escapeHtml(title)}">${glyph}</span>`;
 }
 
-// 2026-12-22, user: price up (warning) or down (selling easing) over PVV's 5-day bucket while volume is down -- by either
-// measure: the latest day against 5 days earlier, or the 5-day average at least 10% under the 20 days before. Shaded when both.
-// Display only -- never changes the Final Call.
+// 2026-12-23, user: three price-against-volume checks, each its own line when volume is at least 10% higher or lower and price
+// moved at least 0.5%. 1 today vs the 20-day average, 2 the week (5-day average volume vs the 20 days before), 3 today vs the
+// previous 5 days. Amber = price up on lower volume or down on higher volume; the other two are green (user's colours).
+// Display only -- never changes the PVV signal or the Final Call.
 function _fadingVolHtml(row) {
-  const b = (row.pvv_detail || {}).d5;
-  if (!b || (b.p_dir !== 'up' && b.p_dir !== 'down')) return '';
-  const avg = b.v_avg_roc == null ? null : Number(b.v_avg_roc);
-  const oneDay = b.v_dir === 'down', onAvg = avg != null && avg <= -0.10;
-  if (!oneDay && !onAvg) return '';
-  const up = b.p_dir === 'up';
+  const det = row.pvv_detail || {}, t = det.today || {}, w = det.d5 || {};
+  const checks = [       // when, price change, volume change, words for lower volume, for higher, hover text
+    ['Today', t.p_roc, t.v_roc, 'volume light', 'volume heavy', 'Today against its 20-day average volume'],
+    ['Week', w.p_roc, w.v_avg_roc, 'volume fading', 'volume rising', 'Week: 5-day average volume against the 20 days before'],
+    ['Today', t.p_roc, t.v_wk_roc, 'volume below week', 'volume above week', 'Today\u2019s volume against the previous 5 days'],
+  ];
   const pct = v => (v == null ? 'n/a' : (v > 0 ? '+' : '') + (Number(v) * 100).toFixed(1) + '%');
-  const tip = [up ? 'The rise has less buying behind it' : 'The selling is easing',
-    'Price over 5 days: ' + pct(b.p_roc),
-    'Latest day\u2019s volume against 5 days earlier: ' + pct(b.v_roc) + (oneDay ? ' (fading)' : ''),
-    '5-day average volume against the 20 days before: ' + pct(avg) + (onAvg ? ' (fading)' : ''),
-    'Information only: the call does not change'].map(t => '\u2022 ' + t).join('\n');
-  const words = oneDay && onAvg ? ' on fading volume' : oneDay ? ', volume down today' : ', volume fading this week';
-  const shade = oneDay && onAvg ? 'background:' + (up ? '#fef3c7' : '#dcfce7') + ';border-radius:8px;padding:0 5px;' : '';
-  return '<div style="font-size:9px;font-weight:700;cursor:help;margin-top:2px;text-align:center;"><span style="display:inline-block;line-height:1.2;' + shade + 'color:' + (up ? '#b45309' : '#15803d') + ';" title="'
-    + escapeHtml(tip) + '">' + (up ? '\u25B2 Up' : '\u25BC Down') + words + '</span></div>';
+  const lines = [], tip = [];
+  for (const [when, p, v, lower, higher, what] of checks) {
+    tip.push(what + ': price ' + pct(p) + ', volume ' + pct(v));
+    if (p == null || v == null || Math.abs(p) < 0.005 || Math.abs(v) < 0.10) continue;
+    const up = p > 0, less = v < 0;
+    lines.push('<div style="color:' + (up === less ? '#b45309' : '#15803d') + ';">' + (up ? '\u25B2 ' : '\u25BC ') + when + ': ' + (up ? 'up' : 'down') + ', ' + (less ? lower : higher) + '</div>');
+  }
+  if (!lines.length) return '';
+  tip.push('Information only: the call does not change');
+  return '<div style="font-size:9px;font-weight:700;line-height:1.3;cursor:help;margin-top:2px;" title="' + escapeHtml(tip.map(x => '\u2022 ' + x).join('\n')) + '">'
+    + lines.join('') + '</div>';
 }
 
 // HTML for the Final Call cell (label + confidence badge).

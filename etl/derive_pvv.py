@@ -446,6 +446,15 @@ def _avg_vol_change(tl_series: list, d_cur: date) -> Optional[float]:
     return _roc(statistics.fmean(vols[-5:]), statistics.fmean(vols[-25:-5]))
 
 
+def _vol_vs_week(tl_series: list, tech: dict, as_of_date: date) -> Optional[float]:
+    """Today's (projected) volume against the average of the previous 5 days. Display only, not a bucket input."""
+    vols = [float(v) for (d, v) in tl_series if d < as_of_date and v is not None][-5:]
+    vlm = tech.get("vlm_projected")
+    if len(vols) < PVV_CONFIG["min_window_pts"] or vlm is None:
+        return None
+    return _roc(vlm, statistics.fmean(vols))
+
+
 def _horizon_rocs(horizon: int, td_series: list, tl_series: list, tech: dict) -> Optional[dict]:
     """Raw (unclassified) ROC values for a 5d/3w bucket, or None if there
     isn't enough daily TD history for this horizon."""
@@ -576,6 +585,7 @@ def _derive_pvv_impl(session: Session, as_of_date: date, run_id: int) -> int:
             "rocs_today": _today_rocs(td, tl, tech, as_of_date),
             "rocs_5d": _horizon_rocs(5, td, tl, tech),
             "v_avg_5d": _avg_vol_change(tl, td[-1][0]) if td else None,
+            "v_wk_today": _vol_vs_week(tl, tech, as_of_date),
             "rocs_3w": _horizon_rocs(15, td, tl, tech),
             "own_sigma_today": _own(1),
             "own_sigma_5d": _own(5),
@@ -619,6 +629,7 @@ def _derive_pvv_impl(session: Session, as_of_date: date, run_id: int) -> int:
         sig_today, det_today = _resolve_bucket(p["rocs_today"], cfg["flat_band_today"], p1, v1, vol1)
         sig_5d, det_5d = _resolve_bucket(p["rocs_5d"], cfg["flat_band_5d"], p5, v5, vol5)
         det_5d["v_avg_roc"] = _round(p["v_avg_5d"])
+        det_today["v_wk_roc"] = _round(p["v_wk_today"])
         sig_3w_raw, det_3w = _resolve_bucket(p["rocs_3w"], cfg["flat_band_3w"], p15, v15, vol15)
 
         sig_3w, gated = _apply_3w_gate(
