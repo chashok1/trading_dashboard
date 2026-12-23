@@ -2504,6 +2504,42 @@ function _actpopIndicatorsLineHtml(row) {
   return cells.length ? `<div class="actpop-ind">${cells.join('')}</div>` : '';
 }
 
+// 2026-12-24, user: the Signs line -- the range making higher lows / lower highs and Trade / Trend line crosses, with one word for
+// them. A sign against the stock's outlook is boxed as a warning. The server sends nothing for a neutral or missing outlook
+// (etl/range_signs.py). Display only.
+function _actpopSignsHtml(row) {
+  const s = row.signs;
+  if (!s || !s.low) return '';      // no line, rather than a broken popup, while the server still runs an older version
+  const col = { up: '#1d9e75', down: '#e5484d' }, grey = '#94a3b8', amber = '#b45309';
+  const against = s.side === 'bull' ? 'down' : 'up';
+  const sign = (dir, text) => {
+    const warn = dir === against;
+    return `<span style="white-space:nowrap;color:${dir ? col[dir] : grey};`
+      + `${warn ? 'background:#fef3c7;border:1px solid #f59e0b;border-radius:3px;padding:0 5px;' : ''}">`
+      + `${warn ? '&#9888; ' : ''}${dir ? (dir === 'up' ? '&#9650; ' : '&#9660; ') : ''}${text}</span>`;
+  };
+  const run = (dir, what, x) => x.days
+    ? sign(dir, `${what} ${x.days}${x.capped ? '+' : ''} day${x.days === 1 ? '' : 's'}`) : sign(null, `${what}: none`);
+  const line = (name, x) => {
+    if (!x.cross) return sign(null, x.now ? `${name}: ${x.now}, no new cross` : `${name}: &mdash;`);
+    const when = x.ago === 0 ? 'today' : x.ago === 1 ? '1 day ago' : `${x.ago} days ago`;
+    return sign(x.cross, `${x.cross === 'up' ? 'Above' : 'Below'} ${name} ${when}`);
+  };
+  const word = s.verdict
+    ? ` <b style="font-weight:600;color:${s.verdict === 'Bullish' ? col.up : s.verdict === 'Bearish' ? col.down : amber};">${s.verdict}</b>` : '';
+  const warning = s.warning ? ` <b style="font-weight:600;color:${amber};">&#9888; Warning</b>` : '';
+  const tip = ['Higher low: the bottom of the risk range climbing for this many days, today above all of them',
+    'Lower high: the top of the risk range falling for this many days, today below all of them',
+    'One small dip or flat day does not restart the count',
+    'Above / Below: price crossed that line in the last 5 trading days',
+    `Warning (amber box): goes against the ${s.side === 'bull' ? 'bullish' : 'bearish'} outlook`, 'Grey: nothing new',
+    'For information only: never changes the call'].map(t => '&bull; ' + t).join('&#10;');
+  const src = s.source ? `<span style="color:${grey};" title="Risk range from ${s.source === 'HE' ? 'Hedgeye' : 'ThinkOrSwim'}">${s.source}</span>` : '';
+  return `<div class="actpop-signs" style="display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 14px;font-size:12px;margin:4px 0 6px;">`
+    + `<span style="cursor:help;color:#374151;" title="${tip}">Signs:${word}${warning}</span>`
+    + run('up', 'Higher low', s.low) + run('down', 'Lower high', s.high) + line('Trade', s.trade) + line('Trend', s.trend) + src + `</div>`;
+}
+
 // 2026-10-23, user: the card's headline is one summary line -- a tag per source (supporting / opposing / warning), Technical, then the
 // Final Call:  Sources [CALL ▲★] [PS ▲] [RR ▼] [SSS ⚠]  +  Technical [BUY TO MIN]  →  [BUY MORE].  The relations (drove it / supports /
 // opposes) mirror _actpopDriverBullets so the tags and the rows below always agree. The one-sentence reason is shown only when the
@@ -2981,6 +3017,7 @@ function _buildActionPopHtmlV2(row) {
   }
 
   h += _actpopIndicatorsLineHtml(row);   // 2026-10-21, user: IV / MACD / MACDH / RSI as on the grid, one line above "Why"
+  h += _actpopSignsHtml(row);           // 2026-12-24, user: higher low / lower high and Trade / Trend crosses
   h += _actpopMoneyRowHtml(row);        // 2026-12-03: the one money table (held, Min / Max, plan, what to do) per account
   h += _actpopWhyCardHtml(row);
   h += _actpopDriverBullets(row, side);

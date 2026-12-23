@@ -1229,3 +1229,22 @@ Display only: calls, suggested amounts and over-Max flags still come from the fi
 **Expand / collapse (2026-12-22):** icons in the first column header (all sections) and on each account's first header line
 (that account; plus 'only this'). Alt+click a section header = same for that kind everywhere. Choices are kept in
 `sessionStorage.actSecOpen` across refreshes. `web/actionable.js::_secApply`.
+
+## Signs line in the Action popup (2026-12-24)
+
+One line under IV / MACD / RSI, on the Actionable popup and Focus. Display only: never changes a call.
+
+- Shown only for a bullish or bearish outlook (the outlook that colours the symbol).
+- **Higher low:** the bottom of the risk range has been climbing for this many days from its low point, and today is above every
+  day counted. **Lower high:** the mirror on the top. Both are shown. One flat day or dip of up to a quarter of a normal day's move
+  does not restart the count; two in a row, or a bigger one, do (PEP: 5 days despite one small dip).
+  Ranges are Hedgeye's (HE) or ThinkOrSwim's (TOS); numbers from the two are never compared with each other.
+- **Trade / Trend:** "Above" or "Below" when price crossed the line in the last 5 trading days and has stayed there. A cross needs 3
+  days on the other side first, then a move past the line by more than a quarter of a normal day. Otherwise it reads where price is,
+  "no new cross". Today's price is the live quote, so a cross marked today can come and go.
+- **Word:** Bullish (all signs up), Bearish (all down), Mixed. Grey items do not count.
+- **Warning:** a sign against the outlook (down on a bullish stock, up on a bearish one), boxed in amber. It says the sign disagrees
+  with the outlook, not that price will move: on Feb-Dec 2026 history (10 trading days on) a lower high on a bullish stock raised the
+  chance of breaking below Trade (3+ days: 55% vs 38%), while bearish stocks with higher lows went on to do worse, not better.
+
+Code: `etl/range_signs.py` (`row.signs` from `GET /api/actionable`), `web/actionable_pops.js::_actpopSignsHtml`.

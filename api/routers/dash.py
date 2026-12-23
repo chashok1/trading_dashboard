@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from etl.db import session_scope
 from etl.cashflows import load_flows
 from etl.derive_macro import _classify_style, _STANCE
+from etl.range_signs import signs_for
 
 from api.models import (
     DashRow, DashSummary, StksRow, SymbolHistoryRow,
@@ -1491,9 +1492,18 @@ def get_actionable(
         _cash_like = set(_cs.execute(text(
             "SELECT symbol FROM ref_symbol_theme WHERE theme = 'Cash/short FI'")).scalars())
 
+    # 2026-12-24, user: the Action popup's Signs line (higher lows / lower highs of the range, Trade / Trend crosses). Display only.
+    try:
+        with session_scope() as _sg:
+            _signs = signs_for(_sg, d, rows)
+    except Exception as _exc:
+        logging.getLogger("dash").warning("signs line not built: %s", _exc)
+        _signs = {}
+
     out = []
     for r in rows:
         d_ = dict(r)
+        d_["signs"] = _signs.get(d_.get("tos_symbol"))
         d_["is_cash_like"] = d_.get("tos_symbol") in _cash_like
         _an = _sss_analyst.get(d_.get("tos_symbol"))
         d_["sss_analyst"] = _an[0] if _an else None
