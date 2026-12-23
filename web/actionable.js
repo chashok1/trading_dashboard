@@ -6211,7 +6211,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const dates = [row.last_bought_date ? 'last bought ' + d(row.last_bought_date) : '', row.last_sold_date ? 'last sold ' + d(row.last_sold_date) : ''].filter(Boolean).join(' \u00b7 ');
     const line = (k, v) => v ? '<div><span>' + escapeHtml(k) + '</span> ' + escapeHtml(v) + '</div>' : '';
     return (l && l.reason ? line(l.side === 'sell' ? "Today's sell:" : "Today's buy:", l.reason) : '')
-      + (dates ? '<div>' + escapeHtml(dates) + '</div>' : '');
+      + (dates ? '<div class="rap-dates">' + escapeHtml(dates) + '</div>' : '');
   };
   // 2026-12-14, user: one dropdown with every action and its amount for the chosen account, plus custom buy / sell.
   const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['BU', 'Buy Unit'], ['BHU', 'Buy Half Unit'], ['SU', 'Sell Unit'], ['SHU', 'Sell Half Unit'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['BTX', 'Buy to Max'], ['TTX', 'Trim to Max'], ['CBUY', 'Custom buy'], ['CSELL', 'Custom sell']];
@@ -6300,7 +6300,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const listWord = '';      // 2026-12-15, user: the "List: ADD" line is gone
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
   host.innerHTML = '<div class="rap-inline">' + listWord
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapBars"></div>' + planLine + '</div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
     + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until<br>call changes</span><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to<br>recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
@@ -6462,6 +6462,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     document.getElementById('rapCall').innerHTML = callLine(acctNow());
     showWords(acctNow());
     refill();
+    _showCardTrades(row, acctNow());
   };
   amtBox.oninput = () => {                                   // your own amount: a custom buy / sell on the same side
     // commas as you type; the cursor stays after the same digit
@@ -6505,6 +6506,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     actSel.innerHTML = actOptions(defAcct, act0);
     document.getElementById('rapCall').innerHTML = callLine(defAcct);
     showWords(defAcct);
+    _showCardTrades(row, acctNow());
     lastDef = act0;
     oneOn = false;
     const f0 = fill(act0, defAcct);
@@ -6519,6 +6521,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   syncKeep();
   showOne();
   showBars();
+  _showCardTrades(row, acctNow());
   const after = () => { if (onDone) onDone(); };
   let busy = false;                                          // one Done / Skip / Snooze per stock, even on a double key press
   const once = fn => async () => { if (busy) return; busy = true; try { await fn(); } finally { busy = false; } };
@@ -6708,8 +6711,8 @@ function _renderFocusAccts() {
   if (!el) return;
   const set = _focusAcctSet();
   const names = Array.from(new Set((state.allAccounts || []).map(a => a.short_name).filter(Boolean)));
-  el.innerHTML = '<span class="fc-accts-lbl">Accounts</span>' + names.map(n => `<span class="fc-acct-chip${set.has(n) ? ' on' : ''}" data-acct="${escapeHtml(n)}">${escapeHtml(n)}</span>`).join('')
-    + `<span class="fc-accts-all">${set.size ? 'only the ticked' : 'all accounts'}</span>`;
+  el.innerHTML = names.map(n => `<span class="fc-acct-chip${set.has(n) ? ' on' : ''}" data-acct="${escapeHtml(n)}">${escapeHtml(n)}</span>`).join('')
+    + `<span class="fc-accts-all">${set.size ? 'only the<br>ticked' : 'all<br>accounts'}</span>`;
 }
 document.addEventListener('click', (e) => {
   const c = e.target.closest && e.target.closest('#fcAccts .fc-acct-chip');
@@ -6744,6 +6747,16 @@ function openFocusMode(sym, acct) {
 
 // 2026-12-14, user: Focus mode is two panels -- the Done card on the left, the stock's Action popup on the right. The grid's
 // own popup box (#sourcePop) is moved into the backdrop, so the popup's chart / money-table loaders find it as usual.
+// 2026-12-23, user: the Done card is as tall as the Action popup beside it (the popup sizes itself to its content, and
+// grows as its notes and charts load). Side by side only; wrapped below on a narrow window the card keeps its own height.
+let _focusSizer = null;
+function _matchFocusHeight() {
+  const pop = $('sourcePop'), card = $('focusBackdrop') && $('focusBackdrop').querySelector('.focus-card');
+  if (!card) return;
+  const beside = pop && pop.classList.contains('focus-side') && pop.parentElement === $('focusBackdrop') && pop.offsetHeight > 0
+    && pop.offsetLeft >= card.offsetLeft + card.offsetWidth;
+  card.style.height = beside ? pop.offsetHeight + 'px' : '';
+}
 function _showFocusSide(row, into) {
   const pop = $('sourcePop');
   if (!pop) return;
@@ -6755,6 +6768,8 @@ function _showFocusSide(row, into) {
   const v2 = _actionPopV2Enabled();
   pop.innerHTML = v2 ? _buildActionPopHtmlV2(row) : _buildActionPopHtml(row);
   pop.scrollTop = 0;
+  if (!_focusSizer && window.ResizeObserver) { _focusSizer = new ResizeObserver(_matchFocusHeight); _focusSizer.observe(pop); }
+  _matchFocusHeight();
   if (v2) {
     _actpopLoadNotes(row.tos_symbol);
     if (typeof _actpopAlignStopBanner === 'function') _actpopAlignStopBanner();
@@ -6825,6 +6840,70 @@ function _focusAccountFor(r, side) {
 // 2026-12-23, user: each box has its main number large on the left, filling the height of two small lines on the right:
 // $held | account / shares, and today's P/L | stock price / day %. Today's P/L = shares held x today's price change per
 // share. Display only. Redrawn when the card's account changes.
+// 2026-12-23, user: how this stock was traded (when, what, how much), under the "last bought" line. From the loaded broker
+// transaction files, newest first; the latest 5, with a link for the rest. Only the card's account, once one is chosen.
+async function _showCardTrades(row, account) {
+  const sym = row.tos_symbol;
+  const el = document.getElementById('rapTrades');
+  if (!el) return;
+  el.dataset.acct = account || '';
+  let rows;
+  try { rows = await fetchJson('/api/portfolio/activity?days=3650&limit=1000&symbol=' + encodeURIComponent(sym)); }
+  catch (e) { console.warn('trade history:', e); return; }
+  rows = rows.filter(t => t.action_kind === 'BUY' || t.action_kind === 'SELL');
+  if (!el.isConnected || el.dataset.acct !== (account || '')) return;     // the card moved to another stock or account
+  if (account) rows = rows.filter(t => t.account_short === account);
+  if (!rows.length) { el.innerHTML = ''; return; }
+  // 2026-12-23, user: running total = shares held after each trade. Counted back from what is held now, so a history that
+  // does not reach the first purchase still ends on the right number. A count that would go below zero is left blank.
+  let left = (Array.isArray(row.held_by_account) ? row.held_by_account : []).filter(h => !account || h.name === account)
+    .reduce((n, h) => n + (Number(h.qty) || 0), 0);
+  const after = new Map();
+  rows.forEach(t => {
+    after.set(t, left > -0.005 ? Math.max(0, left) : null);
+    left -= (t.action_kind === 'BUY' ? 1 : -1) * Math.abs(Number(t.quantity) || 0);
+  });
+  // 2026-12-23, user: the dollar total = what the holding was worth after the trade (shares held x that trade's price). Money
+  // put in was dropped: the loaded files often start after the first buy, which made it wrong.
+  const amtOf = t => Math.abs(Number(t.amount) || 0) || Math.abs(Number(t.quantity) || 0) * (Number(t.price) || 0);
+  const line = t => {
+    const buy = t.action_kind === 'BUY', q = Math.abs(Number(t.quantity) || 0), px = Number(t.price) || 0;
+    const amt = amtOf(t), d = String(t.trade_date).split('-');
+    const what = /reinvest/i.test(t.action || '') ? 'Reinvest' : buy ? 'Bought' : 'Sold';
+    return '<tr><td>' + Number(d[1]) + '/' + Number(d[2]) + '/' + d[0].slice(2) + '</td>' 
+      + '<td style="color:' + (buy ? '#15803d' : '#b91c1c') + '">' + what + '</td>'
+      + '<td class="n">' + q.toLocaleString(undefined, { maximumFractionDigits: 2 }) + '</td>'
+      + '<td class="n">' + (px > 0 ? fmtUsd(px) : '') + '</td><td class="n">' + (amt > 0 ? _planUsd(amt) : '') + '</td>'
+      + '<td class="n tot">' + (after.get(t) == null ? '\u2014' : after.get(t).toLocaleString(undefined, { maximumFractionDigits: 2 })) + '</td>'
+      + '<td class="n tot">' + (after.get(t) == null || !(px > 0) ? '\u2014' : _planUsd(after.get(t) * px)) + '</td></tr>';
+  };
+  // 2026-12-23, user: opened and closed from a link on the "last bought" line; it stays the way you left it from stock to stock
+  const why = document.getElementById('rapWhy');
+  if (!why) return;
+  let dates = why.querySelector('.rap-dates');
+  if (!dates) { dates = why.appendChild(document.createElement('div')); dates.className = 'rap-dates'; }
+  const old = dates.querySelector('.rap-hist-link');
+  if (old) old.remove();
+  el.innerHTML = '<div class="rap-hist"></div>';
+  const body = el.firstElementChild;
+  const link = dates.appendChild(document.createElement('a'));
+  link.href = '#';
+  link.className = 'rap-hist-link';
+  const show = open => {
+    body.hidden = !open;
+    link.textContent = (dates.childNodes.length > 1 ? ' \u00b7 ' : '') + (open ? '\u25be' : '\u25b8') + ' Trade history \u00b7 ' + (account || 'all accounts') + ' (' + rows.length + ')';
+  };
+  link.onclick = e => { e.preventDefault(); localStorage.setItem('rapTradesOpen', body.hidden ? '1' : '0'); show(body.hidden); };
+  show(localStorage.getItem('rapTradesOpen') === '1');
+  const draw = all => {
+    body.innerHTML = '<table class="rap-trades"><tr class="h"><td>Date</td><td></td><td class="n">Shares</td><td class="n">Price</td><td class="n">Amount</td><td class="n">Total sh</td><td class="n" title="&#8226; What the holding was worth after the trade&#10;&#8226; Total shares x that trade\u2019s price">Value</td></tr>' + (all ? rows : rows.slice(0, 5)).map(line).join('') + '</table>'
+      + (rows.length > 5 ? '<a href="#" class="rap-add">' + (all ? 'show fewer' : 'show all ' + rows.length + ' trades') + '</a>' : '');
+    const more = body.querySelector('a');
+    if (more) more.onclick = e => { e.preventDefault(); draw(!all); };
+  };
+  draw(false);
+}
+
 function _focusHeadBox(cls, big, bigAttr, top, bottom) {
   return '<span class="fc-box ' + cls + '"><span class="fc-big"' + bigAttr + '>' + big + '</span>'
     + '<span class="fc-top">' + top + '</span><span class="fc-bot">' + bottom + '</span></span>';

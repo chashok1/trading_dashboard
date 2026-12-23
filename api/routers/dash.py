@@ -4664,7 +4664,7 @@ def get_portfolio_activity(
     if src_cs:
         cs_sql = f"""
           SELECT 'CS' AS source,
-                 account, symbol, trade_date,
+                 account, account AS account_number, symbol, trade_date,
                  {cs_kind_expr} AS action_kind,
                  action,
                  quantity, price, amount, fees,
@@ -4683,7 +4683,7 @@ def get_portfolio_activity(
     if src_f:
         f_sql = """
           SELECT 'F' AS source,
-                 account, symbol, trade_date,
+                 account, account_number, symbol, trade_date,
                  action_kind,
                  action,
                  quantity, price, amount, fees,
@@ -4711,7 +4711,8 @@ def get_portfolio_activity(
     """
     with session_scope() as s:
         rows = s.execute(text(sql), params).mappings().all()
-    return [dict(r) for r in rows]
+        short = dict(s.execute(text("SELECT account_number, short_name FROM ref_accounts")).all())
+    return [dict(r, account_short=short.get(r["account_number"])) for r in rows]
 
 
 @router.get("/api/portfolio/accounts")
