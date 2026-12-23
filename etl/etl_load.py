@@ -162,10 +162,13 @@ def _log_anchor_warning(msg: str, file_name: str) -> None:
 
 
 def load_one_file(file_path: str, file_type: Optional[str] = None,
-                  do_derive: bool = True, force: bool = False) -> dict:
+                  do_derive: bool = True, force: bool = False,
+                  defer_recalc: bool = False) -> dict:
     """
     Process one source file. Returns a small status dict.
     If force=True, reprocess even if already processed (for reprocess button).
+    If defer_recalc=True, skip derive_all and what follows it; the result's
+    "recalc" says the caller must run run_recalc (see etl/recalc_pending.py).
     """
     p = Path(file_path)
     if not p.exists():
@@ -423,7 +426,7 @@ def load_one_file(file_path: str, file_type: Optional[str] = None,
                 # generic-loader branch below with UnboundLocalError.
                 # Derive the ANCHOR date (MAX export_date in hist_td), not this
                 # file's filename date. See get_anchor_date / docs/derive_date_logic.md.
-                if do_derive and ins > 0:
+                if do_derive and not defer_recalc and ins > 0:
                     try:
                         with session_scope() as s2:
                             anchor_d = get_anchor_date(s2)
@@ -447,7 +450,8 @@ def load_one_file(file_path: str, file_type: Optional[str] = None,
                     log.exception("close_run failed for %s (continuing)", p.name)
                 log.exception("load failed for %s", p.name)
                 return {"status": "error", "msg": str(e)}
-        return {"status": "loaded", "file_type": "CS", "target_tab": "hist_cs", "rows_inserted": ins}
+        return {"status": "loaded", "file_type": "CS", "target_tab": "hist_cs", "rows_inserted": ins,
+                "recalc": do_derive and defer_recalc and ins > 0}
 
     file_dt_str = parse_file_date_from_name(p.name)
     file_dt = datetime.strptime(file_dt_str, "%Y-%m-%d").date() if file_dt_str else None
@@ -565,37 +569,53 @@ def load_one_file(file_path: str, file_type: Optional[str] = None,
             log.exception("load failed for %s", p.name)
             return {"status": "error", "msg": str(e)}
 
-    # Derive cascade — runs in-process right after a successful load.
-    # derive_all() rebuilds every drv_* table for this file's date; the
-    # forward re-derive below then repairs any later dates that a backfilled
-    # or out-of-order file invalidated. Skip the whole step with --no-derive
-    # (do_derive=False) — used for bulk loads that derive once at the end.
-    # Derive target = the ANCHOR date (MAX export_date in hist_td / TOSD), NOT
-    # this file's filename date. TOSD is the only thing that advances the date;
-    # every other load (intraday TOSL/Y, periodic feeds) re-derives the current
-    # anchor. If hist_td is empty the date cannot be anchored — warn, don't derive.
-    # See get_anchor_date() / docs/derive_date_logic.md.
-    derive_error = None
-    derive_dt = None
     if ft.upper() in ('TOSD', 'TOSL'):
         from etl.export_sanity import check_zero_lows
         with session_scope() as s_chk:
             check_zero_lows(s_chk, ft)
-    if do_derive:
-        with session_scope() as s2:
-            derive_dt = get_anchor_date(s2)
-        if derive_dt is None:
-            _log_anchor_warning(
-                f"{p.name}: loaded, but hist_td (TOSD) has no export_date — "
-                f"cannot anchor a derive date. Load a TOSD export first.", p.name)
-        else:
-            log.info("rebuilding derived tables for anchor %s ...", derive_dt)
-            try:
-                with session_scope() as s2:
-                    derive_all(s2, derive_dt)
-            except BaseException as e:
-                derive_error = str(e)
-                log.exception("derive_all failed for %s (continuing)", derive_dt)
+    if do_derive and not defer_recalc:
+        run_recalc({ft.upper()}, 'ins' in locals() and ins > 0, p.name)
+
+    return {"status": "loaded", "file_type": ft.upper(), "rows_inserted": ins if 'ins' in locals() else 0,
+            "recalc": do_derive and defer_recalc}
+
+
+def _worse(problem, cascade_status):
+    """Fold one derive_all cascade_status into None / "partial" / "failed"."""
+    if problem == "failed" or cascade_status == "FAILED":
+        return "failed"
+    return "partial" if problem == "partial" or cascade_status == "PARTIAL" else None
+
+
+def run_recalc(file_types: set, had_rows: bool, label: str) -> Optional[str]:
+    """Everything that follows a load: derive the anchor date (and later dates),
+    then the watchlist files and live check for the TOS file types in the batch.
+
+    Derive cascade — derive_all() rebuilds every drv_* table; the forward
+    re-derive then repairs any later dates that a backfilled or out-of-order
+    file invalidated. Derive target = the ANCHOR date (MAX export_date in
+    hist_td / TOSD), NOT a file's filename date. See get_anchor_date() /
+    docs/derive_date_logic.md. Returns None, "partial" or "failed".
+    """
+    problem = None
+    derive_error = None
+    derive_dt = None
+    with session_scope() as s2:
+        derive_dt = get_anchor_date(s2)
+    if derive_dt is None:
+        _log_anchor_warning(
+            f"{label}: loaded, but hist_td (TOSD) has no export_date — "
+            f"cannot anchor a derive date. Load a TOSD export first.", label)
+    else:
+        log.info("rebuilding derived tables for anchor %s ...", derive_dt)
+        try:
+            with session_scope() as s2:
+                status = derive_all(s2, derive_dt).get("cascade_status")
+            problem = _worse(problem, status)
+        except BaseException as e:
+            derive_error = str(e)
+            problem = "failed"
+            log.exception("derive_all failed for %s (continuing)", derive_dt)
 
     # --- Automatic forward re-derive --------------------------------------
     # A file whose rows land on an OLD snapshot date can invalidate every
@@ -606,8 +626,7 @@ def load_one_file(file_path: str, file_type: Optional[str] = None,
     # file_dt. No-op for a normal current-day load (nothing is derived past
     # file_dt); only does real work on backfills / out-of-order loads.
     # Runs only when the main derive succeeded and new rows were inserted.
-    if (do_derive and derive_dt is not None and derive_error is None
-            and 'ins' in locals() and ins > 0):
+    if derive_dt is not None and derive_error is None and had_rows:
         try:
             with session_scope() as s3:
                 forward_dates = [
@@ -623,12 +642,15 @@ def load_one_file(file_path: str, file_type: Optional[str] = None,
                     log.info("forward re-derive: %s (%d/%d)", fwd, i, len(forward_dates))
                     try:
                         with session_scope() as s4:
-                            derive_all(s4, fwd)
+                            status = derive_all(s4, fwd).get("cascade_status")
+                        problem = _worse(problem, status)
                     except BaseException:
+                        problem = "failed"
                         log.exception("forward re-derive: derive_all failed for %s "
                                       "(continuing with remaining dates)", fwd)
                 log.info("forward re-derive: done (%d date(s))", len(forward_dates))
         except BaseException:
+            problem = "failed"
             log.exception("forward re-derive: block failed (continuing)")
 
     # TOS watchlist file generation (2026-08-19, user-directed): "i load TOS
@@ -644,7 +666,8 @@ def load_one_file(file_path: str, file_type: Optional[str] = None,
     # files() reads the anchor fresh each call, so firing 2-3x in one batch
     # is harmless, just redundant. Wrapped in try/except -- must never break
     # the load path for any file type, TOS or otherwise.
-    if do_derive and derive_error is None and ft.upper() in ('TOSD', 'TOSL', 'TOSW'):
+    ft = "/".join(sorted(file_types))
+    if derive_error is None and file_types & {'TOSD', 'TOSL', 'TOSW'}:
         try:
             from etl.generate_watchlist_files import generate_watchlist_files
             with session_scope() as s5:
@@ -687,14 +710,14 @@ def load_one_file(file_path: str, file_type: Optional[str] = None,
 
     # TASK_152: a TOSL load is a price pull -- compare the night plan with the
     # newer prices and save the live check. Never raises.
-    if do_derive and derive_error is None and ft.upper() == 'TOSL':
+    if derive_error is None and 'TOSL' in file_types:
         try:
             from etl.derive_live_advice import run_live_check_safe
             run_live_check_safe()
         except BaseException:
             log.exception("live advice check failed after TOSL load (continuing)")
 
-    return {"status": "loaded", "rows_inserted": ins if 'ins' in locals() else 0}
+    return problem
 
 
 def main() -> int:

@@ -51,8 +51,10 @@ from watchdog.observers import Observer
 
 from config.settings import settings
 from etl.db import session_scope
-from etl.etl_load import load_one_file
+from etl.etl_load import infer_file_type, load_one_file, run_recalc
 from etl.market_date import close_time, is_trading_day
+from etl.warnings import add_warning
+from etl import recalc_pending
 
 from etl._logging import setup_logging
 setup_logging()
@@ -322,6 +324,40 @@ def _wait_until_readable(path: Path, max_wait: float = 60.0) -> bool:
         return False
 
 
+def _pending() -> recalc_pending.Pending:
+    return recalc_pending.Pending(Path(settings.etl_working_dir) / "scheduler_recalc_pending.json")
+
+
+def _load_deferred(abs_path: str, name: str) -> dict:
+    """Load one file without recalculating, noting that a recalculation is owed."""
+    with recalc_pending.LOCK:
+        pending = _pending()
+        pending.begin(name, infer_file_type(name))
+        result = None
+        try:
+            result = load_one_file(abs_path, defer_recalc=True)
+        finally:
+            pending.end(name, result)
+    return result
+
+
+def _recalc_warning(message: str | None) -> None:
+    try:
+        with session_scope() as s:
+            s.execute(text("DELETE FROM meta_warning WHERE screen = 'ingest' AND code = 'recalc_pending'"))
+            if message:
+                add_warning(s, "ingest", message, code="recalc_pending")
+    except Exception:
+        log.exception("could not update the recalculation warning")
+
+
+def maybe_run_recalc(force: bool = False) -> None:
+    """One recalculation for all the files loaded since the last successful one."""
+    recalc_pending.run_if_due(
+        _pending(), lambda types, had_rows: run_recalc(types, had_rows, "batch"),
+        _recalc_warning, force=force)
+
+
 def quiesce_then_load(path: Path) -> None:
     """Wait for the file to stop changing, then process it. Bulletproofed —
     no error in any sub-step can take down the scheduler."""
@@ -398,7 +434,7 @@ def quiesce_then_load(path: Path) -> None:
 
         _lifecycle(f"qtl: about to call load_one_file({path.name})")
         try:
-            result = load_one_file(abs_path)
+            result = _load_deferred(abs_path, path.name)
             _lifecycle(f"qtl: load_one_file returned: status={result.get('status') if isinstance(result, dict) else type(result).__name__}")
             try:
                 if isinstance(result, dict) and result.get("status") == "error":
@@ -1442,6 +1478,12 @@ def main() -> int:
         except BaseException:
             _lifecycle("scan_initial raised BaseException — continuing anyway")
 
+    # One recalculation for the whole scan, plus any left owed by the last run.
+    try:
+        maybe_run_recalc(force=True)
+    except Exception:
+        log.exception("recalculation after startup scan failed (continuing)")
+
     # NOW it is safe to start the watchdog.
     if observer is not None:
         for p in paths:
@@ -1473,6 +1515,10 @@ def main() -> int:
                 stop_flag_path.unlink(missing_ok=True)
                 observer.stop()
                 break
+            try:
+                maybe_run_recalc()
+            except Exception:
+                log.exception("maybe_run_recalc failed (continuing)")
             if not args.no_nightly and tick % 60 == 0:
                 try:
                     maybe_run_nightly(nightly_state_path)
