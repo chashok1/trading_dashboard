@@ -1223,3 +1223,7 @@ Its "Remove it" link deletes today's Done(s) for that stock and account (`DELETE
 **Held includes today's Done (2026-12-22):** card header / bars / amounts and the grid's held figure and held totals add
 acct-room `done_buy` / `done_sell` (what the positions file does not show yet, `plan_check.done_pending`), marked with a dot.
 Display only: calls, suggested amounts and over-Max flags still come from the file.
+
+**Expand / collapse (2026-12-22):** icons in the first column header (all sections) and on each account's first header line
+(that account; plus 'only this'). Alt+click a section header = same for that kind everywhere. Choices are kept in
+`sessionStorage.actSecOpen` across refreshes. `web/actionable.js::_secApply`.

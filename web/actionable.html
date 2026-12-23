@@ -1158,6 +1158,7 @@
 
     /* TASK 61: RVOL magnitude circle */
     .rvol-cell { text-align: center; padding: 2px 4px; line-height: 0; }
+      .sec-all-btn { display:inline-block; margin:0; border:0; background:none; color:#334155; font-size:12px; line-height:14px; padding:0; width:13px; cursor:pointer; vertical-align:middle; }
   </style>
 </head>
 <body class="act-page">
@@ -1573,7 +1574,7 @@
         <table class="act-grid" id="actGrid">
           <thead>
             <tr>
-              <th data-col="bulk" style="width:30px;min-width:30px;" title="Rows below show: the ✓ button (Done / Skip / Hide this stock, with an amount), 🔭 long-term conviction note, 🔔 watch."></th>
+              <th data-col="bulk" style="width:42px;min-width:42px;white-space:nowrap;padding-left:1px;padding-right:1px;"><button type="button" class="sec-all-btn" data-secmode="expand" title="Expand all">&#8862;</button><button type="button" class="sec-all-btn" data-secmode="collapse" title="Collapse all">&#8863;</button><button type="button" class="sec-all-btn" data-secmode="actions" title="Actions only: open sells, buys and new adds; close the rest">&#9889;</button></th>
               <th data-col="h" style="width:18px;min-width:18px;" title="H = row is hidden by the default filter (hover cell for reason)">H</th>
               <th data-col="chg" class="num sortable" data-key="pct_change" data-type="num" style="width:112px;min-width:112px;">%CHG</th>
               <th data-col="sym" class="sortable" data-key="tos_symbol" data-type="str" style="width:68px;min-width:68px;">Symbol</th>
@@ -1831,7 +1832,7 @@
   <script src="/static/actionable_pops.js?v=20261218d"></script>
   <script src="/static/actionable_layout.js?v=20261217d"></script>
   <script src="/static/position_bars.js?v=20261222d"></script>
-  <script src="/static/actionable.js?v=20261222y"></script>
+  <script src="/static/actionable.js?v=20261222z"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261126a" defer></script>
   <script src="/static/today_strip.js?v=20261218a" defer></script>

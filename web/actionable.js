@@ -84,7 +84,7 @@ const state = {
                           // -> Add quad radio buttons similiar to the ones in Universe
                           // screen" -- 2026-09-09.
   },
-  secOpen: {},               // 2026-11-29: section open/closed choices, by group key
+  secOpen: _loadSecOpen(),   // 2026-11-29: section open/closed choices, by group key (kept across page refreshes in this tab)
   unrated: [],               // holdings with no row (e.g. mutual funds), from /api/actionable/unrated
   acctHeader: {},            // per account: cash, plan limits and planned trades, from /api/builder/header
   acctChange: {},            // per account: today's change in $, from /api/portfolio/summary
@@ -5588,10 +5588,11 @@ function renderGrid() {
     for (const g of sec.groups) {
       const open = _groupOpen(g.key, sec.key);
       let summary = '';
+      const first = sec.key !== 'new' && !summed.has(g.title);      // the account's first header line
       if (sec.key !== 'new' && !summed.has(g.title)) {
         summary = _acctHeaderHtml(g.title); summed.add(g.title);
       }
-      tb.appendChild(_groupRowEl(g, sec.key, open, summary));
+      tb.appendChild(_groupRowEl(g, sec.key, open, summary, first));
       if (!open) continue;
       for (const item of g.items) {
         tb.appendChild(_buildRowEl(item.row, { section: sec.key, account: item.account, warn: item.warn, other: item.other,
@@ -5641,7 +5642,38 @@ function _fitSourcesCol() {
 // wins until the Acct choice changes (_resetHoldToggles).
 function _resetHoldToggles() {
   for (const k of Object.keys(state.secOpen)) if (k.startsWith('hold:')) delete state.secOpen[k];
+  _saveSecOpen();
 }
+
+// 2026-12-22, user: expand / collapse icons for everything (first column header) and per account (its first header line).
+// The choice is kept for this tab, so the automatic page refresh does not undo it.
+function _loadSecOpen() {
+  try { return JSON.parse(sessionStorage.getItem('actSecOpen')) || {}; } catch (e) { return {}; }
+}
+function _saveSecOpen() {
+  try { sessionStorage.setItem('actSecOpen', JSON.stringify(state.secOpen)); } catch (e) {}
+}
+const _SEC_ICONS = [['expand', '&#8862;', 'Expand all'], ['collapse', '&#8863;', 'Collapse all'],
+  ['actions', '&#9889;', 'Actions only: open sells, buys and new adds; close the rest'], ['only', '&#9678;', 'Only this account']];
+// mode = expand | collapse | actions | only; account = one account's sections, '' = every section ('only' needs an account).
+function _secApply(mode, account) {
+  for (const sec of state.lastSections || []) {
+    for (const g of sec.groups) {
+      const mine = sec.key !== 'new' && g.title === account;
+      if (account && mode !== 'only' && !mine) continue;
+      state.secOpen[g.key] = mode === 'expand' ? true : mode === 'collapse' ? false
+        : mode === 'only' ? mine : (sec.key === 'act' || sec.key === 'new');
+    }
+  }
+  _saveSecOpen();
+  renderGrid();
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('[data-secmode]');
+  if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  _secApply(b.dataset.secmode, b.dataset.secacct || '');
+}, true);
 
 function _groupOpen(key, section) {
   if (state.secOpen[key] !== undefined) return state.secOpen[key];
@@ -5667,7 +5699,7 @@ function _bandRowEl(html, cssText) {
 }
 
 // Clickable header of one account (or of New adds) with its counts.
-function _groupRowEl(g, section, open, summary) {
+function _groupRowEl(g, section, open, summary, first) {
   const count = side => g.items.filter(i => i.side === side).length;
   let counts;
   if (section === 'act' || section === 'zero' || section === 'done') {
@@ -5680,6 +5712,10 @@ function _groupRowEl(g, section, open, summary) {
   } else {
     counts = String(g.items.length + g.unrated.length);
   }
+  const icons = !first ? '' : _SEC_ICONS.map(([m, ic, tip]) => `<button type="button" data-secmode="${m}" data-secacct="${escapeHtml(g.title)}" `
+    + `title="${tip}${m === 'only' ? '' : ' (' + escapeHtml(g.title) + ')'}" style="flex:none;cursor:pointer;border:1px solid #cbd5e1;background:#fff;`
+    + `border-radius:3px;font-size:11px;padding:0 5px;margin-left:3px;">${ic}</button>`).join('');
+  const right = section === 'done' || first;                 // something already pushed the copy button right
   const tr = _bandRowEl(
     // width:0 + min-width:100% keeps a long header line from widening the table
     `<div style="display:flex;align-items:center;width:0;min-width:100%;"><span style="flex:none;">`
@@ -5687,7 +5723,8 @@ function _groupRowEl(g, section, open, summary) {
     + `${escapeHtml(g.title)}${section === 'hold' ? ' holds' : section === 'zero' ? ' &ndash; nothing to do' : section === 'done' ? ' &ndash; actioned' : ''} <span style="font-weight:400;color:#64748b;">(${counts})</span></span>`
     + (summary || '')
     + (section === 'done' ? `<a href="#" class="grp-inline-link" style="flex:none;margin-left:auto;margin-right:10px;font-weight:600;color:#2563eb;">${g.inline ? 'Move back to actioned' : 'Show in main list'}</a>` : '')
-    + `<button type="button" class="grp-copy-btn" style="flex:none;margin-left:${section === 'done' ? '0' : 'auto'};cursor:pointer;border:1px solid #cbd5e1;`
+    + (first ? `<span style="flex:none;display:inline-flex;margin-left:${section === 'done' ? '0' : 'auto'};margin-right:8px;">${icons}</span>` : '')
+    + `<button type="button" class="grp-copy-btn" style="flex:none;margin-left:${right ? '0' : 'auto'};cursor:pointer;border:1px solid #cbd5e1;`
     + `background:#fff;border-radius:3px;font-size:11px;padding:0 5px;" title="Copy the symbols in this section">&#10697;</button></div>`,
     'padding:5px 10px;font-size:11px;font-weight:700;color:#1e293b;cursor:pointer;background:#f1f5f9;'
     + 'border-bottom:1px solid #e2e8f0;');
@@ -5708,9 +5745,16 @@ function _groupRowEl(g, section, open, summary) {
     const show = !g.inline;
     state.doneInline[g.title] = show;
     if (show) for (const i of g.all) state.secOpen[(i.side === 'hold' ? 'hold:' : 'act:') + g.title] = true;   // open where they land
+    _saveSecOpen();
     renderGrid();
   });
-  tr.addEventListener('click', () => { if (g.inline) return; state.secOpen[g.key] = !open; renderGrid(); });
+  tr.addEventListener('click', ev => {
+    if (g.inline) return;
+    if (ev.altKey) {                        // Alt+click: the same for this kind of section in every account
+      for (const sec of state.lastSections || []) if (sec.key === section) for (const x of sec.groups) state.secOpen[x.key] = !open;
+    } else state.secOpen[g.key] = !open;
+    _saveSecOpen(); renderGrid();
+  });
   return tr;
 }
 
