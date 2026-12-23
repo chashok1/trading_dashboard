@@ -6183,11 +6183,12 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
       if (trading) {
         const amt = _acctTradeAmt(a, fc.side);
         const sh = shTxt(amt, acct, fc.side.toUpperCase());
-        head += (sh ? ' &nbsp;' + sh : '') + ' &nbsp;' + _planUsd(amt);
+        head += '<span id="rapCallAmt">' + (sh ? ' &nbsp;' + sh : '') + ' &nbsp;' + _planUsd(amt) + '</span>';
         if (!amt) tail = '<div class="rap-why">' + escapeHtml(_zeroWhy(a, fc.side)) + '</div>';     // the reason on its own line
       }
     }
-    return head + ' <span id="rapAfter" style="font-weight:700;white-space:nowrap;"></span>' + tail;
+    return head + ' <span id="rapAfter" style="font-weight:700;white-space:nowrap;"></span>' + tail
+      + '<div id="rapAsk" style="font-size:12px;line-height:1.3;color:#475569;"></div>';
   };
   // 2026-12-16, user: the card says what to do and why.
   const todayLine = acct => _todayLineFor(sym, acct);
@@ -6264,16 +6265,16 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const sug = trim && act === trim.act ? trim.amt : size && fc.side === side.toLowerCase() ? _acctTradeAmt(size, fc.side) : 0;
     const planLeft = x && acct === picked ? Number(side === 'BUY' ? x.planned : x.planned_sell) || 0 : 0;
     const own = actAmt(act, acct);
-    let amt = own == null ? planLeft : own, why = '';
-    if (own > 0 && planLeft > 0 && planLeft < amt) { amt = planLeft; why = 'the plan has only ' + _planUsd(planLeft) + ' left'; }
+    let amt = own == null ? planLeft : own, why = '', limit = '';
+    if (own > 0 && planLeft > 0 && planLeft < amt) { amt = planLeft; why = 'the plan has only ' + _planUsd(planLeft) + ' left'; limit = 'your plan has only ' + _planUsd(planLeft); }
     // 2026-12-16, user: with no room ($500 or less) the box keeps the call's amount, as the grid does, and says so
     let noRoom = '';
     if (own > 0 && side === 'BUY' && x && acct === picked && x.max != null && x.max < amt) {
-      const limit = x.binding ? ' (' + x.binding + ')' : '';
-      if (x.max <= 500) noRoom = 'Your plan has no room for this buy' + limit + '.';
-      else { amt = x.max; why = 'room is ' + _planUsd(x.max) + limit; }
+      const tag = x.binding ? ' (' + x.binding + ')' : '';
+      if (x.max <= 500) noRoom = 'Your plan has no room for this buy' + tag + '.';
+      else { amt = x.max; why = 'room is ' + _planUsd(x.max) + tag; limit = 'your plan has room for only ' + _planUsd(x.max); }
     }
-    return { sug, amt, note: noRoom ? noRoom : why ? 'Filled with ' + _planUsd(amt) + ' because ' + why + '.' : trim && act === trim.act ? "Filled with the sell that Today's actions suggests." : '' };
+    return { sug, amt, limit, note: noRoom ? noRoom : why ? 'Filled with ' + _planUsd(amt) + ' because ' + why + '.' : trim && act === trim.act ? "Filled with the sell that Today's actions suggests." : '' };
   };
   const first = fill(act0, defAcct);
   // The session day, which the Snooze button uses as "today".
@@ -6335,6 +6336,29 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   };
   let againArmed = false;
   const doneBtnLabel = again => { const b = $('fcDoneBtn'); if (b) b.innerHTML = again ? 'Done again?' : '&#10003; Done'; };
+  // 2026-12-23, user: the amount on the call line and the total after it are always the same trade. When the boxes hold another
+  // action than the call's, the line keeps the call's amount and the other trade is written under it.
+  const showCallLine = acct => {
+    const side = sideOf(actSel.value), typed = amtNum(), sz = sizeOf(acct), trading = fc.side === 'buy' || fc.side === 'sell';
+    const asks = trading && sz && sz.computed !== false ? _acctTradeAmt(sz, fc.side) : 0;
+    const match = asks > 0 && typed > 0 && (actSel.value === callAct || actSel.value === (fc.side === 'buy' ? 'CBUY' : 'CSELL'));
+    const total = !trading || match ? afterLine(acct, side, typed) : '';
+    const amtEl = $('rapCallAmt'), afterEl = $('rapAfter'), askEl = $('rapAsk');
+    if (amtEl && asks > 0) {
+      const n = Number(sharesBox.value), sh = match ? (n > 0 ? n.toLocaleString() + ' sh' : '') : shTxt(asks, acct, fc.side.toUpperCase());
+      amtEl.innerHTML = (sh ? ' &nbsp;' + sh : '') + ' &nbsp;' + _planUsd(match ? typed : asks);
+    }
+    if (afterEl) afterEl.textContent = total;
+    if (!askEl) return;
+    let ask = '';
+    if (match && _planUsd(typed) !== _planUsd(asks)) {
+      const f = fill(actSel.value, acct);
+      ask = 'Call asks ' + _planUsd(asks) + (f.limit && _planUsd(f.amt) === _planUsd(typed) ? '; ' + f.limit : '');
+    } else if (trading && !match && typed > 0) {
+      ask = (ACTS.find(o => o[0] === actSel.value) || ['', ''])[1] + ' ' + _planUsd(typed) + ' ' + afterLine(acct, side, typed);
+    }
+    askEl.textContent = ask;
+  };
   // 2026-12-22, user: bars for this stock (Min / Max / planned), its sector and its asset class (web/position_bars.js)
   const showBars = () => {
     const el = document.getElementById('rapBars'); if (!el) return;
@@ -6350,8 +6374,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
       if (link) link.onclick = e => { e.preventDefault(); _removeDone(sym, acct); };
     }
     againArmed = false; doneBtnLabel(false);                      // anything changed on the card: ask again
-    const afterEl = document.getElementById('rapAfter');          // 2026-12-22, user: the total after the trade ends the call line
-    if (afterEl) afterEl.textContent = afterLine(acct, sideOf(actSel.value), amtNum());
+    showCallLine(acct);
     el.innerHTML = positionBarsHtml({ acct, sym, side: sideOf(actSel.value), amt: amtNum(), size: sizeOf(acct), room });
     if (!acct || room || barsAsked.has(acct)) return;                // this account's plan figures are not loaded yet: fetch once
     barsAsked.add(acct);
@@ -6693,7 +6716,33 @@ function _focusOpen(l) {
   const names = l.account ? [l.account] : _pickedAccountShort() ? [_pickedAccountShort()] : Array.from(_focusAcctSet());
   return !(names.length ? names : Object.keys(by)).some(n => by[n]);
 }
+// 2026-12-23, user: two ways in. The Focus button (and a row's Done button): only the actionable stocks. The All button: every
+// stock in the grid, top to bottom, whatever the call, planned buys and Done ones too.
+function _focusMode() { return state.focusMode === 'all' ? 'all' : 'todo'; }
+// The All list is fixed when it starts, so marking a stock Done does not reshuffle it.
+function _focusAllLines() {
+  if (!state.focusAll) {
+    const set = _focusAcctSet(), seen = new Set();
+    state.focusAll = (state.lastSections || []).flatMap(x => x.groups.flatMap(g => g.items)).filter(i => {
+      if (i.account) { if (set.size && !set.has(i.account)) return false; }
+      else if (seen.has(i.row.tos_symbol) || (set.size && !_buyFor(i.row, set) && !_newAddFor(i.row, set))) return false;   // a New add already listed under an account
+      seen.add(i.row.tos_symbol);
+      return true;
+    }).map(i => ({ sym: i.row.tos_symbol, account: i.account || '' }));
+  }
+  const bySym = new Map(state.allRows.map(r => [r.tos_symbol, r]));
+  return state.focusAll.filter(l => bySym.has(l.sym)).map(l => ({ row: bySym.get(l.sym), account: l.account }));
+}
+function _focusIndexOf(sym, account) { return _focusLines().findIndex(l => l.row.tos_symbol === sym && l.account === account); }
+// Point the All list at this stock. One the list does not have (an unticked account's row) is put first.
+function _focusAllAt(sym, account) {
+  let i = _focusIndexOf(sym, account);
+  if (i < 0) i = _focusLines().findIndex(l => l.row.tos_symbol === sym);
+  if (i < 0) { state.focusAll.unshift({ sym, account }); i = 0; }
+  state.focusIdx = i;
+}
 function _focusLines() {
+  if (_focusMode() === 'all') return _focusAllLines();
   const set = _focusAcctSet(), seen = new Set();
   const at = state.focusStart;                              // the row whose Done button opened the card is always in the list
   return state.gridLines.filter(l => {
@@ -6721,13 +6770,14 @@ document.addEventListener('click', (e) => {
   try { localStorage.setItem('actFocusAccts', JSON.stringify(Array.from(set))); } catch (_) { /* optional */ }
   state.focusIdx = 0;
   state.focusStart = null;
+  state.focusAll = null;
   _renderFocusCard();
 });
-
 function openFocusMode(sym, acct) {
   // 2026-12-17, user: from a row's Done button the card starts on that row; from the Focus button, at the top
   state.focusStart = null;
   state.focusIdx = 0;
+  state.focusAll = null;
   state.focusFromRow = typeof sym === 'string';          // 2026-12-22, user: no "All done" message for a card opened from a row
   if (typeof sym === 'string') {
     let line = state.gridLines.find(l => l.row.tos_symbol === sym && l.account === (acct || '')) || state.gridLines.find(l => l.row.tos_symbol === sym);
@@ -6736,7 +6786,8 @@ function openFocusMode(sym, acct) {
     if (row) { line = { row, account: acct || '', act: false }; state.gridLines.push(line); }
     if (line) {
       state.focusStart = { sym, acct: line.account };
-      state.focusIdx = Math.max(0, _focusLines().indexOf(line));
+      if (_focusMode() === 'all') _focusAllAt(sym, line.account);
+      else state.focusIdx = Math.max(0, _focusLines().indexOf(line));
     }
   }
   $('fcUndoBtn').disabled = !state.undoStack.length;
@@ -6746,16 +6797,6 @@ function openFocusMode(sym, acct) {
 
 // 2026-12-14, user: Focus mode is two panels -- the Done card on the left, the stock's Action popup on the right. The grid's
 // own popup box (#sourcePop) is moved into the backdrop, so the popup's chart / money-table loaders find it as usual.
-// 2026-12-23, user: the Done card is as tall as the Action popup beside it (the popup sizes itself to its content, and
-// grows as its notes and charts load). Side by side only; wrapped below on a narrow window the card keeps its own height.
-let _focusSizer = null;
-function _matchFocusHeight() {
-  const pop = $('sourcePop'), card = $('focusBackdrop') && $('focusBackdrop').querySelector('.focus-card');
-  if (!card) return;
-  const beside = pop && pop.classList.contains('focus-side') && pop.parentElement === $('focusBackdrop') && pop.offsetHeight > 0
-    && pop.offsetLeft >= card.offsetLeft + card.offsetWidth;
-  card.style.height = beside ? pop.offsetHeight + 'px' : '';
-}
 function _showFocusSide(row, into) {
   const pop = $('sourcePop');
   if (!pop) return;
@@ -6767,8 +6808,6 @@ function _showFocusSide(row, into) {
   const v2 = _actionPopV2Enabled();
   pop.innerHTML = v2 ? _buildActionPopHtmlV2(row) : _buildActionPopHtml(row);
   pop.scrollTop = 0;
-  if (!_focusSizer && window.ResizeObserver) { _focusSizer = new ResizeObserver(_matchFocusHeight); _focusSizer.observe(pop); }
-  _matchFocusHeight();
   if (v2) {
     _actpopLoadNotes(row.tos_symbol);
     if (typeof _actpopAlignStopBanner === 'function') _actpopAlignStopBanner();
@@ -6965,12 +7004,12 @@ function _renderFocusCard() {
   const lines = _focusLines();
   _renderFocusAccts();
   if (!lines.length) {
-    if (_focusAcctSet().size && state.actionLines.some(_focusOpen)) {      // rows exist, just not for the ticked accounts: stay open so the ticks can change
+    if (_focusMode() === 'all' || (_focusAcctSet().size && state.actionLines.some(_focusOpen))) {      // rows exist, just not for the ticked accounts: stay open so the ticks can change
       $('fcProg').textContent = '0 of 0';
       $('fcSym').textContent = '—';
       $('fcNotes').innerHTML = '';
       $('fcPrior').textContent = '';
-      $('fcForm').innerHTML = '<div style="padding:18px 0;color:#64748b;">No stocks held in the ticked accounts.</div>';
+      $('fcForm').innerHTML = '<div style="padding:18px 0;color:#64748b;">' + (_focusMode() === 'all' ? 'No grid stocks for' : 'No stocks held in') + ' the ticked accounts.</div>';
       state.focusForm = null;
       const pop = $('sourcePop'); if (pop && pop.classList.contains('focus-side')) pop.style.display = 'none';
       return;
@@ -6981,12 +7020,16 @@ function _renderFocusCard() {
   }
   if (state.focusIdx >= lines.length) state.focusIdx = lines.length - 1;
   const line = lines[state.focusIdx], r = line.row;
-  $('fcProg').textContent = `${state.focusIdx + 1} of ${lines.length}`;
+  $('fcProg').textContent = `${state.focusIdx + 1} of ${lines.length}` + (_focusMode() === 'all' ? ' \u00b7 all stocks' : '');
   _renderFocusNotes();
   // 2026-12-14, user: the card carries the Done popup's own fields (call, action, amount, account), no second popup.
   const side = finalCall(r).side;
   state.focusForm = _openRowActPopup(r.tos_symbol, line.account || (ActLayout.heldAccounts(r).length ? _focusAccountFor(r, side) : ''), () => {
     state.focusStart = null;                        // actioned: it now follows the normal Focus rules
+    if (_focusMode() === 'all') {                   // the line stays in the All list, so step past it
+      const at = _focusIndexOf(r.tos_symbol, line.account);
+      if (at >= 0) state.focusIdx = at + 1;
+    }
     state.focusIdx = Math.max(0, Math.min(state.focusIdx, _focusLines().length - 1));
     _renderFocusCard();
   }, $('fcForm'));
@@ -6995,12 +7038,25 @@ function _renderFocusCard() {
 }
 
 // 2026-12-16, user: the grid behind Focus scrolls to the card's row and marks it.
+// 2026-12-23, user: the row must be visible, so a closed section holding it is opened.
 function _showFocusRow(sym, acct) {
   _clearFocusRow();
   if (!sym) return;
-  const rows = Array.from($('actBody').querySelectorAll('tr[data-sym]')).filter(t => t.dataset.sym === sym);
-  const tr = rows.find(t => t.dataset.acct === acct) || rows[0];
-  if (!tr) return;                                   // its section is closed: nothing to scroll to
+  const find = () => Array.from($('actBody').querySelectorAll('tr[data-sym]')).filter(t => t.dataset.sym === sym);
+  let rows = find();
+  if (!rows.some(t => (t.dataset.acct || '') === acct)) {
+    const closed = (state.lastSections || []).flatMap(s => s.groups.map(g => ({ s, g })))
+      .find(x => !_groupOpen(x.g.key, x.s.key) && x.g.items.some(i => i.row.tos_symbol === sym && (i.account || '') === acct));
+    if (closed) {
+      state.secOpen[closed.g.key] = true;
+      const keep = state.gridLines;      // renderGrid rebuilds it; keep the line a row's Done button added
+      renderGrid();
+      state.gridLines = keep;
+      rows = find();
+    }
+  }
+  const tr = rows.find(t => (t.dataset.acct || '') === acct) || rows[0];
+  if (!tr) return;
   tr.classList.add('row-focus-now');
   tr.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
@@ -8770,11 +8826,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   // kept — Focus Mode (focusAdvance) still calls it.
   $('actBody').addEventListener('click', (e) => {
     const rab = e.target.closest('.row-act-btn');
-    if (rab) { e.stopPropagation(); openFocusMode(rab.dataset.sym, rab.dataset.acct); return; }
+    if (rab) { e.stopPropagation(); state.focusMode = 'todo'; openFocusMode(rab.dataset.sym, rab.dataset.acct); return; }
   });
 
   // Focus mode
-  $('focusModeBtn').addEventListener('click', openFocusMode);
+  const openFocusAs = mode => { state.focusMode = mode; openFocusMode(); };   // Focus = actionable only, All = every grid stock
+  $('focusModeBtn').addEventListener('click', () => openFocusAs('todo'));
+  $('focusAllBtn').addEventListener('click', () => openFocusAs('all'));
   $('fcX').addEventListener('click', closeFocusMode);
   $('fcDoneBtn').addEventListener('click', () => focusAdvance('DONE'));
   $('fcUndoBtn').addEventListener('click', focusUndo);

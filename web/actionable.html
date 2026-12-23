@@ -1090,7 +1090,7 @@
     /* 2026-12-15, user: narrower Done card, and both panels sit towards the right side of the screen. */
     .focus-backdrop { flex-wrap: wrap; gap: 16px; padding: 16px; overflow-y: auto; align-content: safe center; justify-content: flex-end; }
     .focus-backdrop .focus-card { flex: 0 0 auto; }
-    #sourcePop.focus-side { position: static; flex: 0 0 auto; max-width: 100%; max-height: calc(100vh - 32px); box-sizing: border-box; overflow: auto;   /* the card takes this popup's height (_matchFocusHeight) */
+    #sourcePop.focus-side { position: static; flex: 0 0 auto; max-width: 100%; max-height: calc(100vh - 32px); box-sizing: border-box; overflow: auto;   /* sizes to its content; the Done card keeps its own fixed height */
       pointer-events: auto; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); text-align: left; }
     #sourcePop.focus-side [data-actpop-close] { display: none; }
     .focus-card {
@@ -1429,12 +1429,13 @@
           <!-- More filters toggle: Conv / P(up20d) / Agree — see .act-toolbar-more below -->
           <button id="moreFiltersBtn" class="btn-icon" title="More filters — Conviction, P(up20d) minimum, Agreement class">More ▾</button>
           <!-- Focus + Export CSV + Clear filters — lives with the filters -->
-          <button id="focusModeBtn" class="btn-icon btn-icon-sm" data-tip="Focus Mode" title="Focus mode">
+          <button id="focusModeBtn" class="btn-icon btn-icon-sm" data-tip="Focus: actionable" title="Focus mode through the actionable stocks only">
             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3"/>
               <path d="M2 12C4.5 6.5 9 3 12 3s7.5 3.5 10 9c-2.5 5.5-7 9-10 9S4.5 17.5 2 12z"/>
             </svg>
           </button>
+          <button id="focusAllBtn" class="btn-icon btn-icon-sm" data-tip="Focus: all stocks" title="Focus mode through every stock in the grid, whatever the call" style="font-size:11px;font-weight:600;">All</button>
           <button id="copySymbolsBtn" class="btn-icon btn-icon-sm" data-tip="Copy Symbols" title="Copy visible symbols (comma-separated)">
             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="9" y="9" width="13" height="13" rx="2"/>
@@ -1836,7 +1837,7 @@
   <script src="/static/actionable_layout.js?v=20261217d"></script>
   <script src="/static/position_bars.js?v=20261222d"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261224q"></script>
+  <script src="/static/actionable.js?v=20261224x"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261223a" defer></script>
   <script src="/static/today_strip.js?v=20261223b" defer></script>
