@@ -3139,7 +3139,7 @@ function _pvvAgreementIcon(row, fcSide) {
 // moved at least 0.5%. 1 today vs the 20-day average, 2 the week (5-day average volume vs the 20 days before), 3 today vs the
 // previous 5 days. Amber = price up on lower volume or down on higher volume; the other two are green (user's colours).
 // Display only -- never changes the PVV signal or the Final Call.
-function _fadingVolHtml(row) {
+function _fadingVolHtml(row, words) {   // words = the Action popup's own [when, lower, higher] per line
   const det = row.pvv_detail || {}, t = det.today || {}, w = det.d5 || {};
   const checks = [       // when, price change, volume change, words for lower volume, for higher, hover text
     ['Today', t.p_roc, t.v_roc, 'volume light', 'volume heavy', 'Today against its 20-day average volume'],
@@ -3148,11 +3148,17 @@ function _fadingVolHtml(row) {
   ];
   const pct = v => (v == null ? 'n/a' : (v > 0 ? '+' : '') + (Number(v) * 100).toFixed(1) + '%');
   const lines = [], tip = [];
-  for (const [when, p, v, lower, higher, what] of checks) {
+  for (const [i, [gridWhen, p, v, gridLower, gridHigher, what]] of checks.entries()) {
+    const [when, lower, higher] = words ? words[i] : [gridWhen, gridLower, gridHigher];
     tip.push(what + ': price ' + pct(p) + ', volume ' + pct(v));
     if (p == null || v == null || Math.abs(p) < 0.005 || Math.abs(v) < 0.10) continue;
     const up = p > 0, less = v < 0;
-    lines.push('<div style="color:' + (up === less ? '#b45309' : '#15803d') + ';">' + (up ? '\u25B2 ' : '\u25BC ') + when + ': ' + (up ? 'up' : 'down') + ', ' + (less ? lower : higher) + '</div>');
+    const tone = 'color:' + (up === less ? '#b45309' : '#15803d') + ';';
+    const mark = '<span style="' + tone + '">', arrow = mark + (up ? '\u25B2' : '\u25BC') + '</span> ';
+    const rest = (up ? 'up' : 'down') + ', ' + (less ? lower : higher);
+    // arrow and result coloured, the heading words plain; the popup puts the result on a second line
+    lines.push(words ? '<div>' + arrow + when + ':<div style="padding-left:12px;' + tone + '">' + rest + '</div></div>'
+      : '<div>' + arrow + when + ': ' + mark + rest + '</span></div>');
   }
   if (!lines.length) return '';
   tip.push('Information only: the call does not change');
@@ -5842,6 +5848,7 @@ function _rowEl(r, ctx) {
       ? '<div style="font-size:9px;color:#94a3b8;white-space:nowrap;" title="Nobody holds it and it did not pass the New add tests">not a new add</div>'
       : '';
     const warn = ctx && ctx.warn;
+    if (ctx && ctx.account) (r._todayWarn = r._todayWarn || {})[ctx.account] = warn || null;   // read by the Action popup
     const warnHtml = warn
       ? `<div style="font-size:9px;font-weight:700;color:#b45309;cursor:help;white-space:nowrap;" title="${escapeHtml(
           '• Today\'s actions' + (warn.listedOn ? ' (' + warn.listedOn + ' list)' : '') + ' says something else\n• ' + warn.text)}">`
@@ -5862,15 +5869,7 @@ function _rowEl(r, ctx) {
     // TASK_132: BB-vs-RR band drift flag (drv_bb_rr_gap) — shows only when
     // the rolling 20d median APE has crossed WARN/ALERT; see
     // docs/tos_rr_calibration.md "Ongoing monitoring".
-    const _bbDrift = r.bb_rr_drift_flag;
-    const _bbDriftLine = (() => {
-      if (!_bbDrift) return '';
-      const fmtPct = v => v != null ? Number(v).toFixed(2) + '%' : 'n/a';
-      const title = `BB vs RR band drift (20d median APE) — Top ${fmtPct(r.bb_rr_ape_top_med20)}, `
-        + `Bottom ${fmtPct(r.bb_rr_ape_bottom_med20)} — recalibrate: python -m etl.calibrate_tos_rr`;
-      const color = _bbDrift === 'ALERT' ? '#ef4444' : '#f59e0b';
-      return `<div style="white-space:nowrap;color:${color};font-weight:700;" title="${escapeHtml(title)}">Drift: ${escapeHtml(_bbDrift)}</div>`;
-    })();
+    const _bbDriftLine = _bbDriftHtml(r);
     const _rrSubLineHtml = (() => {
       const td = r.tn_td_desc || '', bb = r.bb_desc || '';
       const rr = r.rr_desc || (rrRaw && r.rr_bull_bear ? (r.rr_bull_bear === 'B' ? 'Bull' : 'Not-Bull') : '');
@@ -8355,6 +8354,11 @@ function initWatchQuickBtn() {
     const btn = e.target.closest('.watch-quick-btn');
     if (!btn) return;
     openWatchPop(btn.dataset.sym, btn);
+  });
+  // 2026-12-23: the bell in the Action popup's header
+  $('sourcePop')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.watch-quick-btn:not(.fc-note-btn)');
+    if (btn) openWatchPop(btn.dataset.sym, btn);
   });
   document.addEventListener('click', (e) => {
     if (!_wpSym) return;

@@ -1483,7 +1483,7 @@ function _actpopCalcPillHtml(row) {
   const pct = has ? Math.round(Number(p) * 100) : null;
   const color = !has ? '' : pct >= 65 ? 'var(--act-buy-strong)' : pct >= 50 ? '#d97706' : 'var(--act-sell-strong)';
   const txt = has ? pct + '%' : '—';
-  return `<span class="actpop-lv"><span class="actpop-lbl">CAL</span><span class="actpop-val${has ? '' : ' disabled'}"${has ? ` style="color:${color};"` : ''}>${escapeHtml(txt)}</span></span>`;
+  return `<span class="actpop-lv"><span class="actpop-lbl">P(&uarr;20d)</span><span class="actpop-val${has ? '' : ' disabled'}"${has ? ` style="color:${color};"` : ''}>${escapeHtml(txt)}</span></span>`;
 }
 
 // 2026-10-21, user: Bull / Not Bull under CAL. Bull = Bollinger band streak rule >= 2 (decides which
@@ -2042,7 +2042,7 @@ function _actpopDriverBullets(row, side) {
     return `<div class="actpop-driver ${cls} dv-${_tk(tag)}">
       ${_srcNameHtml(label)}${hit || '<span></span>'}
       <span class="dv-action ${cls}">${escapeHtml(actionLabel)}</span>
-      <span class="dv-note">${noteHtml}</span>
+      <span class="dv-note">${noteHtml}${label === 'Technical' ? _bbDriftHtml(row) : ''}</span>
       ${tag ? `${_dvMarkHtml(tag, (side === 'buy' || side === 'sell') ? side : winSide)}<span class="dv-tag">${escapeHtml(tag)}</span>` : '<span></span><span></span>'}
     </div>`;
   };
@@ -2097,7 +2097,7 @@ function _actpopDriverBullets(row, side) {
     rows.push(`<div class="actpop-driver dv-none">
       <span class="dv-name">Technical</span><span></span>
       <span class="dv-action">No signal</span>
-      <span class="dv-note">${_chain || escapeHtml(_why || 'No Technical read for this stock')}</span>
+      <span class="dv-note">${_chain || escapeHtml(_why || 'No Technical read for this stock')}${_bbDriftHtml(row)}</span>
       <span></span><span></span>
     </div>`, 1.5);
   }
@@ -2469,7 +2469,8 @@ function _actpopIndicatorsLineHtml(row) {
       + `<span class="actpop-ind-k">IV</span>${glyph}`
       + `<span style="font-variant-numeric:tabular-nums;"><b style="color:${ivpCol};">${f(ivpVal)}</b><span style="color:#cbd5e1;">/</span>`
       + `<span style="color:#374151;">${f(hvVal)}</span><span style="color:#cbd5e1;">/</span><span style="color:#000;">${f(ivVal)}</span></span>`
-      + ivPrem + ivEdge + `</span>`);
+      + ivPrem + ivEdge
+      + (typeof _volSpikeChipHtml === 'function' ? '<span style="margin-left:4px;">' + _volSpikeChipHtml(row) + '</span>' : '') + `</span>`);
   }
   const mk = (label, v) => v == null ? '' : `<span class="actpop-ind-c"><span class="actpop-ind-k">${label}</span>`
     + `<b style="color:${_macdColor(v)};">${Number(v).toFixed(2)}</b>${_macdCaret(row.a_macdh_d_brr)}</span>`;
@@ -2481,7 +2482,9 @@ function _actpopIndicatorsLineHtml(row) {
     cells.push(`<span class="actpop-ind-c" title="RSI ${Number(row.rsi).toFixed(1)} (oversold at or below ${lo}, overbought at or above ${hi})">`
       + `<span class="actpop-ind-k">RSI</span><b style="color:${_rsiColor(row.rsi)};min-width:30px;">${Number(row.rsi).toFixed(1)}</b>`
       + `<span class="actpop-rsi-bar" style="background:linear-gradient(to right,#bbf7d0 0,#bbf7d0 ${lo}%,#e5e7eb ${lo}%,#e5e7eb ${hi}%,#fecaca ${hi}%,#fecaca 100%);">`
-      + `<span class="actpop-rsi-tick" style="left:${rv}%;"></span></span></span>`);
+      + `<span class="actpop-rsi-tick" style="left:${rv}%;"></span></span>`
+      + (typeof _factorEdgeTag === 'function' && typeof _rsiBucket === 'function' ? '<span style="margin-left:4px;">' + _factorEdgeTag('RSI', _rsiBucket(row.rsi), true) + '</span>' : '')
+      + `</span>`);
   }
   // 2026-10-21, user: the grid's VLM column on this line -- the relative-volume dot plus the VROC (14-day volume rate of change) %.
   try {
@@ -2498,7 +2501,6 @@ function _actpopIndicatorsLineHtml(row) {
       cells.push(`<span class="actpop-ind-c"><span class="actpop-ind-k">Live</span>${_liveCellHtml(row)}</span>`);
     }
   } catch (_) { /* live data is optional */ }
-  cells.push(_actpopPvvActionHtml(row));
   return cells.length ? `<div class="actpop-ind">${cells.join('')}</div>` : '';
 }
 
@@ -2677,6 +2679,7 @@ function _actpopMoneyBody(row) {
     const tip = _moneyTip(row, a, d, x);
     const sel = a.name === picked;      // the account picked in Acct: blue band and a marker
     const c = (html, style) => `<span title="${tip}" style="padding:0 7px;${sel ? 'background:#dbeafe;' : ''}${style || ''}">${html}</span>`;
+    const wrap = 'white-space:normal;';
     const factor = Number(a.mult) > 0 && Number(a.mult) !== 1      // 2026-12-14, user: the account's size factor, when it is not 1
       ? ` <span style="font-weight:400;color:#64748b;">&times;${Number(a.mult)}</span>` : '';
     return c((sel ? '&#9656; ' : '') + escapeHtml(a.name) + factor, 'font-weight:700;color:' + (sel ? '#1d4ed8' : '#0f172a') + ';')
@@ -2684,13 +2687,13 @@ function _actpopMoneyBody(row) {
       + c(a.max > 0 ? [a.min, a.max, a.unit].map(v => _moneyUsd(v)).join(' / ') : '-')
       + c(escapeHtml(plan), 'color:#64748b;')
       + c(`<b style="color:${todo.color};">${escapeHtml(todo.text)}</b>` + todo.notes.map(n => ` <span style="color:#64748b;">&middot; ${escapeHtml(n)}</span>`).join('')
-        + (done > 0 ? ` <span style="color:#94a3b8;">&middot; done ${_moneyUsd(done)}</span>` : ''))
-      + c(_plainWordsHtml(row, a.name));
+        + (done > 0 ? ` <span style="color:#94a3b8;">&middot; done ${_moneyUsd(done)}</span>` : ''), wrap)
+      + c(_plainWordsHtml(row, a.name), wrap);
   }).join('');
   // 2026-12-14, user: the stock type that sets these sizes (etl/size_class.py)
   const type = row.position_category
     ? `<div style="font-size:11px;color:#334155;margin-top:4px;"><span style="color:#94a3b8;">Stock type</span> <b>${escapeHtml(row.position_category)}</b></div>` : '';
-  return type + `<div style="display:grid;grid-template-columns:repeat(5,max-content) 1fr;column-gap:0;row-gap:1px;align-items:baseline;`
+  return type + `<div style="display:grid;grid-template-columns:repeat(4,max-content) auto auto;column-gap:0;row-gap:1px;align-items:baseline;`
     + `font-size:11px;color:#334155;white-space:nowrap;margin:4px 0;padding:4px 0;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">${head}${lines}</div>`;
 }
 function _actpopMoneyHtml(row) {
@@ -2698,6 +2701,19 @@ function _actpopMoneyHtml(row) {
     const need = (row.account_sizes || []).some(a => !_moneyRoom(a.name));
     return `<div class="actpop-money" data-sym="${escapeHtml(row.tos_symbol || '')}"${need ? ' data-need="1"' : ''}>${_actpopMoneyBody(row)}</div>`;
   } catch (e) { console.warn('popup money table:', e); return ''; }
+}
+// 2026-12-23, user: PVV has its own box beside the account table, with each volume line saying what it compares.
+const _PVV_POP_WORDS = [['Today vs month', 'light volume', 'heavy volume'], ['Week vs month', 'volume fading', 'volume rising'],
+  ['Today vs week', 'light volume', 'heavy volume']];
+function _actpopPvvPanelHtml(row) {
+  let plain = typeof _pvvPlainHtml === 'function' ? _pvvPlainHtml(row) : '';
+  plain = plain.replace('Price flat', 'Price: normal-sized move');   // "flat" = within a normal day's swing
+  const vol = typeof _fadingVolHtml === 'function' ? _fadingVolHtml(row, _PVV_POP_WORDS) : '';
+  return `<div class="actpop-pvv-panel" style="flex:0 0 130px;box-sizing:border-box;margin:4px 0;padding:4px 8px;border:1px solid #e2e8f0;border-radius:8px;">`
+    + _actpopPvvActionHtml(row) + plain + vol + `</div>`;
+}
+function _actpopMoneyRowHtml(row) {
+  return `<div style="display:flex;gap:8px;align-items:stretch;"><div style="flex:1 1 auto;min-width:0;">${_actpopMoneyHtml(row)}</div>${_actpopPvvPanelHtml(row)}</div>`;
 }
 // Pages that have not loaded the plan data (Dashboard, Builder): fetch it once, then redraw the table.
 async function _actpopFillMoney() {
@@ -2762,6 +2778,31 @@ function _actpopWhyCardHtml(row) {
     ? `<b>${escapeHtml(c.verdict || '')}</b> &mdash; ${escapeHtml(c.result)}`
     : `Why ${escapeHtml(c.verdict || 'this action')}`;
   return `<div class="wc-card"><div class="wc-title wc-${escapeHtml(c.side || 'neutral')}">${head}</div>${steps}${flip}</div>`;
+}
+
+// 2026-12-23, user: grid items the popup did not have (watch bell, "Today:" warning, Bollinger drift).
+function _bbDriftHtml(r) {
+  const d = r.bb_rr_drift_flag;
+  if (!d) return '';
+  const pct = v => v != null ? Number(v).toFixed(2) + '%' : 'n/a';
+  const title = `BB vs RR band drift (20d median APE) — Top ${pct(r.bb_rr_ape_top_med20)}, `
+    + `Bottom ${pct(r.bb_rr_ape_bottom_med20)} — recalibrate: python -m etl.calibrate_tos_rr`;
+  return `<div style="white-space:nowrap;color:${d === 'ALERT' ? '#ef4444' : '#f59e0b'};font-weight:700;" title="${escapeHtml(title)}">Drift: ${escapeHtml(d)}</div>`;
+}
+// r._todayWarn = {account: warning} is filled as the Actionable grid draws each row
+function _actpopTodayWarnHtml(r) {
+  return Object.entries(r._todayWarn || {}).filter(([, w]) => w).map(([acct, w]) => {
+    const tip = '• Today\'s actions' + (w.listedOn ? ' (' + w.listedOn + ' list)' : '') + ' says something else\n• ' + w.text;
+    return `<div style="font-size:10px;font-weight:700;color:#b45309;cursor:help;white-space:nowrap;" title="${escapeHtml(tip)}">`
+      + `&#9888; Today: ${w.side === 'sell' ? 'sell' : 'buy'} (${escapeHtml(acct)})</div>`;
+  }).join('');
+}
+function _actpopWatchBtnHtml(r) {
+  if (typeof openWatchPop !== 'function' || /^cash|\*\*/i.test(r.tos_symbol || '')) return '';
+  const on = !!r.watch_id;
+  const tip = !on ? 'Watch this stock' : r.watch_triggered ? 'Triggered: ' + (r.watch_triggered_reason || '') : 'Watching';
+  return `<span class="watch-quick-btn" data-sym="${escapeHtml(r.tos_symbol)}" title="${escapeHtml(tip)}" style="cursor:pointer;font-size:13px;line-height:1;padding:1px 4px;border-radius:6px;`
+    + (r.watch_triggered ? 'background:#fef3c7;' : on ? 'background:#e0f2fe;' : 'filter:grayscale(1);') + `">&#128276;</span>`;
 }
 
 function _buildActionPopHtmlV2(row) {
@@ -2857,6 +2898,7 @@ function _buildActionPopHtmlV2(row) {
     + `</div><div style="display:flex;align-items:center;gap:10px;">`
     // 2026-11-05, user: link to Yahoo's quote page, where its "What's happening with X" AI summary is shown
     + (/^cash|\*\*/i.test(sym) ? '' : `<a href="https://finance.yahoo.com/quote/${encodeURIComponent((window.yahooTicker || (s => s))(sym))}/" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(sym)} on Yahoo Finance (what's happening summary)" style="font-size:12px;font-weight:600;color:#5f259f;text-decoration:none;">Yahoo &#8599;</a>`)
+    + _actpopWatchBtnHtml(row)
     + `<span data-actpop-close="1" title="Close" style="cursor:pointer;font-size:18px;font-weight:400;line-height:1;color:#94a3b8;padding:0 2px;">&times;</span></div></div>`;
   const _chartRow = `<div class="actpop-gchart" data-sym="${escapeHtml(sym)}" data-reserve="1" style="position:relative;height:300px;background:#1b1b1b;margin:4px 0 24px;"><div class="scm-own-svg"></div></div>`;   // 24px below = the 6px it had + the 18px the header row used to take, so nothing below it moves
   h += _chartRow;
@@ -2907,7 +2949,7 @@ function _buildActionPopHtmlV2(row) {
     + `</div>`
     // 2026-10-20, user: earnings / bought / IRA sizing / stage lines moved here from under the price, into the
     // space between PVV/CALC and Sector/VOL.
-    + `<div class="actpop-rr-mid">${earnLine}${symExtras}</div>`
+    + `<div class="actpop-rr-mid">${earnLine}${_actpopTodayWarnHtml(row)}${symExtras}</div>`
     + `<div class="actpop-rr-info">${_actpopSectorEtfHtml(row)}${_actpopVlmLineHtml(row)}</div>`
     + `</div>`;
 
@@ -2939,7 +2981,7 @@ function _buildActionPopHtmlV2(row) {
   }
 
   h += _actpopIndicatorsLineHtml(row);   // 2026-10-21, user: IV / MACD / MACDH / RSI as on the grid, one line above "Why"
-  h += _actpopMoneyHtml(row);           // 2026-12-03: the one money table (held, Min / Max, plan, what to do) per account
+  h += _actpopMoneyRowHtml(row);        // 2026-12-03: the one money table (held, Min / Max, plan, what to do) per account
   h += _actpopWhyCardHtml(row);
   h += _actpopDriverBullets(row, side);
   h += tug.html;
