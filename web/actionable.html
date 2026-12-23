@@ -1023,12 +1023,15 @@
     :is(#rowActPop .rap-body, #fcForm) select.rap-need { border: 2px solid #dc2626; background: #fef2f2; }
     :is(#rowActPop, #fcForm) .rap-sug { margin-top: 8px; }
     :is(#rowActPop, #fcForm) .rap-sug:empty { display: none; }
-    :is(#rowActPop, #fcForm) .rap-hist { font-weight: 400; margin-top: 6px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; padding: 4px 6px; overflow-x: auto; }
+    :is(#rowActPop, #fcForm) .rap-hist { font-weight: 400; margin-top: 6px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; padding: 0 6px 4px; overflow: auto; max-height: 200px; }   /* header + about 10 rows */
     :is(#rowActPop, #fcForm) .rap-hist[hidden] { display: none; }
     :is(#rowActPop, #fcForm) .rap-hist-link { color: #2563eb; white-space: nowrap; text-decoration: none; }
     :is(#rowActPop, #fcForm) .rap-trades { margin: 4px auto 2px; border-collapse: collapse; font-size: 11px; color: #374151; white-space: nowrap; }
-    :is(#rowActPop, #fcForm) .rap-trades td { padding: 1px 3px; text-align: left; }
+    :is(#rowActPop, #fcForm) .rap-trades tr.h td { position: sticky; top: 0; background: #f8fafc; }
+    :is(#rowActPop, #fcForm) .rap-trades td { line-height: 16px; padding: 1px 3px; text-align: left; }
     :is(#rowActPop, #fcForm) .rap-trades td.n { text-align: right; }
+    :is(#rowActPop, #fcForm) .rap-note { font-size: 10px; color: #94a3b8; white-space: normal; }
+    :is(#rowActPop, #fcForm) .rap-trades tr.out td { border-top: 2px solid #94a3b8; text-align: center; font-size: 10px; color: #94a3b8; }
     :is(#rowActPop, #fcForm) .rap-trades td.tot { color: #1f2937; }
     :is(#rowActPop, #fcForm) .rap-trades tr.h td { font-size: 10px; font-weight: 400; color: #94a3b8; border-bottom: 1px solid #e2e8f0; }
     /* 2026-12-23: "Trim to 1 share" is on: the link, the two filled boxes and the line under them turn amber */
@@ -1831,7 +1834,7 @@
   <script src="/static/actionable_pops.js?v=20261223a"></script>
   <script src="/static/actionable_layout.js?v=20261217d"></script>
   <script src="/static/position_bars.js?v=20261222d"></script>
-  <script src="/static/actionable.js?v=20261223w"></script>
+  <script src="/static/actionable.js?v=20261224c"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261223a" defer></script>
   <script src="/static/today_strip.js?v=20261223b" defer></script>

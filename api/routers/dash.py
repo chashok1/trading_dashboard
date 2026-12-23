@@ -4620,6 +4620,7 @@ def get_portfolio_activity(
                             "for CS we infer from the action text"),
     limit:     int = Query(500, ge=1, le=5000),
     offset:    int = Query(0, ge=0),
+    with_positions: bool = Query(False, description="With symbol: also the share changes only the positions files show"),
 ):
     """Unified activity feed across hist_cst + hist_ft.
 
@@ -4719,7 +4720,13 @@ def get_portfolio_activity(
     with session_scope() as s:
         rows = s.execute(text(sql), params).mappings().all()
         short = dict(s.execute(text("SELECT account_number, short_name FROM ref_accounts")).all())
-    return [dict(r, account_short=short.get(r["account_number"])) for r in rows]
+        rows = [dict(r, account_short=short.get(r["account_number"])) for r in rows]
+        if with_positions is True and symbol:      # 2026-12-23: the trade files run behind the positions files
+            from etl.position_gaps import done_rows, position_rows
+            found = [dict(r, account_short=short.get(r["account_number"])) for r in position_rows(s, symbol.upper())]
+            # a Done goes on top of its day: it is newer than anything the files show
+            rows = sorted(done_rows(s, symbol.upper()) + rows + found, key=lambda r: r["trade_date"], reverse=True)
+    return rows
 
 
 @router.get("/api/portfolio/accounts")

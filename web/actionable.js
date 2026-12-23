@@ -6841,14 +6841,14 @@ function _focusAccountFor(r, side) {
 // $held | account / shares, and today's P/L | stock price / day %. Today's P/L = shares held x today's price change per
 // share. Display only. Redrawn when the card's account changes.
 // 2026-12-23, user: how this stock was traded (when, what, how much), under the "last bought" line. From the loaded broker
-// transaction files, newest first; the latest 5, with a link for the rest. Only the card's account, once one is chosen.
+// transaction files, newest first; about 10 rows show and the rest scroll. Earlier rounds sit behind a link. Only the card's account, once one is chosen.
 async function _showCardTrades(row, account) {
   const sym = row.tos_symbol;
   const el = document.getElementById('rapTrades');
   if (!el) return;
   el.dataset.acct = account || '';
   let rows;
-  try { rows = await fetchJson('/api/portfolio/activity?days=3650&limit=1000&symbol=' + encodeURIComponent(sym)); }
+  try { rows = await fetchJson('/api/portfolio/activity?days=3650&limit=1000&with_positions=true&symbol=' + encodeURIComponent(sym)); }
   catch (e) { console.warn('trade history:', e); return; }
   rows = rows.filter(t => t.action_kind === 'BUY' || t.action_kind === 'SELL');
   if (!el.isConnected || el.dataset.acct !== (account || '')) return;     // the card moved to another stock or account
@@ -6858,6 +6858,8 @@ async function _showCardTrades(row, account) {
   // does not reach the first purchase still ends on the right number. A count that would go below zero is left blank.
   let left = (Array.isArray(row.held_by_account) ? row.held_by_account : []).filter(h => !account || h.name === account)
     .reduce((n, h) => n + (Number(h.qty) || 0), 0);
+  // a Done that no file shows yet is not in the holding either: start the count with it
+  left += rows.filter(t => t.from_done).reduce((n, t) => n + (t.action_kind === 'BUY' ? 1 : -1) * Math.abs(Number(t.quantity) || 0), 0);
   const after = new Map();
   rows.forEach(t => {
     after.set(t, left > -0.005 ? Math.max(0, left) : null);
@@ -6869,11 +6871,13 @@ async function _showCardTrades(row, account) {
   const line = t => {
     const buy = t.action_kind === 'BUY', q = Math.abs(Number(t.quantity) || 0), px = Number(t.price) || 0;
     const amt = amtOf(t), d = String(t.trade_date).split('-');
-    const what = /reinvest/i.test(t.action || '') ? 'Reinvest' : buy ? 'Bought' : 'Sold';
-    return '<tr><td>' + Number(d[1]) + '/' + Number(d[2]) + '/' + d[0].slice(2) + '</td>' 
+    const what = /reinvest/i.test(t.action || '') ? 'Reinvest' : (buy ? 'Bought' : 'Sold') + (t.from_positions ? ' *' : t.from_done ? ' \u2713' : '');
+    // 2026-12-23, user: a separator where the holding went to zero (newest first, so it sits above the sale that emptied it)
+    const out = after.get(t) != null && after.get(t) < 0.005 ? '<tr class="out"><td colspan="7">sold all</td></tr>' : '';
+    return out + '<tr><td>' + Number(d[1]) + '/' + Number(d[2]) + '/' + d[0].slice(2) + '</td>' 
       + '<td style="color:' + (buy ? '#15803d' : '#b91c1c') + '">' + what + '</td>'
       + '<td class="n">' + q.toLocaleString(undefined, { maximumFractionDigits: 2 }) + '</td>'
-      + '<td class="n">' + (px > 0 ? fmtUsd(px) : '') + '</td><td class="n">' + (amt > 0 ? _planUsd(amt) : '') + '</td>'
+      + '<td class="n">' + (px > 0 ? (t.estimated ? '~' : '') + fmtUsd(px) : '') + '</td><td class="n">' + (amt > 0 ? (t.estimated ? '~' : '') + _planUsd(amt) : '') + '</td>'
       + '<td class="n tot">' + (after.get(t) == null ? '\u2014' : after.get(t).toLocaleString(undefined, { maximumFractionDigits: 2 })) + '</td>'
       + '<td class="n tot">' + (after.get(t) == null || !(px > 0) ? '\u2014' : _planUsd(after.get(t) * px)) + '</td></tr>';
   };
@@ -6895,9 +6899,15 @@ async function _showCardTrades(row, account) {
   };
   link.onclick = e => { e.preventDefault(); localStorage.setItem('rapTradesOpen', body.hidden ? '1' : '0'); show(body.hidden); };
   show(localStorage.getItem('rapTradesOpen') === '1');
+  // 2026-12-23, user: rounds before the holding last went to zero are hidden until asked for. When it is zero now, the
+  // round that was just closed stays in view.
+  let cut = rows.findIndex((t, i) => i > 0 && after.get(t) != null && after.get(t) < 0.005);
+  if (cut < 0) cut = rows.length;
   const draw = all => {
-    body.innerHTML = '<table class="rap-trades"><tr class="h"><td>Date</td><td></td><td class="n">Shares</td><td class="n">Price</td><td class="n">Amount</td><td class="n">Total sh</td><td class="n" title="&#8226; What the holding was worth after the trade&#10;&#8226; Total shares x that trade\u2019s price">Value</td></tr>' + (all ? rows : rows.slice(0, 5)).map(line).join('') + '</table>'
-      + (rows.length > 5 ? '<a href="#" class="rap-add">' + (all ? 'show fewer' : 'show all ' + rows.length + ' trades') + '</a>' : '');
+    body.innerHTML = '<table class="rap-trades"><tr class="h"><td>Date</td><td></td><td class="n">Shares</td><td class="n">Price</td><td class="n">Amount</td><td class="n">Total sh</td><td class="n" title="&#8226; What the holding was worth after the trade&#10;&#8226; Total shares x that trade\u2019s price">Value</td></tr>' + (all ? rows : rows.slice(0, cut)).map(line).join('') + '</table>'
+      + (rows.some(t => t.from_positions) ? '<div class="rap-note">* from your positions file: not in a transaction file yet. ~ = estimated from that day\u2019s price</div>' : '')
+      + (rows.some(t => t.from_done) ? '<div class="rap-note">\u2713 you marked it Done: not in your files yet</div>' : '')
+      + (cut < rows.length ? '<a href="#" class="rap-add">' + (all ? 'hide earlier trades' : 'show earlier trades (' + (rows.length - cut) + ')') + '</a>' : '');
     const more = body.querySelector('a');
     if (more) more.onclick = e => { e.preventDefault(); draw(!all); };
   };
