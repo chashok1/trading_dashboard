@@ -83,7 +83,10 @@ def position_rows(session, sym: str) -> list:
                 cost_before = 0.0 if float(before[1]) == 0 else (None if before[2] is None else float(before[2]))
                 price, amount, estimated = money_for(change, cost_before, None if now[2] is None else float(now[2]),
                                                      None if now[3] is None else float(now[3]))
-                rows.append({"source": source, "account": acct, "account_number": acct, "symbol": sym, "trade_date": day,
+                gain = None
+                if change < 0 and amount is not None and before[2] is not None and float(before[1]) > 0:
+                    gain = amount - abs(change) * float(before[2]) / float(before[1])
+                rows.append({"gain": gain, "source": source, "account": acct, "account_number": acct, "symbol": sym, "trade_date": day,
                              "action_kind": "BUY" if change > 0 else "SELL", "action": "From positions file",
                              "quantity": abs(change), "price": price, "amount": amount, "fees": None, "description": None,
                              "from_positions": True, "estimated": estimated})
@@ -95,6 +98,21 @@ def not_yet_in_files(shares: float, side: str, qty_at_done: float, qty_now: floa
     transaction on / after that day shows yet."""
     moved = (qty_now - qty_at_done) if side == "BUY" else (qty_at_done - qty_now)
     return max(0.0, shares - max(0.0, moved, traded_since))
+
+
+def holding(session, sym: str) -> list:
+    """Shares and cost basis of one stock in each account's latest positions file."""
+    out = []
+    for _source, pos, pos_acct, _txn, _txn_acct, cost_col, _price in _BROKERS:
+        for r in session.execute(text(f"""
+                SELECT p.{pos_acct} AS account_number, SUM(p.qty) AS qty, SUM(p.{cost_col}) AS cost
+                FROM {pos} p
+                WHERE p.tos_symbol = :s AND p.snapshot_date =
+                      (SELECT MAX(snapshot_date) FROM {pos} x WHERE x.{pos_acct} = p.{pos_acct})
+                GROUP BY p.{pos_acct}"""), {"s": sym}).mappings():
+            if r["qty"] and r["cost"] is not None:
+                out.append({"account_number": r["account_number"], "qty": float(r["qty"]), "cost": float(r["cost"])})
+    return out
 
 
 def done_rows(session, sym: str) -> list:
@@ -128,7 +146,15 @@ def done_rows(session, sym: str) -> list:
         if left < 0.005:
             continue
         price = float(m["amount"]) / float(m["shares"])
+        gain = None
+        if m["side"] == "SELL":
+            numbers = {r[0] for r in session.execute(text("SELECT account_number FROM ref_accounts WHERE short_name = :n"),
+                                                      {"n": m["account_short"]})}
+            mine = [h for h in holding(session, sym) if h["account_number"] in numbers]
+            qty = sum(h["qty"] for h in mine)
+            if qty > 0:
+                gain = left * (price - sum(h["cost"] for h in mine) / qty)
         rows.append({"source": "DONE", "account": m["account_short"], "account_number": None, "account_short": m["account_short"],
                      "symbol": sym, "trade_date": m["day"], "action_kind": m["side"], "action": "Done", "quantity": left,
-                     "price": price, "amount": left * price, "fees": None, "description": None, "from_done": True})
+                     "price": price, "amount": left * price, "fees": None, "description": None, "from_done": True, "gain": gain})
     return rows

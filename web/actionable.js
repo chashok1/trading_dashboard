@@ -6879,32 +6879,31 @@ async function _showCardTrades(row, account) {
       + '<td class="n">' + q.toLocaleString(undefined, { maximumFractionDigits: 2 }) + '</td>'
       + '<td class="n">' + (px > 0 ? (t.estimated ? '~' : '') + fmtUsd(px) : '') + '</td><td class="n">' + (amt > 0 ? (t.estimated ? '~' : '') + _planUsd(amt) : '') + '</td>'
       + '<td class="n tot">' + (after.get(t) == null ? '\u2014' : after.get(t).toLocaleString(undefined, { maximumFractionDigits: 2 })) + '</td>'
-      + '<td class="n tot">' + (after.get(t) == null || !(px > 0) ? '\u2014' : _planUsd(after.get(t) * px)) + '</td></tr>';
+      + '<td class="n">' + (gains.has(t) ? plSpan(gains.get(t), t.from_positions || t.from_done) : '') + '</td></tr>';
   };
-  // 2026-12-23, user: opened and closed from a link on the "last bought" line; it stays the way you left it from stock to stock
-  const why = document.getElementById('rapWhy');
-  if (!why) return;
-  let dates = why.querySelector('.rap-dates');
-  if (!dates) { dates = why.appendChild(document.createElement('div')); dates.className = 'rap-dates'; }
-  const old = dates.querySelector('.rap-hist-link');
-  if (old) old.remove();
-  el.innerHTML = '<div class="rap-hist"></div>';
-  const body = el.firstElementChild;
-  const link = dates.appendChild(document.createElement('a'));
-  link.href = '#';
-  link.className = 'rap-hist-link';
-  const show = open => {
-    body.hidden = !open;
-    link.textContent = (dates.childNodes.length > 1 ? ' \u00b7 ' : '') + (open ? '\u25be' : '\u25b8') + ' Trade history \u00b7 ' + (account || 'all accounts') + ' (' + rows.length + ')';
-  };
-  link.onclick = e => { e.preventDefault(); localStorage.setItem('rapTradesOpen', body.hidden ? '1' : '0'); show(body.hidden); };
-  show(localStorage.getItem('rapTradesOpen') === '1');
+  // 2026-12-23, user: the profit line always shows; under it the graph and the list each open and close on their own, and
+  // each stays the way you left it from stock to stock
+  const panel = (cls, key, title, inner) => '<details class="rap-sec ' + cls + '" data-key="' + key + '"'
+    + (localStorage.getItem(key) === '1' ? ' open' : '') + '><summary>' + title + '</summary>' + inner + '</details>';
+  el.innerHTML = '<div class="rap-pl"></div>' + panel('g', 'rapGraphOpen', 'Graph', '<div class="rap-chart"></div>')
+    + panel('t', 'rapTradesOpen', 'Transactions (' + rows.length + ')' + (account ? '' : ' \u00b7 all accounts'), '<div class="rap-hist"></div>');
+  el.querySelectorAll('details').forEach(d => { d.ontoggle = () => localStorage.setItem(d.dataset.key, d.open ? '1' : '0'); });
+  const totals = el.querySelector('.rap-pl'), chart = el.querySelector('.rap-chart'), body = el.querySelector('.rap-hist');
+  // 2026-12-23, user: gain / loss. Sales in the transaction files use the first-in-first-out records (a day's gain shared by
+  // shares); sales only in the positions files or marked Done carry an estimate against the average cost.
+  const gains = new Map();
+  const plTxt = (v, about) => (about ? '~' : '') + (v < 0 ? '-' : '+') + '$' + Math.abs(Math.round(v)).toLocaleString();
+  const plSpan = (v, about) => '<span style="color:' + (v < 0 ? '#b91c1c' : '#15803d') + '">' + plTxt(v, about) + '</span>';
+  let showingAll = false;
+  const drawChart = () => { chart.innerHTML = tradeChartSvg(showingAll ? rows : rows.slice(0, cut), after); };
   // 2026-12-23, user: rounds before the holding last went to zero are hidden until asked for. When it is zero now, the
   // round that was just closed stays in view.
   let cut = rows.findIndex((t, i) => i > 0 && after.get(t) != null && after.get(t) < 0.005);
   if (cut < 0) cut = rows.length;
   const draw = all => {
-    body.innerHTML = '<table class="rap-trades"><tr class="h"><td>Date</td><td></td><td class="n">Shares</td><td class="n">Price</td><td class="n">Amount</td><td class="n">Total sh</td><td class="n" title="&#8226; What the holding was worth after the trade&#10;&#8226; Total shares x that trade\u2019s price">Value</td></tr>' + (all ? rows : rows.slice(0, cut)).map(line).join('') + '</table>'
+    showingAll = all;
+    drawChart();
+    body.innerHTML = '<table class="rap-trades"><tr class="h"><td>Date</td><td></td><td class="n">Shares</td><td class="n">Price</td><td class="n">Amount</td><td class="n">Total sh</td><td class="n" title="&#8226; Gain or loss on each sale&#10;&#8226; First shares bought are the first sold&#10;&#8226; ~ = estimate from the average cost">P/L</td></tr>' + (all ? rows : rows.slice(0, cut)).map(line).join('') + '</table>'
       + (rows.some(t => t.from_positions) ? '<div class="rap-note">* from your positions file: not in a transaction file yet. ~ = estimated from that day\u2019s price</div>' : '')
       + (rows.some(t => t.from_done) ? '<div class="rap-note">\u2713 you marked it Done: not in your files yet</div>' : '')
       + (cut < rows.length ? '<a href="#" class="rap-add">' + (all ? 'hide earlier trades' : 'show earlier trades (' + (rows.length - cut) + ')') + '</a>' : '');
@@ -6912,6 +6911,27 @@ async function _showCardTrades(row, account) {
     if (more) more.onclick = e => { e.preventDefault(); draw(!all); };
   };
   draw(false);
+  fetchJson('/api/portfolio/stock-pl?symbol=' + encodeURIComponent(sym)).then(pl => {
+    const mine = x => !account || x.account_short === account;
+    const sales = pl.sales.filter(mine), sold = t => t.action_kind === 'SELL' && !t.from_done && !t.from_positions;
+    const day = (acct, d) => acct + '|' + String(d).slice(0, 10);
+    const gainBy = new Map(), qtyBy = new Map();
+    sales.forEach(x => gainBy.set(day(x.account_short, x.d), (gainBy.get(day(x.account_short, x.d)) || 0) + x.gain));
+    rows.filter(sold).forEach(t => qtyBy.set(day(t.account_short, t.trade_date), (qtyBy.get(day(t.account_short, t.trade_date)) || 0) + Math.abs(Number(t.quantity) || 0)));
+    rows.forEach(t => {
+      const k = day(t.account_short, t.trade_date);
+      if (sold(t) && gainBy.has(k) && qtyBy.get(k) > 0) gains.set(t, gainBy.get(k) * Math.abs(Number(t.quantity) || 0) / qtyBy.get(k));
+      else if (t.action_kind === 'SELL' && t.gain != null) gains.set(t, Number(t.gain));
+    });
+    const estimated = rows.filter(t => (t.from_positions || t.from_done) && gains.has(t));
+    const realized = sales.reduce((n, x) => n + x.gain, 0) + estimated.reduce((n, t) => n + gains.get(t), 0);
+    const held = pl.held.filter(mine), px = Number(row.last_price);
+    // shares marked sold are still in the positions file: their gain is counted above, not again here
+    const open = (px > 0 ? held.reduce((n, h) => n + h.qty * px - h.cost, 0) : 0)
+      - estimated.filter(t => t.from_done).reduce((n, t) => n + gains.get(t), 0);
+    totals.innerHTML = 'Realized ' + plSpan(realized, estimated.length) + ' &middot; Unrealized ' + plSpan(open) + ' &middot; Total ' + plSpan(realized + open, estimated.length);
+    draw(showingAll);
+  }).catch(e => console.warn('stock P/L:', e));
 }
 
 function _focusHeadBox(cls, big, bigAttr, top, bottom) {

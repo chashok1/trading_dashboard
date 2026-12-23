@@ -4729,6 +4729,22 @@ def get_portfolio_activity(
     return rows
 
 
+@router.get("/api/portfolio/stock-pl")
+def get_stock_pl(symbol: str = Query(...)):
+    """2026-12-23: one stock's gain on past sales (first in, first out: drv_realized_gain) and what is still held
+    (shares and cost basis from the latest positions files), per account. For the Done card's trade history."""
+    from etl.position_gaps import holding
+    sym = symbol.upper().strip()
+    with session_scope() as s:
+        short = dict(s.execute(text("SELECT account_number, short_name FROM ref_accounts")).all())
+        sales = s.execute(text("SELECT account, sell_date, shares_sold, realized_gain FROM drv_realized_gain "
+                               "WHERE tos_symbol = :s"), {"s": sym}).mappings().all()
+        held = holding(s, sym)
+    return {"sales": [{"account_short": short.get(r["account"]), "d": r["sell_date"].isoformat(),
+                       "shares": float(r["shares_sold"] or 0), "gain": float(r["realized_gain"] or 0)} for r in sales],
+            "held": [dict(h, account_short=short.get(h["account_number"])) for h in held]}
+
+
 @router.get("/api/portfolio/accounts")
 def get_portfolio_accounts(
     has_realized: bool = Query(True,
