@@ -3150,9 +3150,10 @@ function _fadingVolHtml(row) {
     'Latest day\u2019s volume against 5 days earlier: ' + pct(b.v_roc) + (oneDay ? ' (fading)' : ''),
     '5-day average volume against the 20 days before: ' + pct(avg) + (onAvg ? ' (fading)' : ''),
     'Information only: the call does not change'].map(t => '\u2022 ' + t).join('\n');
+  const words = oneDay && onAvg ? ' on fading volume' : oneDay ? ', volume down today' : ', volume fading this week';
   const shade = oneDay && onAvg ? 'background:' + (up ? '#fef3c7' : '#dcfce7') + ';border-radius:8px;padding:0 5px;' : '';
-  return '<div style="font-size:9px;font-weight:700;cursor:help;margin-top:2px;text-align:center;"><span style="white-space:nowrap;' + shade + 'color:' + (up ? '#b45309' : '#15803d') + ';" title="'
-    + escapeHtml(tip) + '">' + (up ? '\u25B2 Up' : '\u25BC Down') + ' on fading volume</span></div>';
+  return '<div style="font-size:9px;font-weight:700;cursor:help;margin-top:2px;text-align:center;"><span style="display:inline-block;line-height:1.2;' + shade + 'color:' + (up ? '#b45309' : '#15803d') + ';" title="'
+    + escapeHtml(tip) + '">' + (up ? '\u25B2 Up' : '\u25BC Down') + words + '</span></div>';
 }
 
 // HTML for the Final Call cell (label + confidence badge).
@@ -3162,7 +3163,7 @@ function _finalCallHtml(row) {
     var _pvvNone = _pvvAgreementIcon(row, fc.side).trim();
     // 2026-10-21, user: the Action popup must open even when there is no action -- the dash is the hover/click target.
     return '<span style="color:#cbd5e1;cursor:help;display:inline-block;padding:2px 12px;" data-actionpop="' + escapeHtml(row.tos_symbol) + '">—</span>'
-      + (_pvvNone ? ' ' + _pvvNone : '') + _fadingVolHtml(row);
+      + (_pvvNone ? ' ' + _pvvNone : '');
   }
   var text = fc.label || actionText(fc);  // plain-English label (e.g. "SELL ALL")
   // TASK_118: low_confidence — sell evidence comes only from rules with a
@@ -3316,7 +3317,7 @@ function _finalCallHtml(row) {
   var pillsLine = (stopPill || earningsPill || signalPill || overMaxPill || sizingPill)
     ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + (stopPill + earningsPill + signalPill + overMaxPill + sizingPill).trim() + '</div>'
     : '';
-  return badgeLine + pillsLine + subIcon + _fadingVolHtml(row);
+  return badgeLine + pillsLine + subIcon;
 }
 
 
@@ -4093,7 +4094,7 @@ function _pvvPlainHtml(r) {
 function _pvvCellHtml(r) {
   const decision = r.pvv_decision;
   if (!decision || decision === 'NO_ACTION') {
-    return `<span style="color:#cbd5e1;font-size:10px;" data-pvvpop="${escapeHtml(r.tos_symbol || '')}">—</span>` + _pvvPlainHtml(r);
+    return `<span style="color:#cbd5e1;font-size:10px;" data-pvvpop="${escapeHtml(r.tos_symbol || '')}">—</span>` + _pvvPlainHtml(r) + _fadingVolHtml(r);
   }
   const cls = _PVV_CLASS[decision] || 'act-neutral-fill';
   // 2026-09-02, user: "remove _ from actions" -- any decision code not
@@ -4102,7 +4103,7 @@ function _pvvCellHtml(r) {
   // "BUY_DIP" on the badge, present or future.
   const label = _PVV_LABEL[decision] || decision.replace(/_/g, ' ');
   return `<span class="act-badge ${cls}" data-pvvpop="${escapeHtml(r.tos_symbol)}" `
-       + `style="font-size:10px;padding:1px 5px;cursor:help;">${escapeHtml(label)}</span>` + _pvvPlainHtml(r);
+       + `style="font-size:10px;padding:1px 5px;cursor:help;">${escapeHtml(label)}</span>` + _pvvPlainHtml(r) + _fadingVolHtml(r);
 }
 // ── TASK_153: LIVE column + "Today's actions" panel ───────────────────────
 // Data = GET /api/actionable/live (etl/derive_live_advice.py): the latest saved
