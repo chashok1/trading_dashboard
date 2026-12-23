@@ -3134,6 +3134,27 @@ function _pvvAgreementIcon(row, fcSide) {
   return ` <span title="${escapeHtml(title)}">${glyph}</span>`;
 }
 
+// 2026-12-22, user: price up (warning) or down (selling easing) over PVV's 5-day bucket while volume is down -- by either
+// measure: the latest day against 5 days earlier, or the 5-day average at least 10% under the 20 days before. Shaded when both.
+// Display only -- never changes the Final Call.
+function _fadingVolHtml(row) {
+  const b = (row.pvv_detail || {}).d5;
+  if (!b || (b.p_dir !== 'up' && b.p_dir !== 'down')) return '';
+  const avg = b.v_avg_roc == null ? null : Number(b.v_avg_roc);
+  const oneDay = b.v_dir === 'down', onAvg = avg != null && avg <= -0.10;
+  if (!oneDay && !onAvg) return '';
+  const up = b.p_dir === 'up';
+  const pct = v => (v == null ? 'n/a' : (v > 0 ? '+' : '') + (Number(v) * 100).toFixed(1) + '%');
+  const tip = [up ? 'The rise has less buying behind it' : 'The selling is easing',
+    'Price over 5 days: ' + pct(b.p_roc),
+    'Latest day\u2019s volume against 5 days earlier: ' + pct(b.v_roc) + (oneDay ? ' (fading)' : ''),
+    '5-day average volume against the 20 days before: ' + pct(avg) + (onAvg ? ' (fading)' : ''),
+    'Information only: the call does not change'].map(t => '\u2022 ' + t).join('\n');
+  const shade = oneDay && onAvg ? 'background:' + (up ? '#fef3c7' : '#dcfce7') + ';border-radius:8px;padding:0 5px;' : '';
+  return '<div style="font-size:9px;font-weight:700;cursor:help;margin-top:2px;text-align:center;"><span style="white-space:nowrap;' + shade + 'color:' + (up ? '#b45309' : '#15803d') + ';" title="'
+    + escapeHtml(tip) + '">' + (up ? '\u25B2 Up' : '\u25BC Down') + ' on fading volume</span></div>';
+}
+
 // HTML for the Final Call cell (label + confidence badge).
 function _finalCallHtml(row) {
   var fc = finalCall(row);
@@ -3141,7 +3162,7 @@ function _finalCallHtml(row) {
     var _pvvNone = _pvvAgreementIcon(row, fc.side).trim();
     // 2026-10-21, user: the Action popup must open even when there is no action -- the dash is the hover/click target.
     return '<span style="color:#cbd5e1;cursor:help;display:inline-block;padding:2px 12px;" data-actionpop="' + escapeHtml(row.tos_symbol) + '">—</span>'
-      + (_pvvNone ? ' ' + _pvvNone : '');
+      + (_pvvNone ? ' ' + _pvvNone : '') + _fadingVolHtml(row);
   }
   var text = fc.label || actionText(fc);  // plain-English label (e.g. "SELL ALL")
   // TASK_118: low_confidence — sell evidence comes only from rules with a
@@ -3295,7 +3316,7 @@ function _finalCallHtml(row) {
   var pillsLine = (stopPill || earningsPill || signalPill || overMaxPill || sizingPill)
     ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + (stopPill + earningsPill + signalPill + overMaxPill + sizingPill).trim() + '</div>'
     : '';
-  return badgeLine + pillsLine + subIcon;
+  return badgeLine + pillsLine + subIcon + _fadingVolHtml(row);
 }
 
 
@@ -4058,10 +4079,21 @@ const _PVV_CLASS = {
   AVOID:      'act-sell-weak-fill',
   WATCH:      'act-neutral-fill',
 };
+// 2026-12-22, user: today's price / volume / volatility reading in plain words, under the PVV signal in the column itself.
+const _PVV_PLAIN = {
+  STRONG_BULL: 'Strong rise', OVEREXT_BULL: 'Overheated', WEAK_BULL: 'Weak rise', BEAR_DIV: 'Rise not supported',
+  STRONG_BEAR: 'Strong selling', MILD_BEAR: 'Mild selling', DRIFT: 'Quiet drift', BEAR_LEAN: 'Weak selling, nerves up',
+  NEUTRAL: 'Price flat',
+};
+function _pvvPlainHtml(r) {
+  const sig = ((r.pvv_detail || {}).today || {}).sig, t = _PVV_PLAIN[sig];
+  if (!t) return '';
+  return `<div style="font-size:9px;line-height:1.2;color:#64748b;margin-top:2px;cursor:help;" data-pvvpop="${escapeHtml(r.tos_symbol || '')}">${t}</div>`;
+}
 function _pvvCellHtml(r) {
   const decision = r.pvv_decision;
   if (!decision || decision === 'NO_ACTION') {
-    return `<span style="color:#cbd5e1;font-size:10px;" data-pvvpop="${escapeHtml(r.tos_symbol || '')}">—</span>`;
+    return `<span style="color:#cbd5e1;font-size:10px;" data-pvvpop="${escapeHtml(r.tos_symbol || '')}">—</span>` + _pvvPlainHtml(r);
   }
   const cls = _PVV_CLASS[decision] || 'act-neutral-fill';
   // 2026-09-02, user: "remove _ from actions" -- any decision code not
@@ -4070,7 +4102,7 @@ function _pvvCellHtml(r) {
   // "BUY_DIP" on the badge, present or future.
   const label = _PVV_LABEL[decision] || decision.replace(/_/g, ' ');
   return `<span class="act-badge ${cls}" data-pvvpop="${escapeHtml(r.tos_symbol)}" `
-       + `style="font-size:10px;padding:1px 5px;cursor:help;">${escapeHtml(label)}</span>`;
+       + `style="font-size:10px;padding:1px 5px;cursor:help;">${escapeHtml(label)}</span>` + _pvvPlainHtml(r);
 }
 // ── TASK_153: LIVE column + "Today's actions" panel ───────────────────────
 // Data = GET /api/actionable/live (etl/derive_live_advice.py): the latest saved

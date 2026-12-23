@@ -344,3 +344,9 @@ tunability without a code deploy): flat-band multipliers per bucket, the
 60-obs/20-min sigma window, iv_percentile 70/30 thresholds for the 3m
 bucket, the minimum-window-points NA guard, the 180-day history lookback,
 and the 20-day EOD-volume averaging window for `today`.
+
+**Fading volume tag (2026-12-22):** Final Call cell shows 'Up on fading volume' (amber) / 'Down on fading volume' (green) when the
+5d `p_dir` is up / down and either `v_dir` = down or `d5.v_avg_roc` (5-day average volume vs the 20 days before) <= -10%;
+shaded when both. `etl/derive_pvv.py::_avg_vol_change`, `web/actionable.js::_fadingVolHtml`. Display only.
+
+**Plain words (2026-12-22):** the PVV cell shows today's signal in words under the badge (`web/actionable.js::_PVV_PLAIN`).
