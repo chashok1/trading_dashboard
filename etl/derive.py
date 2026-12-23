@@ -19,7 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from etl.db import get_table, replace_for_date
-from etl.market_date import is_trading_day
+from etl.market_date import is_trading_day, market_calendar, market_date_for, previous_trading_day
 from etl.rule_groups import eval_rule_group
 from etl import ma_codegen
 from etl.warnings import clear_screen_warnings, add_warning
@@ -1183,6 +1183,26 @@ def _derive_y_impl(session: Session, as_of_date: date, run_id: int) -> int:
 derive_y = _wrap("drv_y", _derive_y_impl)
 
 
+def _yahoo_change(price, own_chg, own_pct, prev_close):
+    """(net_chng, pct_change) for a Yahoo price: Yahoo's own pair when it sent one, else price minus the saved close
+    of the session before the price's day, else blank. Never another day's change."""
+    if own_chg is not None and own_pct is not None:
+        return own_chg, own_pct
+    if price is None or not prev_close:
+        return None, None
+    chg = float(price) - float(prev_close)
+    return chg, chg / float(prev_close) * 100.0
+
+
+def _tos_closes(session: Session, d: date) -> dict:
+    """{tos_symbol: TOS daily (TOSD) last price exported for day d}."""
+    return dict(session.execute(text("""
+        SELECT DISTINCT ON (tos_symbol) tos_symbol, last_price FROM hist_td
+         WHERE export_date = :d AND last_price IS NOT NULL
+         ORDER BY tos_symbol, loaded_at DESC, sequence DESC
+    """), {"d": d}).fetchall())
+
+
 def _derive_quote_impl(session: Session, as_of_date: date, run_id: int) -> int:
     """Build drv_quote rows for as_of_date. Idempotent: DELETE then INSERT."""
 
@@ -1285,6 +1305,8 @@ def _derive_quote_impl(session: Session, as_of_date: date, run_id: int) -> int:
                 if v is None or (v == 0 and f in ('high_price', 'low_price', 'open_price')):
                     continue
                 val = v
+                if f == 'last_price':
+                    rec['_price_row'] = cand
                 # Capture export_date/time + source from the first real field's feed
                 if rec['export_date'] is None:
                     rec['export_date'] = cand.get('export_date')
@@ -1419,6 +1441,27 @@ def _derive_quote_impl(session: Session, as_of_date: date, run_id: int) -> int:
             for _f2 in ("last_price", "open_price", "high_price", "low_price", "net_chng"):
                 if rec.get(_f2) is not None:
                     rec[_f2] = float(rec[_f2]) * rr_reverse_scale
+
+    # 2026-12-23, user-directed: a Yahoo price never takes its change from a TOS file (that is another day's move). Runs
+    # after the reverse scaling so price and saved close are on the same scale.
+    holidays = market_calendar()[0]
+    closes: dict[date, dict] = {}
+    for rec in merged:
+        row = rec.pop("_price_row", None)
+        if row is None or rec.get("source") not in ("Y", "CACHE"):
+            continue
+        stamp = _export_dt(row) if row["_src"] == "Y" else row.get("loaded_at")
+        if stamp is None:
+            rec["net_chng"] = rec["pct_change"] = None
+            continue
+        prev_day = previous_trading_day(market_date_for(stamp, holidays), holidays)
+        if prev_day not in closes:
+            closes[prev_day] = _tos_closes(session, prev_day)
+        own_chg = row.get("net_chng")
+        if own_chg is not None and rec["tos_symbol"] in _reverse_syms:
+            own_chg = float(own_chg) * rr_reverse_scale
+        rec["net_chng"], rec["pct_change"] = _yahoo_change(
+            rec.get("last_price"), own_chg, row.get("pct_change"), closes[prev_day].get(rec["tos_symbol"]))
 
     for rec in merged:
         sym = rec["tos_symbol"]
