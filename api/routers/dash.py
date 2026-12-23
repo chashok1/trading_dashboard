@@ -1461,7 +1461,6 @@ def get_actionable(
         _driver_flags = {}
 
     # Per-account min/max/unit + held + over-max + suggested buy/sell (drv_account_size). Never added across accounts.
-    SMALL_TRADE_DOLLAR = 500
     _acct_sizes = {}
     try:
         with session_scope() as _zs:
@@ -1481,11 +1480,9 @@ def get_actionable(
                     "note": _x["size_note"],
                     "computed": _x["buy_dollar"] is not None,   # False = rows built without amounts (older run)
                 })
-                # 2026-12-16, user: a buy or sell of $500 or less is not worth acting on -- shown as $0
+                # 2026-12-16, user: a small buy or sell is not worth acting on -- shown as $0
                 _a = _acct_sizes[_x["tos_symbol"]][-1]
-                for _k in ("buy", "sell"):
-                    if 0 < _a[_k] <= SMALL_TRADE_DOLLAR:
-                        _a[_k], _a["note"] = 0.0, "small amount"
+                drop_small_trades(_a)
     except Exception:
         _acct_sizes = {}
 
@@ -1622,6 +1619,16 @@ def get_actionable(
         out.append(d_)
     return out
 
+
+
+def drop_small_trades(a: dict) -> None:
+    """2026-12-23, user: a buy or sell of 5% of the stock's Max (in that account) or less is shown as $0; with no Max
+    set, $500 or less. A sell of the whole holding is never hidden."""
+    limit = 0.05 * a["max"] if a["max"] > 0 else 500.0
+    for k in ("buy", "sell"):
+        full_exit = k == "sell" and a["held"] > 0 and a["sell"] >= a["held"] - 1
+        if 0 < a[k] <= limit and not full_exit:
+            a[k], a["note"] = 0.0, "small amount"
 
 
 @router.get("/api/actionable")

@@ -1180,11 +1180,13 @@ A snooze with a date hides the stock across later data days until that date (com
 unless the Final Call changes (then it comes back) or a later click replaces it. A snooze with no date holds until the Final Call changes; once a later data day
 shows a different call, it is over. Code: the `u` join and the SNOOZED checks in `api/routers/dash.py::get_actionable`.
 
-## 2026-12-16 -- Trades of $500 or less are not actionable
+## 2026-12-23 -- Small trades are not actionable: 5% of Max (was $500, 2026-12-16)
 
-A per-account buy or sell of $500 or less (including Sell All of a tiny holding) is shown as $0, so the row goes to
-"nothing to do". Applied when the grid is read (`get_actionable`); `drv_account_size` keeps the real figure.
-Plan room of $500 or less counts as no room.
+- A per-account buy or sell of 5% of the stock's Max in that account, or less, is shown as $0.
+- No Max set: $500 or less.
+- A sell of the whole holding is never hidden.
+- Unchanged: plan room of $500 or less counts as no room.
+- Code: `api/routers/dash.py::drop_small_trades`.
 
 ## 2026-12-16 -- With an account picked, New adds means "not held in that account"
 
