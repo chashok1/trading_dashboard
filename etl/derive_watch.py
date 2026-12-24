@@ -195,7 +195,7 @@ def check_down_day(s) -> int:
         elif r["triggered_at"] is None or r["triggered_at"].date() < now.date():
             pct = "" if r["pct_change"] is None else f" {float(r['pct_change']):.1f}%"
             s.execute(text("""UPDATE ref_watch SET triggered_at = now(), triggered_reason = :reason,
-                              reviewed_at = NULL, emailed_at = NULL WHERE id = :id"""),
+                              reviewed_at = CASE WHEN reviewed_at::date = CURRENT_DATE THEN reviewed_at END WHERE id = :id"""),
                       {"reason": f"Down day{pct}" + action_text(r["action"], r["action_amount"]), "id": r["id"]})
             n += 1
     return n
@@ -297,11 +297,14 @@ def _get_digest_hour(default: int = 15) -> int:
         return default
 
 
-def send_watch_digest() -> bool:
+def send_watch_digest(fired_only: bool = False) -> bool:
     """Compose and send ONE combined email of every watch that's triggered
     and not yet reviewed/emailed. Returns True if an email was actually
     sent (False if nothing qualifies, or send_email itself no-ops because
-    NOTIFY_EMAIL/SMTP isn't configured)."""
+    NOTIFY_EMAIL/SMTP isn't configured).
+
+    2026-12-24: fired_only=True is the as-it-happens email (every check); it leaves plain reminders (no condition) to the
+    daily one. A watch is emailed at most once a day, so a price flapping around flat does not send repeats."""
     try:
         from etl.notify import send_email
 
@@ -309,10 +312,12 @@ def send_watch_digest() -> bool:
             rows = s.execute(text("""
                 SELECT id, tos_symbol, triggered_reason, note
                 FROM ref_watch
-                WHERE status = 'ACTIVE' AND triggered_at IS NOT NULL
-                  AND reviewed_at IS NULL AND emailed_at IS NULL
+                WHERE status = 'ACTIVE' AND triggered_at IS NOT NULL AND reviewed_at IS NULL
+                  AND (emailed_at IS NULL OR emailed_at::date < triggered_at::date)
+                  AND (NOT CAST(:fired_only AS BOOLEAN) OR down_day OR trigger_lrr OR trigger_trr OR trigger_trade OR trigger_trend
+                       OR trigger_pct IS NOT NULL OR trigger_price IS NOT NULL OR trigger_call IS NOT NULL)
                 ORDER BY tos_symbol
-            """)).mappings().all()
+            """), {"fired_only": fired_only}).mappings().all()
             if not rows:
                 # Nothing unreviewed to report -- this is also how "already
                 # went through it in the evening" suppresses the email: a
@@ -329,7 +334,7 @@ def send_watch_digest() -> bool:
                     + "".join(f"<li><b>{r['tos_symbol']}</b>: {r['triggered_reason']}"
                               + (f" — {r['note']}" if r["note"] else "") + "</li>" for r in rows)
                     + "</ul>")
-            sent = send_email(f"Watch digest — {len(rows)} symbol(s) triggered", plain, html)
+            sent = send_email("Watch: " + ", ".join(r["tos_symbol"] for r in rows), plain, html)
             if sent:
                 ids = [r["id"] for r in rows]
                 s.execute(text("UPDATE ref_watch SET emailed_at = now() WHERE id = ANY(:ids)"), {"ids": ids})

@@ -994,8 +994,9 @@ def maybe_check_watches() -> None:
     ref_watch trigger conditions against the latest price/LRR/TRR/Trade/
     Trend reading. Idempotent (only touches rows still un-triggered), so
     unlike the nightly/digest jobs below this has no once-per-day gate."""
-    from etl.derive_watch import check_watches
+    from etl.derive_watch import check_watches, send_watch_digest
     check_watches()
+    send_watch_digest(fired_only=True)   # 2026-12-24: email as soon as a watch fires
 
 
 def maybe_send_watch_digest(state_path: Path) -> None:

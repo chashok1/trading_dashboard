@@ -1268,3 +1268,8 @@ A Watch box under the call. Display only: the call and its amount do not change.
 - These are standard cautions, not tested signals: in a one-year check (Feb-Dec 2026, 10-day move against the same-day average) RSI, MACD and PVV showed no clear effect.
 
 **Done card, stock with no price (2026-12-24):** when a held stock has no price (not in TOS), the card works out Shares from the positions file's price (position $ / shares held). The Price box stays empty, so no price is saved with the Done.
+
+## Watch alerts (2026-12-24)
+A fired watch now shows as a banner on the Dashboard and Actionable (`web/watch_banner.js`, checks every minute; closing hides
+it for that day) and is emailed at once by the scheduler (`send_watch_digest(fired_only=True)`), at most once a day per watch.
+Plain reminders (no condition) have no banner and stay on the daily `watch_digest_hour` email.
