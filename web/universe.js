@@ -3973,22 +3973,6 @@
     return `<div class="actpop-mgroup-wrap"><div class="actpop-mgroup">${sparkRow}${memberRow}</div></div>`;
   }
 
-  const _VLM_ACTION_LABEL = { Accumulate: 'Heavy', Watch: 'Mixed', Avoid: 'Thin' };
-  function _vlmActionLabel(va) {
-    return _VLM_ACTION_LABEL[va] || va;
-  }
-  function _actpopVlmPillHtml(row) {
-    const va = row.vlm_action;
-    const cls = !va ? 'disabled' : va === 'Accumulate' ? 'buy' : va === 'Avoid' ? 'sell' : '';
-    const txt = va ? _vlmActionLabel(va) : '—';
-    const detail = row.vlm_desc ? `<span style="font-size:8px;color:#94a3b8;margin-left:3px;">${esc(row.vlm_desc)}</span>` : '';
-    return `<span class="actpop-lv"><span class="actpop-lbl">VLM</span><span class="actpop-val ${cls}">${esc(txt)}</span>${detail}</span>`;
-  }
-  function _actpopVlmLineHtml(row) {
-    const rvolTxt = row.rvol != null ? `<span style="font-size:9px;color:#94a3b8;">RVOL ${Number(row.rvol).toFixed(2)}&times; (d/10d)</span>` : '';
-    return `<div class="actpop-vlm-line">${_actpopVlmPillHtml(row)}${rvolTxt}</div>`;
-  }
-
   function _actpopMacroStackHtml(row) {
     const mv = row.macro_value;
     const mcls = (mv === 'BM' || mv === 'BS') ? 'buy' : (mv === 'SA' || mv === 'STM') ? 'sell' : '';
@@ -4332,7 +4316,7 @@
       + `<div class="actpop-rr-icons">${_actpopMacroStackHtml(row)}`
       + `<span class="actpop-pvv-calc-col">${_actpopPvvActionHtml(row)}${_actpopCalcPillHtml(row)}</span>`
       + `</div>`
-      + `<div class="actpop-rr-info">${_actpopSectorEtfHtml(row)}${_actpopVlmLineHtml(row)}</div>`
+      + `<div class="actpop-rr-info">${_actpopSectorEtfHtml(row)}</div>`
       + `</div>`;
 
     if (false && row.stop_breached) {   // 2026-10-26, user: "Stop breached" line not needed

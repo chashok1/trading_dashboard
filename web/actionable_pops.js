@@ -1457,20 +1457,6 @@ function _vlmActionLabel(va) {
   return _VLM_ACTION_LABEL[va] || va;
 }
 
-// VLM (volume projection, 2026-08-20) — same [Label] value pattern as
-// Src/Tech, always shown/dashed.
-// 2026-08-20 correction: vlm_desc was originally a title= hover tooltip --
-// doesn't work inside this popup (#sourcePop is pointer-events:none,
-// nothing nested in it can ever get a native hover). Shown as small inline
-// text instead.
-function _actpopVlmPillHtml(row) {
-  const va = row.vlm_action;
-  const cls = !va ? 'disabled' : va === 'Accumulate' ? 'buy' : va === 'Avoid' ? 'sell' : '';
-  const txt = va ? _vlmActionLabel(va) : '—';
-  const detail = row.vlm_desc ? `<span style="font-size:8px;color:#94a3b8;margin-left:3px;">${escapeHtml(row.vlm_desc)}</span>` : '';
-  return `<span class="actpop-lv"><span class="actpop-lbl">VLM</span><span class="actpop-val ${cls}">${escapeHtml(txt)}</span>${detail}</span>`;
-}
-
 // CALC model (2026-08-20) -- P(up 20d) probability, same 3-tier color the
 // grid's own bull_prob cell uses (>=65% green, >=50% amber, else red), not
 // the buy/sell/disabled convention (a probability isn't a side). NOTE:
@@ -1531,33 +1517,20 @@ function _actpopSectorEtfHtml(row) {
   const pctColor = pct == null ? '#94a3b8' : pct >= 0 ? 'var(--act-buy-strong)' : 'var(--act-sell-strong)';
   const outlookTxt = etf.outlook || '&mdash;';
   const outlookCss = etf.outlook && window.outlookColor ? window.outlookColor(etf.outlook) : '#94a3b8';
-  // 2026-08-30: bar is a fixed 45px again (briefly tried flex:1 1 auto,
-  // "maximize sector bar to use whitespace" -- reverted: that made the
-  // whole line/box grow to fill the row, which the user then flagged as
-  // "expanded into the middle of the popover, should not". Small fixed bar
-  // + margin-left:auto (below) keeps this compact and right-flush, back to
-  // how it was before that detour -- do not reintroduce flex-grow here.
+  // 2026-12-24, user: vertical, like the stock's risk range bar above it (words on the left, bar on the right).
   const bar = pos != null
-    ? `<div class="actpop-rr-track" style="width:45px;display:inline-block;vertical-align:middle;flex-shrink:0;">
-         <div class="actpop-rr-fill" style="width:${pos}%;"></div>
-         <div class="actpop-rr-tick" style="left:${pos}%;"></div>
-       </div><span style="font-size:9px;color:#94a3b8;margin-left:3px;">${Math.round(pos)}%</span>`
+    ? `<div class="actpop-rrv" style="height:104px;margin:0 28px 0 0;"><div class="actpop-rr-track actpop-rrv-track">`
+      + `<div class="actpop-rr-fill" style="height:${pos}%;"></div>`
+      + `<div class="actpop-rr-tick" style="bottom:${pos}%;"></div>`
+      + `<div class="actpop-rr-tag" style="bottom:${pos}%;background:#f1f5f9;color:#475569;">${Math.round(pos)}%</div></div></div>`
     : '';
-  // 2026-08-30: flex row, label/symbol/outlook/%chg grouped tight on the
-  // left (own overflow:hidden/ellipsis span, in case a longer sector name
-  // ever doesn't fit) and the bar pushed flush right via margin-left:auto
-  // -- see .actpop-rr-info's own CSS comment (actionable.html) for why
-  // this whole box stays shrink-to-fit rather than growing to fill the row.
-  return `<div class="actpop-sector-etf" style="font-size:9px;color:#64748b;`
-    + `display:flex;align-items:center;width:100%;">`
-    + `<span style="display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;">`
-    + `<span class="actpop-lbl" style="margin-right:4px;flex-shrink:0;">Sector ETF</span>`
-    + `<b style="flex-shrink:0;">${escapeHtml(etf.symbol || '')}</b>`
-    + `<span style="margin-left:6px;flex-shrink:0;">Outlook <b style="color:${outlookCss};">${escapeHtml(outlookTxt)}</b></span>`
-    + `<span style="margin-left:6px;flex-shrink:0;color:${pctColor};">${pctTxt}</span>`
-    + `</span>`
-    + `<span style="margin-left:auto;flex-shrink:0;display:flex;align-items:center;padding-left:4px;">${bar}</span>`
-    + `</div>`;
+  return `<div class="actpop-sector-etf" style="font-size:9px;color:#64748b;display:flex;justify-content:flex-end;align-items:center;gap:6px;">`
+    + `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap;">`
+    + `<span class="actpop-lbl">Sector ETF</span>`
+    + `<b>${escapeHtml(etf.symbol || '')}</b>`
+    + `<b style="color:${outlookCss};" title="Sector ETF outlook">${escapeHtml(outlookTxt)}</b>`
+    + `<span style="color:${pctColor};">${pctTxt}</span>`
+    + `</div>${bar}</div>`;
 }
 
 // Proximity-to-stop ("delta from trade/trend line" in HV-normalized SD --
@@ -1606,20 +1579,6 @@ function _tdtnSdBadge(sd) {
 // all moved elsewhere or were dropped over several rounds of layout
 // changes the same day -- this is the one survivor, now on its own line
 // between Sector ETF and the stop-proximity line).
-// 2026-08-21: RVOL moved here from the .actpop-details line at the very
-// bottom of the popup -- same value (row.rvol), just relocated next to
-// VLM (the volume-projection signal RVOL itself feeds) and right-justified
-// via .actpop-vlm-line's own width:100%/space-between (that width only
-// reaches the popup's true right edge because .actpop-rr-info now grows to
-// fill the row instead of shrinking to its content, see actionable.html).
-function _actpopVlmLineHtml(row) {
-  // "(d/10d)" added 2026-08-21, same clarification as _buildVolPopHtml's
-  // "Rel Vlm (RVOL, d ÷ 10d)" label -- today's daily volume over the 10-day
-  // average, not a weekly figure.
-  const rvolTxt = row.rvol != null ? `<span style="font-size:9px;color:#94a3b8;">RVOL ${Number(row.rvol).toFixed(2)}&times; (d/10d)</span>` : '';
-  return `<div class="actpop-vlm-line">${_actpopVlmPillHtml(row)}${rvolTxt}</div>`;
-}
-
 // Macro pill + bar charts — sits on the RR bar line (_buildActionPopHtmlV2),
 // not the header. Extracted from the header block so the RR bar could be
 // narrowed to share its line with this.
@@ -1741,27 +1700,26 @@ function _actpopRrBarHtml(row) {
   const tagColor = rawPos > 100 ? 'var(--act-sell-strong)' : rawPos < 0 ? (_turnUp ? '#b45309' : 'var(--act-sell-strong)') : '#475569';
   // 2026-10-23, user: the stock's risk range bar is VERTICAL (TRR at the top, LRR at the bottom, fill rising from LRR).
   // Left column = TRR / LRR numbers; right of the bar = the % tag and the price at the tick. Pills stay below.
+  // 2026-12-24, user: the range label follows the % tag -- TRR labels below it, LRR labels above it (see _rrPillSpec).
+  const sp = _rrPillSpec({ lrr, trr, price: row.last_price, high: row.high_price, low: row.low_price,
+    trrZone: state.rangeTrrZone, lrrZone: state.rangeLrrZone, turnUp: _turnUp });
+  let pill = '';
+  if (sp) {
+    const sub = sp.sub ? `<div style="font-size:9px;font-weight:600;line-height:1.2;color:#64748b;margin-top:2px;">${sp.sub} ${_fmtUsd2(sp.subVal)}</div>` : '';
+    const at = sp.side === 'trr' ? `top:calc(${100 - clamped}% + 17px)` : `bottom:calc(${clamped}% + 17px)`;
+    pill = `<div style="position:absolute;left:14px;${at};white-space:nowrap;text-align:left;">${_rrPillHtml(sp, 8)}${sub}</div>`;
+  }
   return `<div class="actpop-rr actpop-rr-v"><div class="actpop-rrv-row">
-    <div class="actpop-rrv">
+    <div class="actpop-rrv" style="margin-right:72px;">
       <div class="actpop-rrv-lbls"><span>TRR ${trr != null ? trr.toFixed(2) : '&mdash;'}</span>${_rrSrcTag(row)}<span>LRR ${lrr != null ? lrr.toFixed(2) : '&mdash;'}</span></div>
       <div class="actpop-rr-track actpop-rrv-track">
         <div class="actpop-rr-fill" style="height:${clamped}%;"></div>
         <div class="actpop-rr-tick" style="bottom:${clamped}%;"></div>
         <div class="actpop-rr-tag" style="bottom:${clamped}%;background:${tagBg};color:${tagColor};">${Math.round(rawPos)}%<span class="actpop-rrv-px">${row.last_price != null ? '$' + Number(row.last_price).toFixed(2) : ''}</span></div>
+        ${pill}
       </div>
     </div>`
-    + `<div class="actpop-rrv-pillcol">`
-    // 2026-10-23, user: the range pill sits to the RIGHT of the bar (TRR pills level with the top, LRR pills with the bottom), not below it.
-    // 2026-10-21, user: a red TRR (right) / green LRR (left) pill on its own row BELOW the labels, with a gap -- not touching the bar.
-    + (() => {
-        // 2026-10-23, user: specific labels for every TRR / LRR case (see _rrPillSpec); TRR pills level with the top of the bar, LRR with the bottom.
-        const sp = _rrPillSpec({ lrr, trr, price: row.last_price, high: row.high_price, low: row.low_price,
-          trrZone: state.rangeTrrZone, lrrZone: state.rangeLrrZone, turnUp: _turnUp });
-        if (!sp) return '';
-        const sub = sp.sub ? `<div style="text-align:right;font-size:9px;font-weight:600;line-height:1.2;color:#64748b;margin-top:2px;">${sp.sub} ${_fmtUsd2(sp.subVal)}</div>` : '';
-        return `<div style="${sp.side === 'trr' ? 'margin-bottom:36px;' : 'margin-top:36px;'}">${_rrPillHtml(sp, 8)}${sub}</div>`;
-      })()
-    + `</div></div></div>`;
+    + `</div></div>`;
 }
 
 // 2026-10-01: "your cost vs the Trade line" context for the Technical
@@ -2363,7 +2321,7 @@ function _actpopLevelBarHtml(row) {
   const why = String(row.rr_why || '');
   const lrr = /LRR/.test(why) ? num(row.lrr) : null;
   const trr = /TRR/.test(why) ? num(row.trr) : null;
-  const H = 110, PT = 8, W = 151, bx = 58, bw = 3;
+  const H = 110, PT = 24, W = 166, bx = 58, bw = 3;
   const hi = Math.max(trade, trend), lo = Math.min(trade, trend);
   const vals = [price, trade, trend].concat(lrr != null ? [lrr] : [], trr != null ? [trr] : []);
   const mn = Math.min(...vals), mx = Math.max(...vals);
@@ -2373,11 +2331,11 @@ function _actpopLevelBarHtml(row) {
   const yHi = y(hi), yLo = y(lo), yP = y(price);
   const usd = v => '$' + v.toFixed(2);
   const lines = [
-    { n: 'Trade', p: trade, c: '#1d6fd6' }, { n: 'Trend', p: trend, c: '#b4640a' },
+    { n: 'Td', p: trade, c: '#1d6fd6', own: 1 }, { n: 'Tn', p: trend, c: '#b4640a', own: 1 },
     ...(trr != null ? [{ n: 'TRR', p: trr, c: '#7a4fc2', dash: 1 }] : []),
     ...(lrr != null ? [{ n: 'LRR', p: lrr, c: '#7a4fc2', dash: 1 }] : []),
   ].map(l => ({ ...l, y: y(l.p) })).sort((a, b) => a.y - b.y);
-  lines.forEach((l, i) => { l.ty = i ? Math.max(l.y, lines[i - 1].ty + 12) : l.y; });
+  lines.forEach((l, i) => { l.ty = i ? Math.max(l.y, lines[i - 1].ty + (l.own ? 34 : 16)) : l.y; });
   let g = `<svg viewBox="0 0 ${W} ${H + PT * 2 + 6}" width="${W}" height="${H + PT * 2 + 6}" role="img" aria-label="Price vs Trade and Trend lines">`;
   g += `<rect x="${bx}" y="${PT}" width="${bw}" height="${yHi - PT}" fill="#dff1e4"/>`;
   g += `<rect x="${bx}" y="${yHi}" width="${bw}" height="${Math.max(yLo - yHi, 0)}" fill="#eceef2"/>`;
@@ -2386,7 +2344,28 @@ function _actpopLevelBarHtml(row) {
   for (const l of lines) {
     g += `<line x1="${bx - 3}" x2="${bx + bw + 3}" y1="${l.y}" y2="${l.y}" stroke="${l.c}" stroke-width="${l.dash ? 1.3 : 2.2}"${l.dash ? ' stroke-dasharray="4 3"' : ''}/>`;
     g += `<line x1="${bx + bw + 3}" x2="${bx + bw + 8}" y1="${l.y}" y2="${l.ty}" stroke="${l.c}" stroke-width="1"/>`;
-    g += `<text x="${bx + bw + 10}" y="${l.ty + 3.5}" font-size="9.5" font-weight="700" fill="${l.c}">${l.n} ${usd(l.p)}</text>`;
+    // 2026-12-24, user: Trade / Trend read "$444.91 2.7σ ↗ Td" with the colours of the Td / Tn boxes this replaced:
+    // green above the line, red below; boxes around the distance and around Td / Tn.
+    const x = bx + bw + 10, ty = l.ty + 3.5;
+    if (!l.own) {
+      g += `<text x="${x}" y="${ty}" font-size="9.5" font-weight="700" fill="${l.c}">${l.n} ${usd(l.p)}</text>`;
+      continue;
+    }
+    const above = price >= l.p, sd = _lineProximitySd(row, l.p);
+    const ink = above ? 'var(--act-buy-strong)' : 'var(--act-sell-strong)';
+    const fill = above ? 'var(--act-buy-bg)' : 'var(--act-sell-strong-bg)';
+    const pw = usd(l.p).length * 5.6;
+    g += `<text x="${x}" y="${ty}" textLength="${pw}" font-size="9.5" font-weight="700" style="fill:${ink};">${usd(l.p)}</text>`;
+    if (sd != null) {                                   // distance box sits on top of the price (2026-12-24, user)
+      const sdCol = sd < 0.5 ? '#b91c1c' : sd < 1.5 ? '#d97706' : 'var(--act-buy-strong)';
+      const sx = x + pw / 2 - 14;
+      g += `<rect x="${sx}" y="${l.ty - 24}" width="28" height="13" rx="3" style="fill:none;stroke:${sdCol};"/>`
+        + `<text x="${sx + 14}" y="${l.ty - 14.5}" text-anchor="middle" font-size="8" font-weight="700" style="fill:${sdCol};">${sd.toFixed(1)}&sigma;</text>`;
+    }
+    const nx = x + pw + 3;
+    g += `<text x="${nx}" y="${ty + 1}" font-size="13" font-weight="900" style="fill:${above ? '#15803d' : '#b91c1c'};">${above ? '↗' : '↘'}</text>`
+      + `<rect x="${nx + 13}" y="${l.ty - 7}" width="20" height="14" rx="4" style="fill:${fill};"/>`
+      + `<text x="${nx + 23}" y="${ty}" text-anchor="middle" font-size="9.5" font-weight="700" style="fill:${ink};">${l.n}</text>`;
   }
   g += `<polygon points="${bx - 2},${yP} ${bx - 9},${yP - 4.5} ${bx - 9},${yP + 4.5}" fill="#0f172a"/>`;
   g += `<text x="${bx - 12}" y="${yP + 4}" font-size="11" font-weight="800" text-anchor="end" fill="#0f172a">${usd(price)}</text>`;
@@ -2426,15 +2405,15 @@ function _actpopAlignStopBanner() {
   const px = document.querySelector('#sourcePop .actpop-px-group');
   const tt = document.querySelector('#sourcePop .actpop-tdtn');
   const par = b.parentElement.getBoundingClientRect();
-  if (!px || !tt || !par.width) return;
-  const l = px.getBoundingClientRect().left, r = tt.getBoundingClientRect().right;
+  if (!px || !par.width) return;
+  const l = px.getBoundingClientRect().left, r = (tt || px).getBoundingClientRect().right;
   if (!(r > l)) return;
   // 2026-10-21, user: back to the first position -- centred across the price block AND the Td/Tn boxes together.
   b.style.marginLeft = Math.max(0, l - par.left) + 'px';
   b.style.width = (r - l) + 'px';
   // 2026-10-21, user: move it up -- sit just under whichever is lower, the price/position group or the Td/Tn boxes (not below the whole header,
   // which is as tall as the RR bar column).
-  const lowest = Math.max(px.getBoundingClientRect().bottom, tt.getBoundingClientRect().bottom);
+  const lowest = Math.max(px.getBoundingClientRect().bottom, (tt || px).getBoundingClientRect().bottom);
   const cur = parseFloat(getComputedStyle(b).marginTop) || 0;
   b.style.marginTop = Math.max(-60, Math.min(cur, cur + (lowest + 2 - b.getBoundingClientRect().top))) + 'px';
 }
@@ -2914,10 +2893,7 @@ function _buildActionPopHtmlV2(row) {
     symExtras += `<div class="actpop-xl" style="color:#b45309;"><b>LOW CONF</b> weak sell evidence, cross-check</div>`;
   }
 
-  // margin-left:auto goes on whichever right-hand group renders first (once).
-  let _anchored = false;
-  const _anch = html => { if (!html || _anchored) return ''; _anchored = true; return 'actpop-ctrl-anchor-rr'; };
-  const _tdtnHtml = _actpopTdTnHtml(row), _rrHtml = _actpopRrBarHtml(row);
+  const _tdtnHtml = _actpopTdTnHtml(row), _rrHtml = _actpopRrBarHtml(row), _lvlHtml = _actpopLevelBarHtml(row);
   // 2026-10-22, user: symbol + action + company name moved to a header row on top of a TRR/LRR/Trade/Trend candle chart
   // (web/chart_modal.js, window.mountRrChart; loaded from _actpopLoadNotes). The old symbol line keeps the action pill
   // (its original place, same 22px height) so nothing below it moves.
@@ -2939,22 +2915,22 @@ function _buildActionPopHtmlV2(row) {
   const _chartRow = `<div class="actpop-gchart" data-sym="${escapeHtml(sym)}" data-reserve="1" style="position:relative;height:300px;background:#1b1b1b;margin:4px 0 24px;"><div class="scm-own-svg"></div></div>`;   // 24px below = the 6px it had + the 18px the header row used to take, so nothing below it moves
   h += _chartRow;
   // 2026-10-29, user: the duplicate symbol + action line that used to sit here is blanked out (kept as empty space so nothing below it moves).
-  h += `<div class="actpop-top"><div class="actpop-head" style="position:relative;">${_hdrRow}
-    <div class="actpop-sym"><div class="actpop-symline" aria-hidden="true" style="visibility:hidden;"><span>${escapeHtml(sym)}</span><span style="margin-left:8px;">${_pill}</span></div>`
+  h += `<div class="actpop-top"><div class="actpop-head" style="position:relative;column-gap:8px;">${_hdrRow}
+    <div class="actpop-sym"><div class="actpop-symline" aria-hidden="true" style="visibility:hidden;width:0;overflow:hidden;"><span>${escapeHtml(sym)}</span><span style="margin-left:8px;">${_pill}</span></div>`
     // price / shares / earnings share one fixed band with the right-hand control groups
     // (.actpop-px-group and .actpop-ctrl-c have the same top and height, contents centered)
     + `<div class="actpop-px-group">${pxTxt}${ownLine}${_at ? `<div class="actpop-own actpop-acct-line" style="display:flex;align-items:center;gap:6px;">${_at}</div>` : ''}</div>`   // 2026-10-23, user: "Bought 10/22" tag and "sell $6K" on ONE line
     + `</div>`
-    + `<div class="actpop-ctrl-row">`
+    + `<div class="actpop-ctrl-row" style="gap:10px;justify-content:flex-end;">`
     // 2026-10-02 (user): every control group except the vertical bar is centered on the
     // price / shares / earnings lines (.actpop-ctrl-c), not the whole header.
     // %CHG and Supp/Opp stay at the left, next to the symbol block; the rest are pushed to the
     // right edge by margin-left:auto on the first one present (2026-10-02, user).
     + `<div class="actpop-ctrl-c">${_chgCandleControlsHtml(row, 0, false)}</div>`
     + _ctrlC(tug.conviction)
-    + _ctrlC(_tdtnHtml)
-    + _actpopLevelBarHtml(row)
-    + _ctrlC(_rrHtml, _anch(_rrHtml))
+    + (_lvlHtml ? _lvlHtml : _ctrlC(_tdtnHtml))
+    + _ctrlC(_rrHtml)
+    + _ctrlC(_actpopSectorEtfHtml(row))     // 2026-12-24, user: sector ETF beside the stock's range bar
     + `</div>`
     + `</div>`
     + _actpopStopBannerHtml(row)   // 2026-10-21, user: under the price and the Td/Tn boxes, centred below both (positioned by _actpopAlignStopBanner)
@@ -2986,7 +2962,7 @@ function _buildActionPopHtmlV2(row) {
     // 2026-10-20, user: earnings / bought / IRA sizing / stage lines moved here from under the price, into the
     // space between PVV/CALC and Sector/VOL.
     + `<div class="actpop-rr-mid">${earnLine}${_actpopTodayWarnHtml(row)}${symExtras}</div>`
-    + `<div class="actpop-rr-info">${_actpopSectorEtfHtml(row)}${_actpopVlmLineHtml(row)}</div>`
+    + `<div class="actpop-rr-info"></div>`
     + `</div>`;
 
   // 2026-10-09: skipped when the stop gated the buy -- the "Stop" driver line

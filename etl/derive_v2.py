@@ -275,6 +275,9 @@ def _tw_vlm_rule_desc(t, o, n, k, l, m, p, q) -> Optional[str]:
         AND(O>=1.5, L>M, N>=40, N<140, Q>0),             10,
         TRUE, "")
     """
+    # 2026-12-24, user: no volume or no 10-day / 3-month average (e.g. a newly listed stock) = no label, not "Thin".
+    if not (k and l and m):
+        return None
     if t > 12 and o >= 2.8 and n >= 120: return "1"
     if o >= 1.5 and abs(q) < 0.003: return "2"
     if n >= 60 and k < l and l <= m: return "3"
