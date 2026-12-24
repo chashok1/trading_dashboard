@@ -19,7 +19,7 @@ from etl.db import get_engine, session_scope
 from etl.market_date import add_trading_days
 
 from api.models import HealthResponse
-from api._helpers import discover_data_tables, _resolve_date, _get_ref_setting, periodic_cap
+from api._helpers import close_cutoff_time, discover_data_tables, _resolve_date, _get_ref_setting, periodic_cap
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +120,7 @@ def eod_feed_status(date: Optional[str] = Query(None)):
 def market_session():
     """Today's session (ET) from the saved market calendar, for the screens'
     own open/closed checks: {date, trading_day, close_min, open}. close_min is
-    minutes after midnight ET (960 normal, 780 early close), null when closed."""
+    minutes after midnight ET (780 on an early close), null when closed."""
     from etl.market_date import _now_et, close_time, is_market_open, is_trading_day
     now = _now_et()
     trading = is_trading_day(now.date())
@@ -538,7 +538,7 @@ def put_dashboard_earnings_unwatch(body: dict = Body(...)):
 @router.get("/api/dashboard/returns-period-default")
 def get_returns_period_default():
     d = _resolve_date(None)
-    close_cutoff = _get_ref_setting("market_close_cutoff", "16:30")
+    close_cutoff = close_cutoff_time(d).strftime("%H:%M")
     with session_scope() as s:
         loaded = s.execute(text("""
             SELECT 1 FROM meta_file_processed
@@ -1157,8 +1157,8 @@ def get_warnings():
 
     # E) Holiday / early-close lists running out (typed in, nothing fetches them)
     try:
-        from etl.market_date import calendar_expiry_warnings
-        for i, message in enumerate(calendar_expiry_warnings()):
+        from etl.market_date import calendar_expiry_warnings, calendar_fetch_note, calendar_verify_warning
+        for i, message in enumerate(calendar_expiry_warnings() + calendar_verify_warning() + calendar_fetch_note()):
             warnings.append({"id": f"market_calendar_{i}", "level": "warning",
                              "title": message, "items": []})
     except Exception:

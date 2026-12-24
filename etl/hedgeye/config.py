@@ -54,7 +54,7 @@ DEFAULTS = {
     "poll_off_sec": "3600",
     "poll_morning_start_min": "360",
     "poll_morning_end_min": "630",
-    "poll_biz_end_min": "960",
+    "poll_biz_end_min": "960",   # close-ok: normal-day value, the scheduler moves it on early closes
     "provider": "imap",
     "mailbox": "INBOX",
     "image_dir": "etl/working/hedgeye_charts",

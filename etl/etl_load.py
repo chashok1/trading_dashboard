@@ -668,6 +668,8 @@ def run_recalc(file_types: set, had_rows: bool, label: str) -> Optional[str]:
     # the load path for any file type, TOS or otherwise.
     ft = "/".join(sorted(file_types))
     if derive_error is None and file_types & {'TOSD', 'TOSL', 'TOSW'}:
+        from etl.job_log import Run
+        watchlist_run = Run("watchlists")
         try:
             from etl.generate_watchlist_files import generate_watchlist_files
             with session_scope() as s5:
@@ -707,6 +709,9 @@ def run_recalc(file_types: set, had_rows: bool, label: str) -> Optional[str]:
             log.info("source watchlist file generation (after %s load): %s", ft, src_wl_result)
         except BaseException:
             log.exception("source watchlist file generation failed after %s load (continuing)", ft)
+
+        watchlist_run.record.note(f"Written after {ft} load")
+        watchlist_run.finish()
 
     # TASK_152: a TOSL load is a price pull -- compare the night plan with the
     # newer prices and save the live check. Never raises.

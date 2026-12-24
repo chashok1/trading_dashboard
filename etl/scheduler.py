@@ -52,9 +52,10 @@ from watchdog.observers import Observer
 from config.settings import settings
 from etl.db import session_scope
 from etl.etl_load import infer_file_type, load_one_file, run_recalc
-from etl.market_date import close_time, is_trading_day
+from etl.market_date import after_close, close_time, is_past_close, is_trading_day
 from etl.warnings import add_warning
 from etl import recalc_pending
+from etl.job_log import Steps, beat, close_interrupted, job_run
 
 from etl._logging import setup_logging
 setup_logging()
@@ -353,9 +354,15 @@ def _recalc_warning(message: str | None) -> None:
 
 def maybe_run_recalc(force: bool = False) -> None:
     """One recalculation for all the files loaded since the last successful one."""
-    recalc_pending.run_if_due(
-        _pending(), lambda types, had_rows: run_recalc(types, had_rows, "batch"),
-        _recalc_warning, force=force)
+    def recalc(types, had_rows):
+        with job_run("recalc") as run:
+            problem = run_recalc(types, had_rows, "batch")
+            run.note(f"Recalculated after {', '.join(sorted(types)) or 'loads'}")
+            if problem:
+                run.error = f"Recalculation {problem}"
+        return problem
+
+    recalc_pending.run_if_due(_pending(), recalc, _recalc_warning, force=force)
 
 
 def quiesce_then_load(path: Path) -> None:
@@ -526,16 +533,21 @@ def _nightly_derive_rr(today: date) -> None:
 
 def run_nightly_outcomes() -> None:
     """Fire compute_outcomes + derive_rr for today + the drv_actionable stale-heal."""
+    steps = Steps("nightly")
+    steps.begin("outcomes")
     log.info("nightly: compute_outcomes starting")
     try:
         from etl.compute_outcomes import compute_outcomes
         result = compute_outcomes(dry_run=False)
+        steps.current.record.note(result)
         log.info("nightly: compute_outcomes done: %s", result)
     except Exception:
         log.exception("nightly: compute_outcomes crashed")
 
+    steps.begin("risk_ranges")
     _nightly_derive_rr(date.today())
 
+    steps.begin("stale_heal")
     log.info("nightly: stale-heal starting")
     try:
         from etl.derive_freshness import run_stale_heal
@@ -555,6 +567,7 @@ def run_nightly_outcomes() -> None:
     # table every call even without --truncate (upsert-idempotent but not
     # cheap; see the module docstring). A full rebuild stays manual/weekly
     # (`python -m etl.backfill_full`) -- never add --truncate here.
+    steps.begin("rule_outcomes")
     log.info("nightly: outcome ETL refresh starting")
     try:
         import time as _time
@@ -592,6 +605,7 @@ def run_nightly_outcomes() -> None:
     except Exception:
         log.exception("nightly: outcome ETL refresh crashed")
 
+    steps.begin("source_edge")
     log.info("nightly: weak-buy-sources recompute starting")
     try:
         from etl.db import session_scope
@@ -617,6 +631,7 @@ def run_nightly_outcomes() -> None:
     except Exception:
         log.exception("nightly: source precedence recompute crashed")
 
+    steps.begin("factor_outcomes")
     log.info("nightly: factor outcomes refresh starting")
     try:
         from etl.compute_factor_outcomes import refresh_factor_outcomes
@@ -632,6 +647,7 @@ def run_nightly_outcomes() -> None:
     # so scoring silently stalled (found stale for 3+ months) until someone
     # manually re-ran `derive_inferred_actions --full`. This sweep catches
     # up every night instead.
+    steps.begin("trade_scores")
     log.info("nightly: inferred-action forward-return backfill starting")
     try:
         from etl.db import session_scope
@@ -649,6 +665,7 @@ def run_nightly_outcomes() -> None:
     # existing once-a-day nightly job instead — cheap (a few seconds over
     # ~55k rows), and the curve can only get more accurate as more trading
     # days land in hist_tl, so refreshing it daily is free upside.
+    steps.begin("volume_curve")
     log.info("nightly: vlm intraday curve refresh starting")
     try:
         from etl.db import session_scope
@@ -661,6 +678,7 @@ def run_nightly_outcomes() -> None:
 
     # TASK_154 (2026-10-25): per-step "win %" track record shown in the Action popup (display only).
     # History statistic, replaced wholesale, so it rides the nightly job rather than every load.
+    steps.begin("win_rates")
     log.info("nightly: signal winrate refresh starting")
     try:
         from etl.derive_signal_winrate import run as run_signal_winrate
@@ -679,6 +697,7 @@ def run_nightly_outcomes() -> None:
     # non-fatally inside a derive_all run without a full re-derive) and logs
     # a sample count from each scorecard view so a silent break in any of
     # them shows up in the nightly log, same as every other step here.
+    steps.begin("market_read")
     log.info("nightly: market read refresh starting")
     try:
         from etl.db import session_scope
@@ -719,10 +738,12 @@ def run_nightly_outcomes() -> None:
     # FRED_API_KEY raises inside fetch_macro() -- caught here like every
     # other step, so a never-configured key doesn't break the rest of the
     # nightly run, just this one step.
+    steps.begin("macro_feed")
     log.info("nightly: FRED macro feed fetch starting")
     try:
         from etl.fetch_macro import fetch_macro
         result = fetch_macro(trigger="nightly")
+        steps.current.record.result(result)
         log.info("nightly: FRED macro feed fetch done: %s", result)
     except Exception:
         log.exception("nightly: FRED macro feed fetch crashed")
@@ -731,6 +752,7 @@ def run_nightly_outcomes() -> None:
     # gauge) used to need its own Windows Task Scheduler entry
     # (fetch_vix9d.bat). Now rides this nightly job like the FRED feed above.
     # Incremental + ON CONFLICT DO NOTHING, so repeat runs are harmless.
+    steps.begin("vix_closes")
     log.info("nightly: VIX9D fetch starting")
     try:
         from etl.fetch_vix9d import refresh_vol_closes
@@ -743,6 +765,7 @@ def run_nightly_outcomes() -> None:
     # ever run manually (`python -m etl.daily_health_check`) -- wiring it in
     # here so a breach gets caught (and its meta_warning raised) automatically
     # every night instead of only when someone remembers to run the command.
+    steps.begin("health_check")
     log.info("nightly: daily health check starting")
     try:
         from etl.daily_health_check import main as run_daily_health_check
@@ -754,12 +777,16 @@ def run_nightly_outcomes() -> None:
     # Daily brief email (2026-11-29, replaced the Trade Mode export) -- last step, since by
     # the scheduled nightly hour today's TOS/periodic/Hedgeye loads have all landed. Skips
     # itself on closed days, before today's TOSD load, or with NOTIFY_EMAIL off.
+    steps.begin("daily_brief")
     log.info("nightly: daily brief email starting")
     try:
         from etl.daily_brief import run as run_daily_brief
-        log.info("nightly: daily brief email done: %s", "sent" if run_daily_brief("night") else "skipped")
+        sent = "sent" if run_daily_brief("night") else "skipped"
+        steps.current.record.note(f"Email {sent}")
+        log.info("nightly: daily brief email done: %s", sent)
     except Exception:
         log.exception("nightly: daily brief email crashed")
+    steps.close()
 
     # 2026-08-18/19: TOS watchlist file generation moved OUT of this nightly
     # job -- was clock-hour-gated here (mode="daily", Tier 1 only), but user:
@@ -791,6 +818,11 @@ def _run_watchlist_housekeeping_reminders(result: dict) -> None:
     from etl.db import session_scope
     from etl.warnings import add_warning
     SCREEN = "watchlist_housekeeping"
+    with job_run("cleanup_reminders"):
+        _housekeeping(result, SCREEN, session_scope, add_warning)
+
+
+def _housekeeping(result: dict, SCREEN: str, session_scope, add_warning) -> None:
     try:
         with session_scope() as s:
             s.execute(text(
@@ -922,7 +954,9 @@ def maybe_run_nightly(state_path: Path) -> None:
     started = datetime.now()
     if early:
         log.info("nightly: the day's files are in -- running now, not waiting for %s:00", sched_hour)
-    run_nightly_outcomes()
+    with job_run("nightly") as run:
+        run.note("Run early: the day's files were in" if early else f"Run at the {sched_hour}:00 slot or catching up")
+        run_nightly_outcomes()
     # 2026-12-05: a catch-up run that STARTS before tonight's hour belongs to yesterday. Stamping it as today (as before)
     # made that evening's run skip itself, so the next day's closes stayed missing.
     day = started.date() if early or started.hour >= sched_hour else started.date() - timedelta(days=1)
@@ -940,6 +974,11 @@ def maybe_refresh_risk_feeds() -> None:
     if _risk_feed_last_try and now - _risk_feed_last_try < timedelta(hours=1):
         return
     _risk_feed_last_try = now          # set first: no retry storm on failure
+    with job_run("risk_feeds", history=False) as run:
+        _refresh_risk_feeds(run)
+
+
+def _refresh_risk_feeds(run) -> None:
     try:
         from etl.db import session_scope
         from etl.fetch_vix9d import refresh_vol_closes, stale_symbols
@@ -948,6 +987,8 @@ def maybe_refresh_risk_feeds() -> None:
         if stale:
             log.info("scheduler: volatility closes behind for %s -- fetching", stale)
             log.info("scheduler: volatility close fetch: %s", refresh_vol_closes())
+            run.note(f"Fetched missing closes for {', '.join(stale)}")
+            run.keep = True
     except Exception:
         log.exception("scheduler: volatility close refresh failed")
     try:
@@ -985,8 +1026,32 @@ def maybe_send_morning_brief(state_path: Path) -> None:
     if _read_nightly_state(state_path) == today or now_hm < _get_morning_brief_time():
         return
     from etl.daily_brief import run as run_daily_brief
-    if run_daily_brief("morning"):
-        _write_nightly_state(state_path, today)
+    with job_run("morning_brief", history=False) as run:
+        if run_daily_brief("morning"):
+            _write_nightly_state(state_path, today)
+            run.note("Email sent")
+            run.keep = True
+        else:
+            run.discard()
+
+
+_calendar_tried = None
+
+
+def maybe_run_market_calendar_fetch() -> None:
+    """2026-12-24, user: read the NYSE holiday / early-close list once a year (etl/fetch_market_calendar.py).
+    A failed read is tried again the next day."""
+    global _calendar_tried
+    from etl.fetch_market_calendar import fetch_due, fetch_market_calendar
+    today = _yahoo_fetch_et_now().date()
+    if _calendar_tried == today:
+        return
+    _calendar_tried = today
+    if fetch_due(today):
+        with job_run("market_calendar") as run:
+            result = fetch_market_calendar()
+            run.result(result)
+        log.info("scheduler: NYSE calendar: %s", result)
 
 
 def maybe_check_watches() -> None:
@@ -995,8 +1060,16 @@ def maybe_check_watches() -> None:
     Trend reading. Idempotent (only touches rows still un-triggered), so
     unlike the nightly/digest jobs below this has no once-per-day gate."""
     from etl.derive_watch import check_watches, send_watch_digest
-    check_watches()
-    send_watch_digest(fired_only=True)   # 2026-12-24: email as soon as a watch fires
+    with job_run("watch_check", history=False) as run:
+        fired = check_watches()
+        run.note(f"{fired} newly fired")
+        run.keep = bool(fired)
+    with job_run("watch_email", history=False) as run:
+        if send_watch_digest(fired_only=True):   # 2026-12-24: email as soon as a watch fires
+            run.note("Email sent")
+            run.keep = True
+        else:
+            run.discard()
 
 
 def maybe_send_watch_digest(state_path: Path) -> None:
@@ -1008,7 +1081,8 @@ def maybe_send_watch_digest(state_path: Path) -> None:
     from etl.derive_watch import _get_digest_hour, send_watch_digest
     if not _due_or_overdue(state_path, _get_digest_hour()):
         return
-    send_watch_digest()
+    with job_run("watch_digest") as run:
+        run.note("Email sent" if send_watch_digest() else "Nothing to send")
     _write_nightly_state(state_path, datetime.now().date())
 
 
@@ -1031,16 +1105,16 @@ def _yahoo_fetch_et_now():
 
 
 def maybe_run_yahoo_fetch() -> None:
-    """Fire the Y load at 4:15 PM ET, once per trading day.
+    """Fire the Y load 15 minutes after the close (4:15 PM ET, 1:15 PM on an early close), once per trading day.
     Delegates entirely to fetch_y_smart() which enforces all rules."""
     global _yahoo_fetch_thread
     import threading
 
     now_et = _yahoo_fetch_et_now()
-    # Only run on trading days (not weekends/holidays) at or after 16:15 ET
+    # Only run on trading days (not weekends/holidays), once the close is 15 minutes old
     if not is_trading_day(now_et.date()):
         return
-    if (now_et.hour, now_et.minute) < (16, 15):
+    if not is_past_close(now_et, 15):
         return
 
     # Thread still running from a previous trigger — don't spawn another
@@ -1055,7 +1129,9 @@ def maybe_run_yahoo_fetch() -> None:
 
     def _run():
         try:
-            result = fetch_y_smart()
+            with job_run("yahoo_eod") as run:
+                result = fetch_y_smart()
+                run.result(result)
             log.info("scheduler: Yahoo Y load complete: %s", result)
         except Exception:
             log.exception("scheduler: Yahoo Y load crashed")
@@ -1076,7 +1152,6 @@ def maybe_run_yahoo_fetch() -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 _INTRADAY_QUOTE_TIMES = [(10, 0), (15, 0)]  # (hour, minute) ET
-_MARKET_CLOSE_ET = (16, 0)
 
 _hourly_quote_done_today: set = set()  # {(date, (hour, minute)), ...}
 
@@ -1088,34 +1163,45 @@ def _intraday_slots(close) -> list:
     return [t if t < c else (c[0], c[1] + 15) for t in _INTRADAY_QUOTE_TIMES]
 
 
+def _intraday_stop(close):
+    """The fetches stop at the close; on an early close not before the moved slot has had its turn."""
+    h, m = max(_intraday_slots(close))
+    return max((close.hour, close.minute), divmod(h * 60 + m + 15, 60))
+
+
 _quote_hist_done_date = None
 
 
 def maybe_run_quote_history_fetch() -> None:
     """2026-09-30: nightly Yahoo daily-CLOSE pull (etl/fetch_quotes.py) for the
     USD-correlation panel, then re-derive the correlation for the anchor date.
-    Trading days at/after 16:30 ET, once per day. Independent of whether any
+    Trading days from 30 minutes after the close, once per day. Independent of whether any
     TOS export was loaded that day, and the 45d pull window heals missed days."""
     global _quote_hist_done_date
     now_et = _yahoo_fetch_et_now()
-    if not is_trading_day(now_et.date()) or (now_et.hour, now_et.minute) < (16, 30):
+    if not is_trading_day(now_et.date()) or not is_past_close(now_et, 30):
         return
     if _quote_hist_done_date == now_et.date():
         return
     _quote_hist_done_date = now_et.date()   # set first: no retry storm on failure
     from etl.fetch_quotes import fetch_quotes
-    result = fetch_quotes()
-    log.info("scheduler: Yahoo close history pull: %s", result)
     from etl.db import session_scope
     from etl.derive import get_anchor_date
     from etl.derive_usd_correlation import derive_usd_correlation
-    with session_scope() as s:
-        anchor = get_anchor_date(s)
-        if anchor:
-            derive_usd_correlation(s, anchor)
+    with job_run("quote_history") as run:
+        result = fetch_quotes()
+        run.result(result)
+        log.info("scheduler: Yahoo close history pull: %s", result)
+        with session_scope() as s:
+            anchor = get_anchor_date(s)
+            if anchor:
+                derive_usd_correlation(s, anchor)
 
 
-_MARKET_VOL_SLOTS = [(8, 0), (16, 30), (20, 5)]   # Yahoo often has NYSE late: 8:05 PM and next 8:00 AM pick it up
+def _market_vol_slots(day) -> list:
+    """8:00 AM, 30 minutes after the close, 8:05 PM (Yahoo often has NYSE late: the last and the next morning pick it up)."""
+    c = after_close(day, 30)
+    return [(8, 0), (c.hour, c.minute), (20, 5)]
 _market_vol_done: set = set()             # {(date, slot)}
 
 
@@ -1127,12 +1213,15 @@ def maybe_run_market_volume_fetch() -> None:
     if not is_trading_day(today):
         return
     _market_vol_done = {k for k in _market_vol_done if k[0] == today}
-    due = [t for t in _MARKET_VOL_SLOTS if (now_et.hour, now_et.minute) >= t and (today, t) not in _market_vol_done]
+    due = [t for t in _market_vol_slots(today) if (now_et.hour, now_et.minute) >= t and (today, t) not in _market_vol_done]
     if not due:
         return
     _market_vol_done.update((today, t) for t in due)   # mark first: no retry storm on failure
     from etl.market_volume import fetch_market_volume
-    log.info("scheduler: market volume pull: %s", fetch_market_volume())
+    with job_run("market_volume") as run:
+        result = fetch_market_volume()
+        run.result(result)
+    log.info("scheduler: market volume pull: %s", result)
 
 
 def maybe_run_perf_base_fetch() -> None:
@@ -1147,7 +1236,9 @@ def maybe_run_perf_base_fetch() -> None:
     except Exception:
         pass
     from etl.fetch_perf_base import fetch_perf_base
-    result = fetch_perf_base()
+    with job_run("perf_base") as run:
+        result = fetch_perf_base()
+        run.result(result)
     log.info("scheduler: perf-base (MTD/QTD/YTD) Yahoo pull: %s", result)
     if not result.get("errors"):      # retry next pass if any ticker failed
         state.parent.mkdir(parents=True, exist_ok=True)
@@ -1180,7 +1271,10 @@ def maybe_run_ext_quote_refresh() -> None:
         _ext_quote_done_today.add((today, "wkend"))   # mark first: no retry storm on failure
         log.info("scheduler: market-closed catch-up of the after-hours price (last fetch %s, now %s ET)", last, now_et.strftime("%a %H:%M"))
         try:
-            log.info("scheduler: market-closed after-hours price refresh complete: %s", fetch_ext_quotes())
+            with job_run("ext_quotes") as run:
+                result = fetch_ext_quotes()
+                run.result(result)
+            log.info("scheduler: market-closed after-hours price refresh complete: %s", result)
         except Exception:
             log.exception("scheduler: market-closed after-hours price refresh crashed")
         return
@@ -1191,7 +1285,10 @@ def maybe_run_ext_quote_refresh() -> None:
     from etl.yahoo_fetch import fetch_ext_quotes
     log.info("scheduler: pre/post-market price refresh (slot %s, now %s ET)", due, now_et.strftime("%H:%M"))
     try:
-        log.info("scheduler: pre/post-market price refresh complete: %s", fetch_ext_quotes())
+        with job_run("ext_quotes") as run:
+            result = fetch_ext_quotes()
+            run.result(result)
+        log.info("scheduler: pre/post-market price refresh complete: %s", result)
     except Exception:
         log.exception("scheduler: pre/post-market price refresh crashed")
 
@@ -1204,7 +1301,7 @@ def maybe_run_hourly_quote_refresh() -> None:
     so a scheduler restart near :00 could skip a whole slot for the day
     with no recovery. Now it catches up on any slot whose time has passed
     and hasn't run yet today -- but only while the market is still open
-    (past _MARKET_CLOSE_ET there's no point, that's the EOD job's job).
+    (past _intraday_stop there's no point, that's the EOD job's job).
     Multiple overdue slots in one catch-up collapse into a single fetch
     (the data fetched would be identical either way)."""
     global _hourly_quote_done_today
@@ -1215,7 +1312,7 @@ def maybe_run_hourly_quote_refresh() -> None:
         return
 
     now_hm = (now_et.hour, now_et.minute)
-    if now_hm >= _MARKET_CLOSE_ET:
+    if now_hm >= _intraday_stop(close_time(today)):
         return
 
     # Drop any stale entries from a previous day.
@@ -1242,6 +1339,8 @@ def maybe_run_hourly_quote_refresh() -> None:
             log.info("scheduler: intraday Yahoo price refresh skipped -- quotes already fresh (%.0f min old)",
                      float(age_s) / 60)
             _hourly_quote_done_today.update((today, t) for t in overdue)
+            with job_run("intraday_quotes") as run:
+                run.note("Skipped: prices were already fresh")
             return
     except Exception:
         log.exception("scheduler: freshness check failed; refreshing anyway")
@@ -1250,7 +1349,9 @@ def maybe_run_hourly_quote_refresh() -> None:
     log.info("scheduler: triggering intraday Yahoo price refresh (catching up %s, now %s ET)",
               ",".join("%02d:%02d" % t for t in overdue), now_et.strftime("%H:%M"))
     try:
-        result = fetch_hourly_quotes()
+        with job_run("intraday_quotes") as run:
+            result = fetch_hourly_quotes()
+            run.result(result)
         log.info("scheduler: intraday Yahoo price refresh complete: %s", result)
     except Exception:
         log.exception("scheduler: intraday Yahoo price refresh crashed")
@@ -1285,7 +1386,9 @@ def maybe_run_hedgeye_poll() -> None:
         _minute_of_day = _now.hour * 60 + _now.minute
         _morning_start = int(_hcfg.get("poll_morning_start_min") or 360)   # 06:00
         _morning_end = int(_hcfg.get("poll_morning_end_min") or 630)      # 10:30
-        _biz_end = int(_hcfg.get("poll_biz_end_min") or 960)              # 16:00
+        _close = close_time(_now.date())
+        # the setting is minutes after midnight on a normal day (close-ok); it moves with an early close
+        _biz_end = int(_hcfg.get("poll_biz_end_min") or 960) - 960 + _close.hour * 60 + _close.minute   # close-ok
         _trading = is_trading_day(_now.date())
         if _trading and _morning_start <= _minute_of_day < _morning_end:
             interval = int(_hcfg.get("poll_morning_sec") or 300)
@@ -1307,7 +1410,10 @@ def maybe_run_hedgeye_poll() -> None:
             from etl.hedgeye import config as _cfg_mod
             cfg = _cfg_mod.load()
             since = resume_since()
-            n = _process_pass(cfg, since, dry_run=False)
+            with job_run("hedgeye_poll", history=False) as run:
+                n = _process_pass(cfg, since, dry_run=False)
+                run.note(f"{n or 0} email(s) processed")
+                run.keep = bool(n)
             if n:
                 log.info("hedgeye: poll done — %d emails processed", n)
             else:
@@ -1539,6 +1645,11 @@ def main() -> int:
     log.info("scheduler running. Ctrl+C to stop.")
     try:
         _lifecycle("entering main while-loop")
+        started_note = f"Running since {datetime.now():%m/%d %I:%M %p} (process {os.getpid()})"
+        close_interrupted(("recalc", "nightly", "yahoo_eod", "intraday_quotes", "ext_quotes", "quote_history",
+                           "market_volume", "risk_feeds", "perf_base", "market_calendar", "watch_digest",
+                           "cleanup_reminders", "watchlists"))
+        beat("scheduler", started_note)
         tick = 0
         while True:
             time.sleep(1)
@@ -1554,6 +1665,8 @@ def main() -> int:
                 maybe_run_recalc()
             except Exception:
                 log.exception("maybe_run_recalc failed (continuing)")
+            if tick % 60 == 0:
+                beat("scheduler", started_note)
             if not args.no_nightly and tick % 60 == 0:
                 try:
                     maybe_run_nightly(nightly_state_path)
@@ -1589,7 +1702,13 @@ def main() -> int:
             if tick % 60 == 0:
                 try:
                     from etl.window_morning import run as run_window_morning
-                    run_window_morning()
+                    with job_run("morning_record", history=False) as run:
+                        done = run_window_morning()
+                        if done:
+                            run.note(done)
+                            run.keep = True
+                        else:
+                            run.discard()
                 except Exception:
                     try:
                         log.exception("morning record failed (continuing)")
@@ -1633,6 +1752,14 @@ def main() -> int:
                 except Exception:
                     try:
                         log.exception("maybe_run_hedgeye_poll failed (continuing)")
+                    except Exception:
+                        pass
+            if tick % 60 == 0:
+                try:
+                    maybe_run_market_calendar_fetch()
+                except Exception:
+                    try:
+                        log.exception("maybe_run_market_calendar_fetch failed (continuing)")
                     except Exception:
                         pass
             if tick % 60 == 0:

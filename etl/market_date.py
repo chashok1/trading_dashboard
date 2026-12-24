@@ -92,6 +92,48 @@ def close_time(d: Optional[date] = None, early: Optional[dict] = None) -> time:
     return early.get(d, REGULAR_CLOSE)
 
 
+def after_close(d: Optional[date] = None, minutes: int = 0, early: Optional[dict] = None) -> time:
+    """The ET clock time `minutes` after `d`'s close. Every "once the market has closed" job goes through this (or
+    is_past_close), so an early close moves it too; tests/test_no_fixed_close_time.py stops new fixed times."""
+    c = close_time(d, early)
+    total = min(c.hour * 60 + c.minute + minutes, 24 * 60 - 1)
+    return time(total // 60, total % 60)
+
+
+def is_past_close(now_et: Optional[datetime] = None, minutes: int = 0, early: Optional[dict] = None) -> bool:
+    """True from `minutes` after today's close (ET clock, naive or aware). Says nothing about weekends or holidays."""
+    now_et = now_et or _now_et()
+    return now_et.time().replace(tzinfo=None) >= after_close(now_et.date(), minutes, early)
+
+
+VERIFIED_SETTING = "market_calendar_verified_through"
+
+
+def calendar_fetch_note() -> list[str]:
+    """What the yearly NYSE read (etl/fetch_market_calendar.py) has to report, if anything."""
+    from etl.db import session_scope
+    with session_scope() as s:
+        v = s.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = 'market_calendar_note'")).scalar()
+    return [v] if v else []
+
+
+def calendar_verify_warning(today: Optional[date] = None, verified: Optional[int] = None) -> list[str]:
+    """Yearly reminder to check the saved dates against the NYSE list (from December: next year's). It stays until
+    ref_settings.market_calendar_verified_through reaches that year; the app has no button for it, the user says when."""
+    today = today or _now_et().date()
+    need = today.year + (1 if today.month == 12 else 0)
+    if verified is None:
+        from etl.db import session_scope
+        with session_scope() as s:
+            v = s.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = :n"),
+                          {"n": VERIFIED_SETTING}).scalar()
+        verified = int(v) if str(v or "").isdigit() else 0
+    if verified >= need:
+        return []
+    return [f"Yearly check: confirm the {need} market holidays and early closes against the NYSE calendar. "
+            f"Tell Claude when it is done."]
+
+
 def calendar_expiry_warnings(today: Optional[date] = None,
                              holidays: Optional[Iterable[date]] = None,
                              early: Optional[dict] = None) -> list[str]:

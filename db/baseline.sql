@@ -9950,3 +9950,33 @@ UPDATE ref_risk_gauge SET help = E'Dealers are clearly in negative gamma and the
 UPDATE ref_risk_gauge SET help = E'Today is a "Be very careful" day in the box under the dial.\n- Fires when: a major event day, a weak week with the gamma throttle below -5, or the day''s points reach 61.\n- Why it matters: Prices can move much more than usual.' WHERE gauge_key = 'very_careful_day';
 -- 2026-12-24: yield gauge fires at the top of its range only.
 UPDATE ref_risk_gauge SET label = 'Yields near top of range', help = E'Interest rates are pushing to the top of their expected range.\n- Fires when: the 2, 10 or 30-year yield is at 85% of its risk range or higher.\n- Why it matters: Fast-rising rates weigh on stocks.' WHERE gauge_key = 'yield_level_watch';
+-- 2026-12-24: NYSE calendar through 2029 (release of 2026-12-22). Later years: etl/fetch_market_calendar.py.
+INSERT INTO ref_holiday (holiday_date, description) VALUES
+    ('2029-01-01','New Year''s Day'), ('2029-01-15','Martin Luther King, Jr. Day'), ('2029-02-19','Washington''s Birthday'),
+    ('2029-03-30','Good Friday'), ('2029-05-28','Memorial Day'), ('2029-06-19','Juneteenth National Independence Day'),
+    ('2029-07-04','Independence Day'), ('2029-09-03','Labor Day'), ('2029-11-22','Thanksgiving Day'),
+    ('2029-12-25','Christmas Day') ON CONFLICT (holiday_date) DO NOTHING;
+INSERT INTO ref_early_close (close_date, description) VALUES
+    ('2029-07-03','Day before Independence Day'), ('2029-11-23','Day after Thanksgiving'), ('2029-12-24','Christmas Eve')
+ON CONFLICT (close_date) DO NOTHING;
+-- 2026-12-24: background job run records (Jobs screen, etl/job_log.py, docs/jobs_logic.md).
+CREATE TABLE IF NOT EXISTS meta_job_run (
+    run_id      BIGSERIAL PRIMARY KEY,
+    job_key     TEXT NOT NULL,
+    started_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at TIMESTAMPTZ,
+    status      TEXT NOT NULL,
+    detail      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_meta_job_run_key ON meta_job_run (job_key, started_at DESC);
+CREATE TABLE IF NOT EXISTS meta_job_state (
+    job_key          TEXT PRIMARY KEY,
+    last_started_at  TIMESTAMPTZ,
+    last_finished_at TIMESTAMPTZ,
+    last_status      TEXT,
+    last_detail      TEXT,
+    last_ok_at       TIMESTAMPTZ,
+    fail_streak      INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO meta_cleanup_policy (table_name, date_column, retention_days, enabled, notes) VALUES
+    ('meta_job_run', 'started_at', 90, TRUE, 'Background job history') ON CONFLICT (table_name) DO NOTHING;

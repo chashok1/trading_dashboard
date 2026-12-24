@@ -29,6 +29,8 @@ from etl._logging import setup_logging
 from etl.db import session_scope
 
 setup_logging()
+from etl.market_date import is_past_close
+
 log = logging.getLogger("fetch_vix9d")
 
 YF_SYMBOL = "^VIX9D"
@@ -61,8 +63,8 @@ def _fetch_yfinance(full: bool, sym: str = YF_SYMBOL) -> list[dict]:
         try:
             obs_date = dt.date() if hasattr(dt, "date") else date.fromisoformat(str(dt)[:10])
             # 2026-11-24: today's Yahoo daily bar is a live mid-session price until the close. Saving it would freeze a wrong "close"
-            # (loads never overwrite), so skip today's bar until the market has closed (ET 16:30); the nightly run picks up the real close.
-            if obs_date == _et_now().date() and (_et_now().hour, _et_now().minute) < (16, 30) and _et_now().weekday() < 5:
+            # (loads never overwrite), so skip today's bar until 30 minutes after the close; the nightly run picks up the real close.
+            if obs_date == _et_now().date() and not is_past_close(_et_now(), 30) and _et_now().weekday() < 5:
                 continue
             rows.append({"symbol": sym, "obs_date": obs_date, "close": float(close_val)})
         except Exception:
@@ -135,11 +137,11 @@ KEY_SYMBOLS = ("^VIX9D", "^VIX", "^VIX3M")
 
 
 def expected_close_date(now_et=None) -> date:
-    """Newest trading day whose daily close should be saved by now (today only from 4:30 PM ET)."""
-    from etl.market_date import is_trading_day, previous_trading_day
+    """Newest trading day whose daily close should be saved by now (today only from 30 minutes after the close)."""
+    from etl.market_date import is_past_close, is_trading_day, previous_trading_day
     now_et = now_et or _et_now()
     d = now_et.date()
-    if is_trading_day(d) and (now_et.hour, now_et.minute) >= (16, 30):
+    if is_trading_day(d) and is_past_close(now_et, 30):
         return d
     return previous_trading_day(d)          # strictly before d
 

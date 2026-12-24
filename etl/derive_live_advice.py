@@ -550,8 +550,9 @@ def load_live_prices(session: Session, plan_date: date) -> dict:
 
 def load_prices_from_hist_y(session: Session, day: date) -> dict:
     """Replay prices: the day's last hist_y row (close / high / low), stamped
-    16:00 ET. Used to replay a past day with stored data only."""
-    t = datetime.combine(day, time(16, 0), tzinfo=_et_tz())
+    that day's close. Used to replay a past day with stored data only."""
+    from etl.market_date import close_time
+    t = datetime.combine(day, close_time(day), tzinfo=_et_tz())
     out: dict = {}
     for sym, last, hi, lo in session.execute(text("""
         SELECT DISTINCT ON (tos_symbol) tos_symbol, last_price, high_price, low_price

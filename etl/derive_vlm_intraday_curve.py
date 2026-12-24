@@ -58,7 +58,8 @@ def refresh_vlm_intraday_curve(session: Session) -> int:
         JOIN hist_tl h2
           ON h2.tos_symbol = h1.tos_symbol AND h2.export_date = h1.export_date
              AND h2.sequence = 1630
-        WHERE h1.sequence >= 930 AND h1.sequence < 1600
+        WHERE h1.sequence >= 930 AND h1.sequence < 1600   -- close-ok: full days only, early closes are left out below
+          AND NOT EXISTS (SELECT 1 FROM ref_early_close e WHERE e.close_date = h1.export_date)
           AND h1.volume IS NOT NULL AND h2.volume IS NOT NULL AND h2.volume > 0
     """)).fetchall()
 

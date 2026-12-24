@@ -709,7 +709,7 @@
       if (weekday === 'Sat' || weekday === 'Sun') return false;
       const hm = [parseInt(get('hour'), 10), parseInt(get('minute'), 10)];
       const cmp = (a, b) => a[0] - b[0] || a[1] - b[1];
-      return cmp(hm, [9, 30]) >= 0 && cmp(hm, [16, 0]) < 0;
+      return cmp(hm, [9, 30]) >= 0 && cmp(hm, [16, 0]) < 0;   // close-ok: pre-filter, /api/market-session decides
     } catch (e) {
       return true; // if ET conversion fails for some reason, let the server decide
     }

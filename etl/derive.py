@@ -22,6 +22,7 @@ from etl.db import get_table, replace_for_date
 from etl.market_date import is_trading_day, market_calendar, market_date_for, previous_trading_day
 from etl.rule_groups import eval_rule_group
 from etl import ma_codegen
+from etl.market_date import close_time
 from etl.warnings import clear_screen_warnings, add_warning
 
 # Shared meta_derived_run helpers + the _wrap decorator. Extracted to
@@ -613,7 +614,7 @@ def _derive_technicals_impl(session: Session, as_of_date: date, run_id: int) -> 
             h.volume,
             CASE
                 WHEN h.volume IS NULL OR h.sequence < 930 THEN NULL
-                WHEN h.sequence >= 1600 THEN h.volume::numeric
+                WHEN h.sequence >= :close_hhmm THEN h.volume::numeric
                 WHEN c.median_fraction IS NOT NULL
                     THEN h.volume::numeric / c.median_fraction
                 ELSE NULL
@@ -624,7 +625,7 @@ def _derive_technicals_impl(session: Session, as_of_date: date, run_id: int) -> 
               AND ((h.sequence/100)*60+(h.sequence%100)-570) <  c.bucket_end_min
         WHERE h.export_date = :d          -- anchor-locked: exact match, no carry-forward
         ORDER BY h.tos_symbol, h.sequence DESC
-    """), {"d": as_of_date})
+    """), {"d": as_of_date, "close_hhmm": close_time(as_of_date).hour * 100 + close_time(as_of_date).minute})
 
     session.execute(text("""
         CREATE TEMP TABLE _t_tech_dq ON COMMIT DROP AS

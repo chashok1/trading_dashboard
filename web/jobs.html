@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jobs - Trading Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css">
+<style>
+  main.jobs { padding: 10px 14px 30px; display: flex; flex-direction: column; gap: 10px; }
+  .jb-note { padding: 8px 12px; border-radius: 6px; border: 1px solid #fcd34d; background: #fffbeb; font-size: 12px; }
+  .jb-note[hidden] { display: none !important; }
+  .jb-tiles { display: flex; gap: 8px; flex-wrap: wrap; }
+  .jb-tile { min-width: 130px; padding: 8px 14px; background: var(--card-bg); border: 1px solid var(--border);
+             border-radius: 8px; cursor: pointer; text-align: left; font: inherit; }
+  .jb-tile b { display: block; font-size: 22px; line-height: 1.2; }
+  .jb-tile span { font-size: 11px; color: var(--text-2); }
+  .jb-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .jb-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .jb-card h2 { margin: 0; padding: 7px 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+                color: var(--text-2); border-bottom: 1px solid var(--border); }
+  table.jb { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+  table.jb th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--neutral);
+                padding: 5px 10px; border-bottom: 1px solid var(--border); }
+  table.jb td { padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+  table.jb tr:last-child td { border-bottom: 0; }
+  table.jb tr.jb-row { cursor: pointer; }
+  table.jb tr.jb-row:hover { background: #f5f5f2; }
+  .jb-name { font-weight: 700; }
+  .jb-what, .jb-sub { color: var(--text-2); font-size: 11px; margin-top: 1px; }
+  .jb-step .jb-name { padding-left: 18px; font-weight: 600; }
+  .jb-step .jb-what { padding-left: 18px; }
+  .jb-pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .jb-ok      { background: #dcfce7; color: #166534; }
+  .jb-running { background: #dbeafe; color: #1e40af; }
+  .jb-late    { background: #fef3c7; color: #92400e; }
+  .jb-failed  { background: #fee2e2; color: #991b1b; }
+  .jb-stopped { background: #fee2e2; color: #991b1b; }
+  .jb-off, .jb-waiting { background: #f3f4f6; color: #4b5563; }
+  .jb-back { position: fixed; inset: 0; background: rgba(28,25,23,.45); z-index: 9000; display: flex; justify-content: flex-end; }
+  .jb-back[hidden] { display: none !important; }
+  .jb-panel { width: min(720px, 100%); height: 100%; overflow: auto; background: var(--card-bg); padding: 18px 22px 30px;
+              box-shadow: -10px 0 30px rgba(0,0,0,.2); font-size: 13px; }
+  .jb-panel h2 { margin: 0 0 2px; font-size: 18px; }
+  .jb-panel h3 { margin: 16px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--neutral); }
+  .jb-panel ul { margin: 0; padding-left: 18px; }
+  .jb-facts { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; margin-top: 10px; }
+  .jb-facts dt { color: var(--neutral); } .jb-facts dd { margin: 0; overflow-wrap: anywhere; }
+  .jb-x { float: right; border: 0; background: transparent; font-size: 24px; cursor: pointer; color: var(--text-2); }
+  .jb-hist table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .jb-hist td { padding: 3px 8px; border-bottom: 1px dashed var(--border); }
+  .jb-error { color: #991b1b; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="dot"></span><h1>Trading Dashboard</h1></div>
+  <nav class="nav-menu"></nav>
+  <div class="controls">
+    <span id="jbUpdated" style="font-size:12px;color:var(--text-2);"></span>
+    <button id="jbRefresh" class="btn">Refresh</button>
+  </div>
+</header>
+
+<main class="jobs">
+  <div id="jbNote" class="jb-note" hidden></div>
+  <div id="jbTiles" class="jb-tiles"></div>
+  <div id="jbGroups"><div class="jb-note">Loading&hellip;</div></div>
+</main>
+<div id="jbBack" class="jb-back" hidden><aside class="jb-panel" role="dialog" aria-modal="true" aria-labelledby="jbTitle" id="jbPanel"></aside></div>
+
+<script src="/static/_common.js?v=20261224a"></script>
+<script src="/static/jobs.js?v=20261224a"></script>
+</body>
+</html>

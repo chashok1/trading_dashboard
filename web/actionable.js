@@ -5470,13 +5470,19 @@ function updateSortIndicators() {
 // on every sort click, independent of when the data itself last loaded.
 let _lastChgIdy = null;  // {time, source} | null
 
+// Today's close as HHMM, from the market calendar (1300 on an early close).
+let _closeHhmm = 1600;   // close-ok: until the calendar answers
+fetch('/api/market-session').then(r => r.json()).then(s => {
+  if (s.close_min) _closeHhmm = Math.floor(s.close_min / 60) * 100 + s.close_min % 60;
+}).catch(() => {});
+
 function _computeChgIdy() {
   const idyRow = (state.allRows || []).find(r => {
     if (!r.quote_is_intraday) return false;
     const raw = String(r.export_time || '').replace(/:/g, '');
     if (raw.length < 4) return false;
     const hhmm = parseInt(raw.slice(0, 4), 10);
-    return hhmm >= 930 && hhmm < 1600;  // regular market hours (0930-1559 ET)
+    return hhmm >= 930 && hhmm < _closeHhmm;  // regular market hours
   });
   if (!idyRow) return null;
   const raw = String(idyRow.export_time || '').replace(/:/g, '');
@@ -8722,7 +8728,7 @@ function _tvMode(session) {
   if (day === 'Fri' && mins >= 1020) return 'none';  // Fri 17:00 ET and later
   // Regular trading window
   const trading = session ? session.trading_day : ['Mon','Tue','Wed','Thu','Fri'].includes(day);
-  const close = (session && session.close_min) || 960;
+  const close = (session && session.close_min) || 960;   // close-ok: only if the calendar call failed
   if (trading && mins >= 570 && mins < close) return 'regular';
   return 'futures';
 }

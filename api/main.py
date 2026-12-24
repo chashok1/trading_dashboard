@@ -32,7 +32,7 @@ except Exception:
     raise
 
 _routers: dict = {}
-for _name in ("dash", "health", "macro", "macro_areas", "marketbar", "monitor", "pages", "ref", "rules", "trace", "correlations", "hedgeye", "cockpit", "universe", "builder"):
+for _name in ("dash", "health", "macro", "macro_areas", "marketbar", "monitor", "pages", "ref", "rules", "trace", "correlations", "hedgeye", "cockpit", "universe", "builder", "jobs"):
     try:
         import importlib
         _routers[_name] = importlib.import_module(f"api.routers.{_name}")
@@ -56,6 +56,7 @@ hedgeye      = _routers["hedgeye"]
 cockpit      = _routers["cockpit"]
 universe     = _routers["universe"]
 builder      = _routers["builder"]
+jobs         = _routers["jobs"]
 
 
 app = FastAPI(
@@ -100,7 +101,11 @@ async def _startup():
     def _stale_heal() -> None:
         try:
             from etl.derive_freshness import run_stale_heal
-            result = run_stale_heal()
+            from etl.job_log import close_interrupted, job_run
+            close_interrupted(("app_stale_heal", "app_scorecards", "app_yahoo_backup"))
+            with job_run("app_stale_heal") as run:
+                result = run_stale_heal()
+                run.result(result)
             _log.info("startup stale-heal: %s", result)
         except Exception:
             _log.error("startup stale-heal FAILED:\n%s", traceback.format_exc())
@@ -126,13 +131,15 @@ async def _startup():
             lambda: _dash.get_actionable_source_scorecard(),
         )
         while True:
+            from etl.job_log import job_run
             _cache.refreshing(True)
             try:
-                for fn in calls:
-                    try:
-                        fn()
-                    except Exception:
-                        _log.error("scorecard warm-up FAILED:\n%s", traceback.format_exc())
+                with job_run("app_scorecards", history=False):
+                    for fn in calls:
+                        try:
+                            fn()
+                        except Exception:
+                            _log.error("scorecard warm-up FAILED:\n%s", traceback.format_exc())
             finally:
                 _cache.refreshing(False)
             time.sleep(540)
@@ -167,6 +174,7 @@ app.include_router(macro_areas.router)
 app.include_router(correlations.router)
 app.include_router(marketbar.router)
 app.include_router(monitor.router)
+app.include_router(jobs.router)
 app.include_router(ref.router)
 app.include_router(rules.router)
 app.include_router(trace.router)

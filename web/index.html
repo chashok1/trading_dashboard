@@ -220,28 +220,11 @@
             </details>
           </section>
 
-          <!-- 2026-09-21 -- Background jobs panel: static description of
-               every automated background job (etl/scheduler.py), what it
-               does and when it runs. No live status/API by design (user:
-               "keep it simple, just schedule/description is fine") --
-               collapsed by default via <details>, same as Data issues
-               above. Keep this list in sync with etl/scheduler.py if a job
-               is added/removed/rescheduled. -->
+          <!-- Background jobs: live list from GET /api/jobs (web/jobs_panel.js), same source as the /jobs screen. -->
           <section class="cockpit-band" id="backgroundJobsBand">
             <details>
-              <summary class="collapsible-note-summary">Background jobs</summary>
-              <div class="collapsible-note-body">
-                <ul>
-                  <li><strong>File watcher</strong> — watches the 17 source folders and loads + re-derives new files automatically.<span class="job-schedule">Continuous, whenever the scheduler is running.</span></li>
-                  <li><strong>Nightly job</strong> — refreshes rule-outcome scoring, the source-ranking recompute, the factor-outcome refresh, the volume-curve model, the FRED macro feed (rates/inflation/jobs/credit indicators), the VIX9D short-term volatility index close, the data-freshness health check, and the daily brief email (a shorter morning copy goes at 8:30 AM ET on trading days).<span class="job-schedule">~11:00 PM local (configurable) — catches up immediately if the computer was off through last night's run.</span></li>
-                  <li><strong>Watch-alert digest email</strong> — sends one combined email for any price/level alerts you've set up that are still active.<span class="job-schedule">~3:00 PM local (configurable) — catches up if missed.</span></li>
-                  <li><strong>Intraday quote refresh</strong> — lightweight price-only refresh from Yahoo.<span class="job-schedule">10:00 AM and 3:00 PM ET, weekdays, while the market is open — catches up on a missed slot within market hours.</span></li>
-                  <li><strong>End-of-day price confirmation</strong> — confirms closing prices from Yahoo.<span class="job-schedule">4:15 PM ET, weekdays.</span></li>
-                  <li><strong>Price/level alert checker</strong> — checks your active watch alerts against the latest price/LRR/TRR/Trade/Trend readings.<span class="job-schedule">Every ~1 minute.</span></li>
-                  <li><strong>Hedgeye email poll</strong> — checks the inbox for new Hedgeye research emails and imports them (only when Hedgeye email integration is turned on).<span class="job-schedule">Every ~4 minutes.</span></li>
-                  <li><strong>Monthly "pending removals" reminder</strong> — reminds you if any symbols still need manual removal from a TOS watchlist.<span class="job-schedule">Once a calendar month.</span></li>
-                </ul>
-              </div>
+              <summary class="collapsible-note-summary" id="jobsPanelSummary">Background jobs</summary>
+              <div class="collapsible-note-body" id="jobsPanelBody"><a href="/jobs">Open the Jobs screen &rarr;</a></div>
             </details>
           </section>
         </div>
@@ -1167,7 +1150,7 @@
   <div id="earningsWatchPop" class="source-pop cal-types-pop"></div>
 
   <script src="/static/vendor/chart.umd.js"></script>
-  <script src="/static/_common.js?v=20261215a"></script>
+  <script src="/static/_common.js?v=20261224a"></script>
   <script src="/static/actions.js"></script>
   <script src="/static/portfolio_mix.js?v=20261020h5"></script>
   <script src="/static/app.js?v=20261222a"></script>
@@ -1239,15 +1222,16 @@
   <!-- Dashboard-only: TradingView live mini-chart tape replaces the shared
        market_bar.js text-tile tape (still used as-is on /actionable and
        /portfolio). See web/dashboard_tv_chart_tape.js?v=20260930m. -->
-  <script src="/static/dashboard_tv_chart_tape.js?v=20261126a" defer></script>
+  <script src="/static/dashboard_tv_chart_tape.js?v=20261224zz" defer></script>
   <!-- 2026-09-19 -- market_bar.js added here too, but ONLY for its
        ensureToolbarIcon() main-toolbar "Fetch quotes now" button
        (init() -- TAPE_PAGES excludes '/', so its own text-tile tape/candle/
        econ-toggle mounting all stay no-ops here, same as before). Also
        gives macro_areas.js's candles a working window.mtTip.candleSvg on
        this page, which was silently missing before. -->
-  <script src="/static/market_bar.js?v=20261223a" defer></script>
+  <script src="/static/market_bar.js?v=20261224zz" defer></script>
 <script src="/static/watch_banner.js?v=20261224a" defer></script>
+<script src="/static/jobs_panel.js?v=20261224a" defer></script>
 <script src="/static/warning_badge.js"></script>
 <script src="/static/auto_reload.js?v=20261223a" defer></script>
 

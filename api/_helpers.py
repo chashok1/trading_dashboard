@@ -88,24 +88,31 @@ def _get_ref_setting(name: str, default: str) -> str:
         return default
 
 
+def close_cutoff_time(d: date):
+    """When `d`'s end-of-day data counts as due: ref_settings.market_close_cutoff is the time on a normal day
+    (4:30 PM), kept as the same delay after that day's close, so an early close moves it."""
+    from etl.market_date import REGULAR_CLOSE, after_close
+    cutoff_str = _get_ref_setting("market_close_cutoff", "16:30")  # close-ok: normal-day setting
+    try:
+        hh, mm = (int(x) for x in str(cutoff_str).split(":")[:2])
+        delay = (hh - REGULAR_CLOSE.hour) * 60 + mm - REGULAR_CLOSE.minute
+    except Exception:
+        delay = 30
+    return after_close(d, delay)
+
+
 def expected_market_close_date(now: Optional[datetime] = None) -> date:
     """Most recent COMPLETED US market session as of `now`, in market time.
 
-    A session counts as complete once the wall clock passes the cutoff
-    (ref_settings.market_close_cutoff, default '16:30') in the market timezone
+    A session counts as complete once the wall clock passes close_cutoff_time
+    (30 minutes after that day's close by default) in the market timezone
     (ref_settings.market_timezone, default 'America/New_York'). So Friday after
     16:30 ET → Friday; Sat/Sun → Friday; Monday before 16:30 ET → Friday.
 
-    Weekends and ref_holiday dates are not sessions. The cutoff stays the same
-    on early-close days (end-of-day files arrive at the usual time). On
-    Windows, accurate tz handling needs the `tzdata` package; without it this
-    falls back to the server's local clock."""
-    cutoff_str = _get_ref_setting("market_close_cutoff", "16:30")
+    Weekends and ref_holiday dates are not sessions. On Windows, accurate tz
+    handling needs the `tzdata` package; without it this falls back to the
+    server's local clock."""
     tzname = _get_ref_setting("market_timezone", "America/New_York")
-    try:
-        hh, mm = (int(x) for x in str(cutoff_str).split(":")[:2])
-    except Exception:
-        hh, mm = 16, 30
     if now is None:
         try:
             from zoneinfo import ZoneInfo
@@ -129,7 +136,7 @@ def expected_market_close_date(now: Optional[datetime] = None) -> date:
 
     d = now.date()
     # Today qualifies only if it's a trading day AND we're past the cutoff.
-    if _is_session(d) and (now.hour, now.minute) >= (hh, mm):
+    if _is_session(d) and now.time().replace(tzinfo=None) >= close_cutoff_time(d):
         return d
     # Otherwise the latest completed session is the most recent prior trading day.
     d -= timedelta(days=1)

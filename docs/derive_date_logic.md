@@ -186,3 +186,13 @@ Warning: if the file NAME date differs from the date INSIDE the file, or the loa
 
 ## 2026-12-10 - Quote feeds no longer carry forward; per-symbol feed match check (user)
 `drv_quote` took each stock's latest TOSL/TOSD row within 7 days and its latest Yahoo (`hist_y`) row with NO age limit, so a stock that left TOS (TOL, Aug 18) kept its Aug 19 Yahoo price tagged as today. Now TOSL, TOSD, Yahoo and the batch Yahoo cache must have a row dated on/after the derive date D (up to today's intraday on the anchor); no row means no quote, and screens show blank. Code: `etl/derive.py::_derive_quote_impl` (`floor_date` in `_latest_per_symbol`, `min_date` in `_cache_yahoo_rows`). New `etl/feed_match.py::check_feed_symbol_match` runs after each derive and writes meta_warning (screen `feed-match`) when TOSD/TOSL/TOSW symbol sets differ, or plain tickers differ between TOS and Yahoo. Existing past-date drv_quote rows are unchanged until re-derived.
+
+### Closing times and the yearly check (2026-12-24)
+- No job types in a closing time: use `market_date.after_close(day, minutes)` / `is_past_close(now, minutes)`.
+  `tests/test_no_fixed_close_time.py` fails on a new fixed time (a line that must keep one says `close-ok: why`).
+- Yahoo end-of-day load: close + 15. Daily closes, VIX closes, NYSE volume, "data behind" warning: close + 30.
+  Nightly job (8:05 PM) and the pre/after-hours price slots are unchanged.
+- `etl/fetch_market_calendar.py` reads the NYSE page once a year (scheduler; by hand:
+  `python -m etl.fetch_market_calendar`). Add-only; problems show on the status bar.
+- Yearly confirm: the warning stays until `ref_settings.market_calendar_verified_through` >= the year asked for
+  (from December, next year). Set it ONLY when the user says it is taken care of.

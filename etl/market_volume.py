@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
+from etl.market_date import is_past_close
+
 log = logging.getLogger(__name__)
 
 EXCHANGES = {"NYSE": "%5ENYA", "NASDAQ": "%5EIXIC"}
@@ -40,7 +42,7 @@ def fetch_market_volume() -> dict:
             log.error("market volume %s failed: %s", name, e)
             out[name] = "error"
             continue
-        if (now.hour, now.minute) < (16, 30):        # today's figure is only part of the day
+        if not is_past_close(now, 30):        # today's figure is only part of the day
             rows = [x for x in rows if x[0] < now.date()]
         with session_scope() as s:
             s.execute(text(

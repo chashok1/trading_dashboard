@@ -50,24 +50,15 @@ def _get_interval() -> int:
         return 300
 
 
+def _is_past_close(minutes: int = 0) -> bool:
+    """True once today's close (early closes included) is `minutes` old."""
+    from etl.market_date import is_past_close
+    return is_past_close(minutes=minutes)
+
+
 def _is_after_market_close() -> bool:
-    """True if current ET time is >= 4:30 PM."""
-    if _ET:
-        now = datetime.now(_ET)
-    else:
-        now = datetime.now(timezone.utc)
-        return (now.hour, now.minute) >= (21, 30)
-    return (now.hour, now.minute) >= (16, 30)
-
-
-def _is_at_or_after(hour: int, minute: int) -> bool:
-    """True if current ET time is >= the given hour:minute."""
-    if _ET:
-        now = datetime.now(_ET)
-    else:
-        now = datetime.now(timezone.utc)
-        hour += 4
-    return (now.hour, now.minute) >= (hour, minute)
+    """True from 30 minutes after today's close."""
+    return _is_past_close(30)
 
 
 def _is_trading_day(d: date | None = None) -> bool:
@@ -997,7 +988,7 @@ def fetch_y_smart() -> dict:
     try:
         tickers = _get_all_symbols()
 
-        if _is_at_or_after(16, 0):
+        if _is_past_close():
             # ── EOD path ──────────────────────────────────────────────────
             _mark_fetch_started(today)  # cross-process guard before slow download
 
@@ -1145,7 +1136,7 @@ def fetch_ext_quotes() -> dict:
     _mark_fetch_running(True)
     ok = err = 0
     try:
-        from etl.market_date import close_time, market_calendar
+        from etl.market_date import REGULAR_CLOSE, close_time, market_calendar
         early = market_calendar()[1]
 
         def _close_hm(d):
@@ -1185,7 +1176,7 @@ def fetch_ext_quotes() -> dict:
                         sess = "PRE"
                         prev = [t.date() for t in idx if t.date() < last_ts.date()]
                         pd_ = prev[-1] if prev else None
-                        end = _close_hm(pd_) if pd_ is not None else (16, 0)
+                        end = _close_hm(pd_) if pd_ is not None else (REGULAR_CLOSE.hour, REGULAR_CLOSE.minute)
                         ref = [float(v) for t, v in zip(idx, c) if pd_ is not None and t.date() == pd_ and (9, 30) <= (t.hour, t.minute) < end]
                     else:
                         continue   # regular session: no extended price
@@ -1254,6 +1245,12 @@ def get_auto_fetch_status() -> dict:
 # Background async loop (started by api/main.py on startup)
 # ---------------------------------------------------------------------------
 
+def _backup_load() -> None:
+    from etl.job_log import job_run
+    with job_run("app_yahoo_backup") as run:
+        run.result(fetch_y_smart())
+
+
 async def auto_fetch_loop() -> None:
     """
     FastAPI fallback: fires at 4:30 PM ET if the scheduler didn't already run
@@ -1267,20 +1264,20 @@ async def auto_fetch_loop() -> None:
 
     await loop.run_in_executor(executor, _init_last_auto_fetch_date)
 
-    logger.info("Auto-fetch loop started — fallback fires at 4:30 PM ET (checks every 60 s)")
+    logger.info("Auto-fetch loop started — fallback fires 30 minutes after the close (checks every 60 s)")
     while True:
         await asyncio.sleep(60)
         try:
             today = date.today()
             if (
                 _is_trading_day(today)
-                and _is_at_or_after(16, 30)
+                and _is_past_close(30)
                 and not _is_eod_done_today()
                 and not _already_fetched_today()
                 and not _fetch_running
             ):
                 logger.info("Auto-fetch (app fallback): triggering Y load for %s", today)
-                await loop.run_in_executor(executor, fetch_y_smart)
+                await loop.run_in_executor(executor, _backup_load)
         except Exception as e:
             logger.error("auto_fetch_loop error: %s", e)
 

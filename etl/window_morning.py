@@ -16,7 +16,7 @@ from sqlalchemy import text
 
 from etl import market_window as mw
 from etl.db import session_scope
-from etl.market_date import close_time, is_trading_day
+from etl.market_date import close_time, is_past_close, is_trading_day
 
 log = logging.getLogger(__name__)
 
@@ -82,9 +82,9 @@ def capture(now_et: datetime) -> bool:
 
 
 def fill_results(session, now_et: datetime) -> int:
-    """Add what the day did to rows that lack it (today only from 4:30 PM ET). The morning columns are never touched."""
+    """Add what the day did to rows that lack it (today only from 30 minutes after the close). The morning columns are never touched."""
     today = now_et.date()
-    last = today if (now_et.hour, now_et.minute) >= (16, 30) else date.fromordinal(today.toordinal() - 1)
+    last = today if is_past_close(now_et, 30) else date.fromordinal(today.toordinal() - 1)
     days = [r[0] for r in session.execute(text(
         "SELECT snapshot_date FROM hist_window_morning WHERE results_at IS NULL AND snapshot_date <= :d ORDER BY 1"),
         {"d": last})]
@@ -107,9 +107,11 @@ def fill_results(session, now_et: datetime) -> int:
     return n
 
 
-def run(now_et: Optional[datetime] = None) -> None:
+def run(now_et: Optional[datetime] = None) -> str:
     """Scheduler entry point: cheap when there is nothing to do."""
     now_et = now_et or datetime.now(ZoneInfo("America/New_York"))
-    capture(now_et)
+    saved = capture(now_et)
     with session_scope() as s:
-        fill_results(s, now_et)
+        filled = fill_results(s, now_et)
+    return ", ".join((["morning reading saved"] if saved else []) +
+                     ([f"results added for {filled} day(s)"] if filled else []))

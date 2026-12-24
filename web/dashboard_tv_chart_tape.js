@@ -89,7 +89,7 @@ function _dtvMode(session) {
   if (day === 'Sun' && mins < 1080) return 'none';
   if (day === 'Fri' && mins >= 1020) return 'none';
   const trading = session ? session.trading_day : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(day);
-  const close = (session && session.close_min) || 960;
+  const close = (session && session.close_min) || 960;   // close-ok: only if the calendar call failed
   if (trading && mins >= 570 && mins < close) return 'regular';
   return 'futures';
 }

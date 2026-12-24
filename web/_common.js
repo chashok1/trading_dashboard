@@ -1191,6 +1191,7 @@
     { href: '/explore',          label: 'DB Data' },
     { href: '/dbstats',          label: 'DB Stats' },
     { href: '/file-monitor',     label: 'File Monitor' },
+    { href: '/jobs',             label: 'Jobs' },
     { href: '/symbol-hedgeye',   label: 'Stock Hedgeye' },
   ];
   // Sub-pages not shown in the bar → highlight a parent item instead.

@@ -57,6 +57,11 @@ def page_file_monitor():
     return FileResponse(WEB_DIR / "file_monitor.html", media_type="text/html; charset=utf-8")
 
 
+@router.get("/jobs")
+def page_jobs():
+    return FileResponse(WEB_DIR / "jobs.html", media_type="text/html; charset=utf-8")
+
+
 @router.get("/notes")
 def page_notes():
     return FileResponse(WEB_DIR / "notes.html", media_type="text/html; charset=utf-8")

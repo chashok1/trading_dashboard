@@ -20,6 +20,8 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
+from etl.market_date import close_time
+
 log = logging.getLogger(__name__)
 
 # tag -> short label. Order = display order.
@@ -531,12 +533,12 @@ DEFENSIVE_ETFS = ["XLU", "XLP", "XLV"]
 
 def sectors_live(session, d: date, now_et: Optional[datetime] = None) -> Optional[dict]:
     """2026-12-11, user: all 11 sectors down today, defensives included = nowhere to hide: wait and watch, do not buy.
-    Market hours only (9:30-16:00 ET) on the latest data date, from prices loaded after today's open. None otherwise
+    Market hours only (9:30 ET to the close) on the latest data date, from prices loaded after today's open. None otherwise
     (also when any of the 11 has no fresh price)."""
     from etl.derive import get_anchor_date
     now_et = now_et or datetime.now(ZoneInfo("America/New_York"))
     hm = (now_et.hour, now_et.minute)
-    if d < (get_anchor_date(session) or d) or not _open_fn()(now_et.date()) or hm < (9, 30) or hm >= (16, 0):
+    if d < (get_anchor_date(session) or d) or not _open_fn()(now_et.date()) or hm < (9, 30) or now_et.time().replace(tzinfo=None) >= close_time(now_et.date()):
         return None
     rows = session.execute(text(
         "SELECT tos_symbol, pct_change, loaded_at FROM drv_quote WHERE as_of_date = :d AND tos_symbol = ANY(:s) "

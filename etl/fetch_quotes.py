@@ -25,6 +25,8 @@ from etl._logging import setup_logging
 from etl.db import session_scope
 
 setup_logging()
+from etl.market_date import is_past_close
+
 log = logging.getLogger("fetch_quotes")
 
 THROTTLE_SECONDS = 0.5  # yfinance is polite by default; small gap between tickers
@@ -84,7 +86,7 @@ def _fetch_yfinance(yf_sym: str, full: bool) -> list[dict]:
             obs_date = dt.date() if hasattr(dt, "date") else date.fromisoformat(str(dt)[:10])
             # Closing prices only: skip today's bar until the session is over
             # (an intraday bar would be frozen in by ON CONFLICT DO NOTHING).
-            if obs_date >= _et_now().date() and _et_now().hour * 60 + _et_now().minute < 16 * 60 + 15:
+            if obs_date >= _et_now().date() and not is_past_close(_et_now(), 15):
                 continue
             rows.append({
                 "symbol": yf_sym,
