@@ -2929,10 +2929,10 @@ function _buildActionPopHtmlV2(row) {
     // %CHG and Supp/Opp stay at the left, next to the symbol block; the rest are pushed to the
     // right edge by margin-left:auto on the first one present (2026-10-02, user).
     // 2026-12-24, user: %CHG at the left, Supp / Opp under it
-    + `<div style="display:flex;flex-direction:column;align-items:center;align-self:flex-start;gap:12px;margin:24px auto 0 36px;">`
+    + `<div style="display:flex;flex-direction:column;align-items:center;align-self:center;gap:12px;margin:0 auto 0 36px;">`
     + `${_chgCandleControlsHtml(row, 0, false)}${tug.conviction || ''}</div>`
     // 2026-12-24, user: the line that was under the header (Macro, Bull, P(up), earnings) sits in the middle of the top line
-    + `<div class="actpop-hmid" style="display:flex;flex-direction:column;align-items:center;gap:5px;align-self:flex-start;margin:18px auto 0 0;max-width:130px;">`
+    + `<div class="actpop-hmid" style="display:flex;flex-direction:column;align-items:center;gap:5px;align-self:center;margin:0 auto 0 0;max-width:130px;">`
     + `${_actpopMacroStackHtml(row)}${_actpopBullPillHtml(row)}${_actpopCalcPillHtml(row)}`
     + `${_actpopTodayWarnHtml(row)}${symExtras}</div>`
     + (_lvlHtml ? _lvlHtml : _ctrlC(_tdtnHtml))
