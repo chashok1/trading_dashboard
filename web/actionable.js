@@ -4784,7 +4784,13 @@ function _livePriceOnly(stocks) {
   }
   return { stocks: out, act };
 }
-function _liveActSet() { return (state.live && state.live.act) || new Set(); }
+// Today's price signals plus fired watches (web/watch_alerts.js). Both are "for now": nothing on a past date.
+function _liveLatest() { return !state.anchorDate || !state.date || state.date === state.anchorDate; }
+function _liveActSet() {
+  const act = (state.live && state.live.act) || new Set();
+  const watched = window.WatchAlerts && _liveLatest() ? WatchAlerts.openSymbols() : [];
+  return watched.length ? new Set([...act, ...watched]) : act;
+}
 
 // Row sort key: tier first (MUST 0, CONSIDER 1, BUYIDEA 2, INFO 3, none 9), then the
 // signal order (TRIM->MAX, TRIM, DIP BUY, BUY BACK, dip buy, WAIT), then
@@ -4809,7 +4815,8 @@ function _applyLiveToRows() {
   for (const r of (state.allRows || [])) {
     const s = by[r.tos_symbol] || null;
     r._live = s;
-    r._live_rank = _liveRankFor(s);
+    r._watchAlert = !!(window.WatchAlerts && _liveLatest() && WatchAlerts.open(r.tos_symbol).length);
+    r._live_rank = r._watchAlert ? -1 : _liveRankFor(s);      // your fired watch sorts first
   }
 }
 
@@ -4833,6 +4840,11 @@ function _liveP(v) { return v == null ? '' : '$' + Number(v).toFixed(2); }
 
 // One cell per row: badge + chase / ! tags. Dash (still hoverable) when nothing is live.
 function _liveCellHtml(r) {
+  const alert = r._watchAlert ? WatchAlerts.badge(r.tos_symbol) : '';
+  if (!alert) return _liveSignalCellHtml(r);
+  return _liveShown(r._live) && state.live.data ? alert + ' ' + _liveSignalCellHtml(r) : alert;
+}
+function _liveSignalCellHtml(r) {
   const sym = escapeHtml(r.tos_symbol || '');
   const s = r._live;
   if (!state.live || !state.live.data) return '<span style="color:#cbd5e1;font-size:10px;">—</span>';
@@ -4860,8 +4872,12 @@ function _buildLivePopHtml(r) {
   const m = s && s.signal ? _LIVE_SIG[s.signal] : null;
   let title = `${escapeHtml(sym)} — ${m ? escapeHtml(m.label) : 'no live signal'}`;
   if (s && s.tier) title += ` <span style="color:#64748b;font-weight:400;font-size:10px;">(${escapeHtml(_LIVE_TIER_LABEL[s.tier] || s.tier)})</span>`;
+  if (r._watchAlert) {
+    if (!m) title = `${escapeHtml(sym)} — your watch`;
+    for (const b of WatchAlerts.bullets(sym)) lis.push(li(b));
+  }
   if (!s) {
-    lis.push(li('No live plan for this stock today (not held and not on the dip-buy list).'));
+    if (!r._watchAlert) lis.push(li('No live plan for this stock today (not held and not on the dip-buy list).'));
   } else {
     const p = s.plan || {};
     for (const rl of _liveRuleLinesHtml(s)) lis.push(rl);   // when it fires + the formula, first
@@ -5013,6 +5029,9 @@ function _liveDayName(iso) {
 
 // The top "Today's actions" panel was removed 2026-10-12 (user): the LIVE column + Act (N) chip carry it.
 function initTodayPanel() {
+  if (window.WatchAlerts) {
+    WatchAlerts.start(() => { _applyLiveToRows(); _syncTriggerSourcePills(); if (state.allRows.length) renderGrid(); });
+  }
   // Pick up new checks without a full reload (a check is saved after each price pull).
   setInterval(async () => {
     const before = state.live.data && state.live.data.checked_at;
@@ -6345,7 +6364,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   };
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
   host.innerHTML = '<div class="rap-inline">' + listWord
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapActed" class="rap-acted"></div>' + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapActed" class="rap-acted"></div>' + (window.WatchAlerts ? WatchAlerts.line(row.tos_symbol) : '') + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
     + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until<br>call changes</span><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to<br>recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + acctText(a) + '</option>').join('') + '</select>'))

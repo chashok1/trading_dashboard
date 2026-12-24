@@ -1270,6 +1270,7 @@ A Watch box under the call. Display only: the call and its amount do not change.
 **Done card, stock with no price (2026-12-24):** when a held stock has no price (not in TOS), the card works out Shares from the positions file's price (position $ / shares held). The Price box stays empty, so no price is saved with the Done.
 
 ## Watch alerts (2026-12-24)
-A fired watch now shows as a banner on the Dashboard and Actionable (`web/watch_banner.js`, checks every minute; closing hides
-it for that day) and is emailed at once by the scheduler (`send_watch_digest(fired_only=True)`), at most once a day per watch.
-Plain reminders (no condition) have no banner and stay on the daily `watch_digest_hour` email.
+A fired watch shows on the stock's row in the LIVE column ("BUY / SELL / ALERT" with a bell, sorted first), counts in
+"Act (N)", and appears as a "Your watch" line in the Action popup and the Done / Focus card (`web/watch_alerts.js`, checks every
+minute; marking it reviewed takes it out of LIVE and Act). Nothing shows on the Dashboard (the banner was removed). It is emailed at once by the scheduler (`send_watch_digest(fired_only=True)`), at most once a day per watch.
+Plain reminders (no condition) are not shown this way and stay on the daily `watch_digest_hour` email.
