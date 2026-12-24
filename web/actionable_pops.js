@@ -2336,7 +2336,7 @@ function _actpopLevelBarHtml(row) {
     ...(lrr != null ? [{ n: 'LRR', p: lrr, c: '#7a4fc2', dash: 1 }] : []),
   ].map(l => ({ ...l, y: y(l.p) })).sort((a, b) => a.y - b.y);
   lines.forEach((l, i) => { l.ty = i ? Math.max(l.y, lines[i - 1].ty + (l.own ? 34 : 16)) : l.y; });
-  let g = `<svg viewBox="0 0 ${W} ${H + PT * 2 + 6}" width="${W}" height="${H + PT * 2 + 6}" role="img" aria-label="Price vs Trade and Trend lines">`;
+  let g = `<svg viewBox="0 0 ${W} ${H + PT + 12}" width="${W}" height="${H + PT + 12}" role="img" aria-label="Price vs Trade and Trend lines">`;
   g += `<rect x="${bx}" y="${PT}" width="${bw}" height="${yHi - PT}" fill="#dff1e4"/>`;
   g += `<rect x="${bx}" y="${yHi}" width="${bw}" height="${Math.max(yLo - yHi, 0)}" fill="#eceef2"/>`;
   g += `<rect x="${bx}" y="${yLo}" width="${bw}" height="${PT + H - yLo}" fill="#f8e0e0"/>`;
@@ -2917,7 +2917,7 @@ function _buildActionPopHtmlV2(row) {
   const _chartRow = `<div class="actpop-gchart" data-sym="${escapeHtml(sym)}" data-reserve="1" style="position:relative;height:300px;background:#1b1b1b;margin:4px 0 24px;"><div class="scm-own-svg"></div></div>`;   // 24px below = the 6px it had + the 18px the header row used to take, so nothing below it moves
   h += _chartRow;
   // 2026-10-29, user: the duplicate symbol + action line that used to sit here is blanked out (kept as empty space so nothing below it moves).
-  h += `<div class="actpop-top"><div class="actpop-head" style="position:relative;column-gap:8px;">${_hdrRow}
+  h += `<div class="actpop-top" style="border-bottom:0;"><div class="actpop-head" style="position:relative;column-gap:8px;">${_hdrRow}
     <div class="actpop-sym"><div class="actpop-symline" aria-hidden="true" style="visibility:hidden;width:0;overflow:hidden;"><span>${escapeHtml(sym)}</span><span style="margin-left:8px;">${_pill}</span></div>`
     // price / shares / earnings share one fixed band with the right-hand control groups
     // (.actpop-px-group and .actpop-ctrl-c have the same top and height, contents centered)
@@ -2929,10 +2929,10 @@ function _buildActionPopHtmlV2(row) {
     // %CHG and Supp/Opp stay at the left, next to the symbol block; the rest are pushed to the
     // right edge by margin-left:auto on the first one present (2026-10-02, user).
     // 2026-12-24, user: %CHG at the left, Supp / Opp under it
-    + `<div style="display:flex;flex-direction:column;align-items:center;align-self:flex-start;gap:18px;margin:38px auto 0 36px;">`
+    + `<div style="display:flex;flex-direction:column;align-items:center;align-self:flex-start;gap:12px;margin:24px auto 0 36px;">`
     + `${_chgCandleControlsHtml(row, 0, false)}${tug.conviction || ''}</div>`
     // 2026-12-24, user: the line that was under the header (Macro, Bull, P(up), earnings) sits in the middle of the top line
-    + `<div class="actpop-hmid" style="display:flex;flex-direction:column;align-items:center;gap:6px;align-self:flex-start;margin:30px auto 0 0;max-width:130px;">`
+    + `<div class="actpop-hmid" style="display:flex;flex-direction:column;align-items:center;gap:5px;align-self:flex-start;margin:18px auto 0 0;max-width:130px;">`
     + `${_actpopMacroStackHtml(row)}${_actpopBullPillHtml(row)}${_actpopCalcPillHtml(row)}`
     + `${_actpopTodayWarnHtml(row)}${symExtras}</div>`
     + (_lvlHtml ? _lvlHtml : _ctrlC(_tdtnHtml))
