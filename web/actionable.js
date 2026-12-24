@@ -6185,6 +6185,10 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   // The call line: the call, its amount in the chosen account (or why there is none), then that account's holding and sizes.
   // 2026-12-15, user: shares next to the dollars. Buys round down (never overspend); sells round to nearest, capped at what the account holds.
   const pxRow = Object.assign({}, row);      // last_price here follows the Price box (your fill price)
+  // 2026-12-24, user: no price (the stock is not in TOS): shares use the positions file's price; the Price box stays empty
+  const heldSh = _heldFirst.reduce((n, h) => n + Number(h.qty), 0);
+  const basePx = Number(row.last_price) > 0 ? row.last_price : (heldSh > 0 ? Number(row.current_position_dollar) / heldSh || 0 : 0);
+  pxRow.last_price = basePx;
   const shTxt = (amt, acct, sideWord) => { const n = _sharesFor(pxRow, amt, acct, sideWord); return n == null ? '' : n.toLocaleString() + ' sh'; };
   // 2026-12-24, user: shares and amounts sit in fixed slots (999 sh, $99.9K), so they line up from stock to stock
   const callNums = (sh, amt) => '<span class="rap-n rap-nsh">' + sh + '</span><span class="rap-n">' + _planUsd(amt) + '</span>';
@@ -6233,7 +6237,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
       + (dates ? '<div class="rap-dates">' + escapeHtml(dates) + '</div>' : '');
   };
   // 2026-12-14, user: one dropdown with every action and its amount for the chosen account, plus custom buy / sell.
-  const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['BU', 'Buy Unit'], ['BHU', 'Buy Half Unit'], ['SU', 'Sell Unit'], ['SHU', 'Sell Half Unit'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['BTX', 'Buy to Max'], ['TTX', 'Trim to Max'], ['CBUY', 'Custom buy'], ['CSELL', 'Custom sell']];
+  const ACTS = [['BMN', 'Buy to Min'], ['BS', 'Buy Some'], ['BM', 'Buy More'], ['BU', 'Buy Unit'], ['BHU', 'Buy Half Unit'], ['SU', 'Sell Unit'], ['SHU', 'Sell Half Unit'], ['SS', 'Sell Some'], ['STM', 'Sell to Min'], ['SA', 'Sell All'], ['BTX', 'Buy to Max'], ['TTX', 'Trim to Max'], ['TTU', 'Trim to Unit'], ['TTH', 'Trim to Half Unit'], ['CBUY', 'Buy custom'], ['CSELL', 'Sell custom']];
   const sideOf = act => ['BMN', 'BS', 'BM', 'BU', 'BHU', 'BTX', 'CBUY'].includes(act) ? 'BUY' : 'SELL';
   const callCode = String(fc.code || '').toUpperCase();
   const callAct = (fc.side === 'buy' || fc.side === 'sell') && ACTS.some(o => o[0] === callCode) ? callCode : (side0 === 'BUY' ? 'CBUY' : 'CSELL');
@@ -6262,6 +6266,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     if (act === 'STM') return mn > 0 ? Math.max(0, hd - mn) : null;
     if (act === 'BTX') return mx > 0 ? Math.max(0, mx - hd) : null;
     if (act === 'TTX') return mx > 0 ? Math.max(0, hd - mx) : null;
+    // 2026-12-24, user: trim down to one unit / half a unit of the account's unit size
+    const keep = { TTU: 1, TTH: 0.5 }[act];
+    if (keep) return Number(size.unit) > 0 ? Math.max(0, hd - Number(size.unit) * keep) : null;
     // 2026-12-22, user: one unit / half a unit of the account's unit size; a sell never exceeds what is held
     const part = { BU: 1, BHU: 0.5, SU: 1, SHU: 0.5 }[act];
     if (part) {
@@ -6272,10 +6279,18 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     if (!sells && !(size.max > 0)) return null;
     return _callAmounts(size, row.consolidated_action, Number(size.held) || 0)[act];
   };
-  const actOptions = (acct, chosen) => ACTS.map(([code, label]) => {
-    const v = actAmt(code, acct);
-    return '<option value="' + code + '"' + (code === chosen ? ' selected' : '') + '>' + label + (v == null ? '' : ' · ' + _planUsd(v) + (shTxt(v, acct, sideOf(code)) ? ' · ' + shTxt(v, acct, sideOf(code)) : '')) + '</option>';
-  }).join('');
+  // 2026-12-24, user: buys and sells in their own groups, each from the smallest amount to the largest; trims together above custom
+  const actOptions = (acct, chosen) => {
+    const rank = o => o.v == null ? Number.MAX_VALUE : o.v;
+    const block = o => o.code.startsWith('C') ? 2 : o.label.startsWith('Trim') ? 1 : 0;      // trims together, just above custom
+    const all = ACTS.map(([code, label]) => { const v = actAmt(code, acct), side = sideOf(code);
+      return { code, label, v, side, usd: v == null ? '' : _planUsd(v), sh: v == null ? '' : shTxt(v, acct, side) }; });
+    // 2026-12-24, user: names, shares and amounts in columns, in the card's own font (styles: #rapAct in actionable.html)
+    const text = o => '<span>' + o.label + '</span> <span class="rap-on">' + o.sh + '</span> <span class="rap-on">' + o.usd + '</span>';
+    return ['BUY', 'SELL'].map(side => '<optgroup label="' + (side === 'BUY' ? 'Buy' : 'Sell') + '" style="color:' + (side === 'BUY' ? '#15803d' : '#b91c1c') + '"><legend>' + (side === 'BUY' ? 'Buy' : 'Sell') + '</legend>'
+      + all.filter(o => o.side === side).sort((p, q) => block(p) - block(q) || rank(p) - rank(q))
+        .map(o => '<option value="' + o.code + '"' + (o.code === chosen ? ' selected' : '') + '>' + text(o) + '</option>').join('') + '</optgroup>').join('');
+  };
   // The amount box is only a starting point: type what you really did. It is held down to the planned amount left and, for a
   // buy, the room the plan leaves. The call's own suggestion is saved with the record.
   const fill = (act, acct) => {
@@ -6317,16 +6332,21 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     ? '<div class="rap-plan">Plan (' + escapeHtml(picked) + '): <b>' + (planned === 'BUY' ? 'Buy' : 'Sell') + ' ' + _planUsd(planned === 'BUY' ? x.planned : x.planned_sell) + '</b> still to do.</div>'
     : '';      // 2026-12-22, user: no "Nothing is planned" line; the stock bar shows the plan
   const listWord = '';      // 2026-12-15, user: the "List: ADD" line is gone
+  // 2026-12-24, user: the Account list shows what each account holds in this stock, shares and amount, in the same columns
+  const acctText = a => {
+    const n = Math.round(heldQty(a)), sz = sizeOf(a), usd = sz && sz.held != null ? sz.held : n * Number(basePx);
+    return '<span>' + escapeHtml(a) + '</span> <span class="rap-on">' + (n > 0 ? n.toLocaleString() + ' sh' : '') + '</span> <span class="rap-on">' + (n > 0 && usd > 0 ? _planUsd(usd) : '') + '</span>';
+  };
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
   host.innerHTML = '<div class="rap-inline">' + listWord
     + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapActed" class="rap-acted"></div>' + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
     + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until<br>call changes</span><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to<br>recommendation</button></div>'
     + '<div class="rap-grid">'
-    + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
+    + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + acctText(a) + '</option>').join('') + '</select>'))
     + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
     // 2026-12-24, user: Shares x Price = Amount on one line; their links and the "Trim to" box sit under it
     + '<div><div class="rap-eq"><span class="rap-lbl rap-sh-lbl">Shares <a href="#" class="rap-add" id="rapOne" hidden title="' + escapeHtml('• Fills in a sell of everything but 1 share in this account\n• Done then adds a buy-back note\n• The note reminds you on every day the price is down, until you buy back\n• Click again to undo') + '">Trim to 1 Sh</a></span><span></span><span class="rap-lbl">Price ($)</span><span></span><span class="rap-lbl">Amount ($)</span>'
-    + '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><b>&times;</b>'
+    + '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(pxRow, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><b>&times;</b>'
     + '<input type="number" id="rapPx" min="0" step="0.01" value="' + (Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '') + '" placeholder="price"><b>=</b>'
     + '<input type="text" inputmode="numeric" id="rapAmt" value="' + _commaAmt(first.amt) + '" placeholder="amount"></div>'
     + '<div class="rap-eq-extra"><span class="rap-keep"><a href="#" class="rap-add" id="rapTtmSh" hidden></a></span>'
@@ -6390,7 +6410,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const el = document.getElementById('rapBars'); if (!el) return;
     const acct = acctNow(), room = acct ? _moneyRoom(acct) : null;
     // 2026-12-22, user: the stripes take the colour of the action picked on the card (custom / to-Max ones use Buy More / Sell Some)
-    el.style.setProperty('--pb-act', _actColor({ CBUY: 'BM', BTX: 'BM', BU: 'BM', BHU: 'BS', CSELL: 'SS', TTX: 'SS', SU: 'SS', SHU: 'SS' }[actSel.value] || actSel.value));
+    el.style.setProperty('--pb-act', _actColor({ CBUY: 'BM', BTX: 'BM', BU: 'BM', BHU: 'BS', CSELL: 'SS', TTX: 'SS', TTU: 'SS', TTH: 'SS', SU: 'SS', SHU: 'SS' }[actSel.value] || actSel.value));
     _renderFocusHead(row, acct);
     const actedEl = document.getElementById('rapActed');
     if (actedEl) actedEl.innerHTML = _cardActedHtml(row, acct);
@@ -6434,7 +6454,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const n = Math.floor(heldQty(acctNow()) - 1);
     if (!(n > 0)) return;
     sharesBox.value = n;
-    sharesBox.oninput();                                      // amount follows, action becomes Custom sell
+    sharesBox.oninput();                                      // amount follows, action becomes Sell custom
     setOne(true);
   };
   const addBuyBack = async acct => {
@@ -6530,7 +6550,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     ttmOn = false; showTtm();
   };
   sharesBox.oninput = ev => {                                // shares typed: the dollars follow (shares x last price)
-    const px = Number(pxBox.value) || Number(row.last_price), n = Number(sharesBox.value);
+    const px = Number(pxBox.value) || Number(basePx), n = Number(sharesBox.value);
     if (ev) oneOn = false;                                   // typed by hand (not a price change or the 1-share link)
     if (!(px > 0)) return;
     clearKeep();
@@ -6542,7 +6562,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   };
   // your fill price: shares typed -> dollars = shares x price; otherwise the shares follow the dollars
   pxBox.oninput = () => {
-    pxRow.last_price = Number(pxBox.value) > 0 ? Number(pxBox.value) : row.last_price;
+    pxRow.last_price = Number(pxBox.value) > 0 ? Number(pxBox.value) : basePx;
     actSel.innerHTML = actOptions(acctNow(), actSel.value);
     if (Number(sharesBox.value) > 0) sharesBox.oninput(); else shHint();
     showAfter();
@@ -6551,7 +6571,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   document.getElementById('rapReset').onclick = () => {
     const ac = document.getElementById('rapAcct');
     if (ac) ac.value = defAcct;
-    pxRow.last_price = row.last_price;
+    pxRow.last_price = basePx;
     pxBox.value = Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '';
     actSel.innerHTML = actOptions(defAcct, act0);
     document.getElementById('rapCall').innerHTML = callLine(defAcct);
@@ -6580,7 +6600,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const acct = acctNow();
     const act = actSel.value, side = sideOf(act);
     // 2026-12-16: a custom amount logs the call's code only when it is on the call's side
-    const logCode = act.startsWith('C') ? (side === fc.side.toUpperCase() ? row._fc_code : (side === 'SELL' ? 'SS' : 'BS')) : ({ BTX: 'BM', TTX: 'SS', BU: 'BS', BHU: 'BS', SU: 'SS', SHU: 'SS' }[act] || act);
+    const logCode = act.startsWith('C') ? (side === fc.side.toUpperCase() ? row._fc_code : (side === 'SELL' ? 'SS' : 'BS')) : ({ BTX: 'BM', TTX: 'SS', TTU: 'SS', TTH: 'SS', BU: 'BS', BHU: 'BS', SU: 'SS', SHU: 'SS' }[act] || act);
     if (!acct) { showStatus('Pick an account for this Done first', 'error'); const sel = document.getElementById('rapAcct'); if (sel) { sel.classList.add('rap-need'); sel.focus(); } return; }      // 2026-12-15, user: a Done always belongs to an account
     if (!againArmed && doneBefore(acct, side)) { againArmed = true; doneBtnLabel(true); return; }
     const sug = fill(act, acct).sug;
@@ -8801,6 +8821,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // single delegated listener — no per-open/close attach/detach.
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (e.target && e.target.tagName === 'OPTION') return;      // closes the open Action list, not Focus mode
       if (_cpSym || _wpSym) { closeConvictionPop(); closeWatchPop(); return; }   // the note / watch form closes first, not Focus mode
       _closeClickPops();
       const atomicPop = $('atomicPopover');
@@ -8822,7 +8843,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const focusBackdrop = $('focusBackdrop');
     if (!focusBackdrop || !focusBackdrop.classList.contains('open')) return;
     const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'OPTION' || tag === 'TEXTAREA') return;      // OPTION: the open Action list
 
     if (e.key === 'Enter' || e.key === 'd' || e.key === 'D') {
       e.preventDefault();

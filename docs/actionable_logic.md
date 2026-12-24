@@ -1140,7 +1140,7 @@ A sell or buy with $0 for that account goes in a closed section under that accou
 - Room / Plan lines are ordered: This stock, sector, asset class (or cash), any other tighter limit.
 - Without an active plan the Min / Max line moved from Room / Plan to Held/Act$.
 - `_alignAnchorBoxes` gives each row's anchor boxes one height, so the first lines stay level.
-- Done popup: call line (call, amount or why $0, holding, Min / Max / Unit), then one dropdown: the six actions with their amounts for the chosen account, plus Custom buy / Custom sell. Opens on the call (no call: held = Custom sell, else Custom buy); typing an amount switches to Custom on the same side. The chosen action is what gets logged (custom logs the Final Call). Focus mode shows the same fields inside its card (no second popup); its Done / Skip / Snooze buttons and keys use them, and an x at the top closes it.
+- Done popup: call line (call, amount or why $0, holding, Min / Max / Unit), then one dropdown: the six actions with their amounts for the chosen account, plus Buy custom / Sell custom. Since 2026-12-24 the list has a Buy group and a Sell group, each ordered smallest to largest amount; the Trim entries (to Max, to Unit, to Half Unit) sit together just above Sell custom. Opens on the call (no call: held = Sell custom, else Buy custom); typing an amount switches to Custom on the same side. The chosen action is what gets logged (custom logs the Final Call). Focus mode shows the same fields inside its card (no second popup); its Done / Skip / Snooze buttons and keys use them, and an x at the top closes it.
 
 ## 2026-12-14: stock sizes raised
 
@@ -1266,3 +1266,5 @@ A Watch box under the call. Display only: the call and its amount do not change.
 - RSI lines are `ref_settings` `rsi_overbought` / `rsi_oversold`, as in the popup. MACD needs both `a_macd_brr` and `a_macdh_d_brr` against the call (their sign is rising / falling since the day before). The three averages arrive as `avg_20` / `avg_50` / `avg_200` on `/api/actionable`. An IV percentile of exactly 0 means TOS sent none (its real lowest reads 0.1); `/api/actionable` returns it empty, so it shows as a dash and raises no warning.
 - Left out on purpose: Bollinger bands (Technical already works from the risk range), "stop crossed" (banner removed 2026-10-26), already done today (the card shows it), MACRO.
 - These are standard cautions, not tested signals: in a one-year check (Feb-Dec 2026, 10-day move against the same-day average) RSI, MACD and PVV showed no clear effect.
+
+**Done card, stock with no price (2026-12-24):** when a held stock has no price (not in TOS), the card works out Shares from the positions file's price (position $ / shares held). The Price box stays empty, so no price is saved with the Done.

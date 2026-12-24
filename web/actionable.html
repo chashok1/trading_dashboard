@@ -1050,6 +1050,17 @@
     :is(#rowActPop .rap-body, #fcForm) select, :is(#rowActPop .rap-body, #fcForm) input { box-sizing: border-box; height: 28px; padding: 2px 8px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
     :is(#rowActPop .rap-body, #fcForm) select { grid-column: 2 / -1; width: 100%; }
     :is(#rowActPop, #fcForm) .rap-grid input { width: 100%; }
+    /* Account and Action lists in columns (name, shares, amount). Browsers without base-select show the same text in a plain list. */
+    @supports (appearance: base-select) {
+      #fcForm :is(#rapAct, #rapAcct), #fcForm :is(#rapAct, #rapAcct)::picker(select) { appearance: base-select; }
+      #fcForm :is(#rapAct, #rapAcct) { min-height: 28px; align-items: center; }
+      #fcForm :is(#rapAct, #rapAcct)::picker(select) { padding: 4px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 12px; box-shadow: 0 6px 18px rgba(15,23,42,.15); }
+      #fcForm :is(#rapAct, #rapAcct) legend { padding: 3px 8px; font-weight: 700; }
+      #fcForm :is(#rapAct, #rapAcct) option { display: grid; grid-template-columns: 8.5em 5em 4.5em; column-gap: 10px; min-height: 0; padding: 3px 8px; white-space: nowrap; color: #1f2937; }
+      #fcForm :is(#rapAct, #rapAcct) option::checkmark { display: none; }
+      #fcForm :is(#rapAct, #rapAcct) option:checked { background: #e2e8f0; }
+      #fcForm :is(#rapAct, #rapAcct) .rap-on { text-align: right; font-variant-numeric: tabular-nums; }
+    }
     /* Shares x Price = Amount on one line (2026-12-24) */
     :is(#rowActPop, #fcForm) .rap-eq { display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr) auto minmax(0, 1.15fr); gap: 3px 5px; align-items: center; text-align: left; }
     :is(#rowActPop, #fcForm) .rap-eq input { padding: 2px 6px; }
@@ -1890,7 +1901,7 @@
   <script src="/static/position_bars.js?v=20261224a"></script>
   <script src="/static/done_glance.js?v=20261224l"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261224zr"></script>
+  <script src="/static/actionable.js?v=20261224zy"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261223a" defer></script>
   <script src="/static/today_strip.js?v=20261223b" defer></script>
