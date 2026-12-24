@@ -1002,22 +1002,46 @@
     #fcForm .rap-list { display: inline-block; margin-bottom: 12px; }
 
     :is(#rowActPop, #fcForm) .rap-list { background: #f1f5f9; border-radius: 999px; padding: 4px 12px; }
-    :is(#rowActPop, #fcForm) .rap-callbox { margin: 0 0 10px; padding: 14px 16px; background: #f8fafc; border-left-width: 4px; border-radius: 10px; }
-    :is(#rowActPop, #fcForm) .rap-call { font-size: 15px; line-height: 1.6; }
+    :is(#rowActPop, #fcForm) .rap-callbox { margin: 0 0 10px; padding: 8px 10px 14px; background: #f8fafc; border-left-width: 4px; border-radius: 10px; }
+    :is(#rowActPop, #fcForm) .rap-call { font-size: 15px; line-height: 1.35; text-align: left; }
+    :is(#rowActPop, #fcForm) #rapAsk { min-height: 1.3em; text-align: center; }
+    :is(#rowActPop, #fcForm) .rap-head { min-height: 32px; line-height: 32px; white-space: nowrap; }
+    :is(#rowActPop, #fcForm) .rap-head.tight { font-size: 13px; }
+    :is(#rowActPop, #fcForm) .rap-n { display: inline-block; min-width: 3.4em; margin-left: 6px; text-align: right; font-variant-numeric: tabular-nums; }
+    :is(#rowActPop, #fcForm) .rap-nsh { min-width: 3.2em; }
+    :is(#rowActPop, #fcForm) .rap-nto { margin-left: 2px; }
+    /* why the amount is $0: takes the reserved "Call asks" line */
+    :is(#rowActPop, #fcForm) .rap-call .rap-why { font-size: 12px; line-height: 1.3; min-height: 1.3em; color: #475569; text-align: center; }
+    :is(#rowActPop, #fcForm) .rap-why + #rapAsk:empty { display: none; }
     :is(#rowActPop, #fcForm) .rap-act { font-size: 24px; }
     :is(#rowActPop, #fcForm) .rap-acct { font-size: 12px; font-weight: 600; color: #6b7280; }
     :is(#rowActPop, #fcForm) .rap-todo { font-size: 12px; font-weight: 700; color: #b45309; margin-top: 4px; line-height: 1.4; }
     :is(#rowActPop, #fcForm) .rap-todo:empty { display: none; }
     :is(#rowActPop, #fcForm) .rap-why-list { font-size: 12px; margin-top: 10px; line-height: 1.6; }
     :is(#rowActPop, #fcForm) .rap-why-list span { color: #6b7280; }
+    /* what argues against the call (web/done_glance.js) */
+    :is(#rowActPop, #fcForm) .rap-glance { display: block; margin: 8px 0 2px; text-align: left; font-size: 13px; line-height: 1.5; }
+    :is(#rowActPop, #fcForm) .rap-watch { position: relative; margin-top: 14px; padding: 9px 8px 5px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    :is(#rowActPop, #fcForm) .rap-watch-t { position: absolute; top: -8px; left: 8px; padding: 0 5px; background: #f8fafc; color: #6b7280; font-size: 11px; line-height: 14px; }
+    :is(#rowActPop, #fcForm) .rap-watch-b { display: flex; flex-wrap: wrap; gap: 3px 6px; align-content: flex-start; justify-content: flex-start; height: 60px; overflow-y: auto; font-size: 12px; line-height: 18px; font-weight: 600; }
+    :is(#rowActPop, #fcForm) .rap-gl-note { font-style: normal; font-weight: 400; color: #64748b; line-height: 18px; }
+    :is(#rowActPop, #fcForm) .rap-gl-warn { display: inline-block; font-style: normal; background: #fef3c7; border: 1px solid #f59e0b; border-radius: 4px; padding: 0 6px; line-height: 16px; margin: 0 2px 0 0; color: #92400e; }
+    :is(#rowActPop, #fcForm) .rap-gl-none { font-weight: 400; color: #94a3b8; }
     :is(#rowActPop, #fcForm) .rap-sizes { font-size: 12px; margin-top: 4px; }
     :is(#rowActPop, #fcForm) .rap-plan { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 12px; line-height: 1.5; }
     :is(#rowActPop, #fcForm) .rap-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin: 0; }
     :is(#rowActPop, #fcForm) .rap-field { display: grid; grid-template-columns: 84px 90px 1fr; gap: 10px; }   /* narrow boxes; the links and hints sit beside them */
     :is(#rowActPop, #fcForm) .rap-lbl { font-size: 12px; font-weight: 600; color: #475569; }
-    :is(#rowActPop .rap-body, #fcForm) select, :is(#rowActPop .rap-body, #fcForm) input { box-sizing: border-box; height: 36px; padding: 6px 10px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
+    :is(#rowActPop .rap-body, #fcForm) select, :is(#rowActPop .rap-body, #fcForm) input { box-sizing: border-box; height: 28px; padding: 2px 8px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
     :is(#rowActPop .rap-body, #fcForm) select { grid-column: 2 / -1; width: 100%; }
     :is(#rowActPop, #fcForm) .rap-grid input { width: 100%; }
+    /* Shares x Price = Amount on one line (2026-12-24) */
+    :is(#rowActPop, #fcForm) .rap-eq { display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr) auto minmax(0, 1.15fr); gap: 3px 5px; align-items: center; text-align: left; }
+    :is(#rowActPop, #fcForm) .rap-eq input { padding: 2px 6px; }
+    :is(#rowActPop, #fcForm) .rap-eq b { color: #94a3b8; font-weight: 600; }
+    :is(#rowActPop, #fcForm) .rap-sh-lbl { white-space: nowrap; }
+    :is(#rowActPop, #fcForm) .rap-sh-lbl .rap-add.on { padding: 1px 4px; }
+    :is(#rowActPop, #fcForm) .rap-eq-extra { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-top: 4px; }
     :is(#rowActPop, #fcForm) .rap-add { align-self: center; font-size: 11px; font-weight: 700; color: #2563eb; white-space: nowrap; }
     :is(#rowActPop, #fcForm) .rap-add[hidden] { display: none; }
     :is(#rowActPop .rap-body, #fcForm) select.rap-need { border: 2px solid #dc2626; background: #fef2f2; }
@@ -1026,7 +1050,10 @@
     :is(#rowActPop, #fcForm) .rap-hist { font-weight: 400; margin-top: 6px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; padding: 0 6px 4px; overflow: auto; max-height: 200px; }   /* header + about 10 rows */
     :is(#rowActPop, #fcForm) .rap-sec { margin-top: 4px; }
     :is(#rowActPop, #fcForm) .rap-sec summary { cursor: pointer; font-size: 12px; color: #2563eb; text-align: center; }
-    :is(#rowActPop, #fcForm) .rap-pl { font-size: 11px; color: #475569; margin-top: 6px; }
+    :is(#rowActPop, #fcForm) .rap-pl { font-size: 11px; color: #475569; margin-top: 6px; line-height: 16px; min-height: 16px; white-space: nowrap; }
+    /* trade history keeps its three lines while it loads, so nothing below moves (2026-12-24) */
+    :is(#rowActPop, #fcForm) #rapTrades { display: flow-root; min-height: 66px; }
+    :is(#rowActPop, #fcForm) .rap-sec summary { line-height: 18px; }
     :is(#rowActPop, #fcForm) .rap-trades { margin: 4px auto 2px; border-collapse: collapse; font-size: 11px; color: #374151; white-space: nowrap; }
     :is(#rowActPop, #fcForm) .rap-trades tr.h td { position: sticky; top: 0; background: #f8fafc; }
     :is(#rowActPop, #fcForm) .rap-trades td { line-height: 16px; padding: 1px 3px; text-align: left; }
@@ -1055,8 +1082,8 @@
     .pb-note { text-align: right; }
     .pb-note strong { color: #334155; }
     .pb-wrap { position: relative; padding-top: 10px; }
-    .pb-bar { position: relative; height: 14px; background: #e2e8f0; border-radius: 4px; }
-    .pb-bar.pb-thin { height: 9px; }
+    .pb-bar { position: relative; height: 8px; background: #e2e8f0; border-radius: 4px; }
+    .pb-bar.pb-thin { height: 6px; }
     .pb-bar i { position: absolute; top: 0; bottom: 0; }
     .pb-ok { --pb: #16a34a; } .pb-low { --pb: #d97706; } .pb-over { --pb: #dc2626; }
     .pb-held { background: var(--pb); }
@@ -1090,7 +1117,7 @@
     /* 2026-12-15, user: narrower Done card, and both panels sit towards the right side of the screen. */
     .focus-backdrop { flex-wrap: wrap; gap: 16px; padding: 16px; overflow-y: auto; align-content: safe center; justify-content: flex-end; }
     .focus-backdrop .focus-card { flex: 0 0 auto; }
-    #sourcePop.focus-side { position: static; flex: 0 0 auto; max-width: 100%; max-height: calc(100vh - 32px); box-sizing: border-box; overflow: auto;   /* sizes to its content; the Done card keeps its own fixed height */
+    #sourcePop.focus-side { position: static; flex: 0 0 auto; width: 1684px; max-width: 100%; height: calc(100vh - 32px); box-sizing: border-box; overflow: auto; scrollbar-gutter: stable;   /* 2026-12-24, user: always the full height, whatever the stock */
       pointer-events: auto; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); text-align: left; }
     #sourcePop.focus-side [data-actpop-close] { display: none; }
     .focus-card {
@@ -1099,22 +1126,22 @@
       box-shadow: 0 20px 60px rgba(0,0,0,0.3);
       text-align: center; position: relative;
       /* 2026-12-21, user: fixed height so Prev / Undo / Done / Next stay put from stock to stock; the content above scrolls if it is taller. */
-      height: min(1050px, calc(100vh - 32px)); box-sizing: border-box; display: flex; flex-direction: column;
+      height: calc(100vh - 32px); box-sizing: border-box; display: flex; flex-direction: column;
     }
     :is(#rowActPop, #fcForm) .rap-keep { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
     :is(#rowActPop, #fcForm) #rapKeepRow { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
     :is(#rowActPop, #fcForm) #rapKeepRow[hidden] { display: none; }
     :is(#rowActPop, #fcForm) #rapKeep { width: 84px; }
-    .focus-card .fc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+    .focus-card .fc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
     .focus-card .fc-btns { flex: 0 0 auto; }
     .focus-card .fc-x { position: absolute; top: 8px; right: 12px; border: none; background: none; font-size: 24px; line-height: 1; color: #78716c; cursor: pointer; }
     .focus-card .fc-sym    { font-size: 40px; font-weight: 900; letter-spacing: -1px; margin-bottom: 8px; }
     /* card header: the symbol on its own line, then holding box | today's box sharing the whole row. Each box: the main number
        large on the left, two small lines on the right. Everything fits the 380px card: do not widen the card. */
-    .focus-card .fc-head { display: grid; grid-template-columns: auto auto; gap: 8px 12px; width: 100%; box-sizing: border-box; padding: 0 4px; white-space: nowrap; }
+    .focus-card .fc-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; width: 100%; box-sizing: border-box; padding: 0 4px; white-space: nowrap; }
     .focus-card .fc-name { grid-column: 1 / -1; font-size: 26px; line-height: 1; }
-    .focus-card .fc-box  { display: grid; grid-template-columns: max-content max-content; column-gap: 12px; align-content: center; align-items: center; justify-content: space-between; padding: 6px 10px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; }
-    .focus-card .fc-big  { grid-area: 1 / 1 / 3 / 2; font-size: 24px; font-weight: 800; letter-spacing: -.5px; line-height: 1; color: #1f2937; }
+    .focus-card .fc-box  { display: grid; grid-template-columns: max-content max-content; column-gap: 6px; align-content: center; align-items: center; justify-content: space-between; padding: 6px 8px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .focus-card .fc-big  { grid-area: 1 / 1 / 3 / 2; font-size: 22px; font-weight: 800; letter-spacing: -.5px; line-height: 1; color: #1f2937; }
     .focus-card .fc-top, .focus-card .fc-bot { grid-column: 2; justify-self: end; font-size: 11px; line-height: 1.3; letter-spacing: 0; }
     .focus-card .fc-top  { grid-row: 1; font-weight: 600; color: #000; }
     .focus-card .fc-bot  { grid-row: 2; font-weight: 500; color: #64748b; }
@@ -1131,7 +1158,7 @@
     #convictionPop, #watchPop { z-index: 1000; }
     .fc-accts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin-bottom: 12px; font-size: 11px; }
     /* same 12px above and below the symbol boxes: accounts list | symbol boxes | action / bars box */
-    .focus-card #fcSym { display: flex; justify-content: center; margin-bottom: 12px; line-height: 1.25; }
+    .focus-card #fcSym { display: flex; justify-content: center; margin-bottom: 6px; line-height: 1.25; }
     .focus-card #fcPrior:empty { display: none; }
     .focus-card #fcForm .rap-callbox { margin-top: 0; }
     .fc-acct-chip { padding: 3px 10px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #475569; font-weight: 600; cursor: pointer; user-select: none; }
@@ -1141,7 +1168,10 @@
     .focus-card .fc-action { margin-bottom: 8px; }
     .focus-card .fc-amt    { font-size: 26px; font-weight: 800; color: #1c1917; margin-bottom: 6px; }
     .focus-card .fc-why    { font-size: 13px; color: #57534e; margin-bottom: 20px; min-height: 20px; }
-    .focus-card .fc-prog   { font-size: 11px; color: #a8a29e; margin-bottom: 16px; }
+    .focus-card .fc-prog   { font-size: 11px; color: #a8a29e; margin-bottom: 6px; }
+    .fc-mode { display: flex; justify-content: center; gap: 18px; margin-bottom: 10px; font-size: 12px; font-weight: 600; color: #475569; }
+    .fc-mode label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+    .fc-mode input { margin: 0; }
     .focus-card .fc-btns   { display: flex; gap: 4px; margin: 4px -10px 0; padding: 12px 10px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
     .focus-card .fc-btns button { flex: 1 1 auto; padding: 9px 4px; font-size: 12px; white-space: nowrap; }
     .fc-btn-done  { padding: 10px 24px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; background: #EAF3DE; color: #27500A; border: none; }
@@ -1639,6 +1669,10 @@
       <button type="button" id="fcX" class="fc-x" title="Close" aria-label="Close">&times;</button>
       <div class="fc-scroll">
       <div class="fc-prog" id="fcProg"></div>
+      <div class="fc-mode" id="fcMode">
+        <label title="&#8226; Only the stocks with something to do"><input type="radio" name="fcMode" value="todo"> Actionable</label>
+        <label title="&#8226; Every stock in the grid, whatever the call"><input type="radio" name="fcMode" value="all"> All</label>
+      </div>
       <div class="fc-accts" id="fcAccts"></div>
       <div class="fc-sym"  id="fcSym"></div>
       <div id="fcPrior" style="font-size:11px;color:#b45309;margin-bottom:12px;"></div>
@@ -1833,11 +1867,12 @@
        actionable screen altogether". All four remain loaded on
        web/index.html, which now has every one of those panels. -->
   <script src="/static/technical_graphs.js?v=20261127a"></script>
-  <script src="/static/actionable_pops.js?v=20261224f"></script>
+  <script src="/static/actionable_pops.js?v=20261224h"></script>
   <script src="/static/actionable_layout.js?v=20261217d"></script>
   <script src="/static/position_bars.js?v=20261222d"></script>
+  <script src="/static/done_glance.js?v=20261224g"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261224x"></script>
+  <script src="/static/actionable.js?v=20261224zl"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261223a" defer></script>
   <script src="/static/today_strip.js?v=20261223b" defer></script>

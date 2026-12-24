@@ -1132,14 +1132,16 @@ def get_actionable(
     # Use drv_technicals/drv_outlooks directly instead of drv_ma VIEW (which
     # expands to 5 tables) to keep join count below GEQO threshold (12).
     # drv_cat_atomic_input is also dropped — no columns from it are selected.
+    # IV percentile exactly 0 means TOS sent none (its real lowest reads 0.1): sent as empty, so the screen shows a dash.
     sql = f"""
         SELECT a.*,
                COALESCE(a.source_asset_class, mt.asset_class) AS real_asset_class,
-               mt.iv_percentile, mt.hv_percentile, mt.range_compression, mt.d_iv_to_hv,
+               NULLIF(mt.iv_percentile, 0) AS iv_percentile, mt.hv_percentile, mt.range_compression, mt.d_iv_to_hv,
                mt.volume, mt.vlm_projected,
                mt.a_macd_brr, mt.a_macdh_d_brr, mt.rsi,
                mt.earnings_days, mt.d_vlt_caution, mt.iv_ratio,
                mt.a_trade_value, mt.a_trend_value,
+               mt.sma_20 AS avg_20, mt.sma_50 AS avg_50, mt.sma_200 AS avg_200,
                mo.pct_brr AS ma_pct_brr,
                dr.lrr, dr.mrr, dr.trr, dr.outlook AS rr_outlook, dr.source AS rr_source,
                q.last_price, q.net_chng, q.pct_change, q.export_date, q.export_time, q.loaded_at,
@@ -4724,7 +4726,7 @@ def get_portfolio_activity(
     union = " UNION ALL ".join(f"({p})" for p in parts)
     sql = f"""
         SELECT * FROM ({union}) u
-        ORDER BY trade_date DESC, source, symbol
+        ORDER BY trade_date DESC, source, symbol, account, account_number, action, quantity, price, amount
         LIMIT :lim OFFSET :off
     """
     with session_scope() as s:

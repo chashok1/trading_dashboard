@@ -3156,9 +3156,8 @@ function _fadingVolHtml(row, words) {   // words = the Action popup's own [when,
     const tone = 'color:' + (up === less ? '#b45309' : '#15803d') + ';';
     const mark = '<span style="' + tone + '">', arrow = mark + (up ? '\u25B2' : '\u25BC') + '</span> ';
     const rest = (up ? 'up' : 'down') + ', ' + (less ? lower : higher);
-    // arrow and result coloured, the heading words plain; the popup puts the result on a second line
-    lines.push(words ? '<div>' + arrow + when + ':<div style="padding-left:12px;' + tone + '">' + rest + '</div></div>'
-      : '<div>' + arrow + when + ': ' + mark + rest + '</span></div>');
+    // arrow and result coloured, the heading words plain; one line each (2026-12-24, user), which the popup never wraps
+    lines.push('<div' + (words ? ' style="white-space:nowrap;"' : '') + '>' + arrow + when + ': ' + mark + rest + '</span></div>');
   }
   if (!lines.length) return '';
   tip.push('Information only: the call does not change');
@@ -6172,6 +6171,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   // 2026-12-15, user: shares next to the dollars. Buys round down (never overspend); sells round to nearest, capped at what the account holds.
   const pxRow = Object.assign({}, row);      // last_price here follows the Price box (your fill price)
   const shTxt = (amt, acct, sideWord) => { const n = _sharesFor(pxRow, amt, acct, sideWord); return n == null ? '' : n.toLocaleString() + ' sh'; };
+  // 2026-12-24, user: shares and amounts sit in fixed slots (999 sh, $99.9K), so they line up from stock to stock
+  const callNums = (sh, amt) => '<span class="rap-n rap-nsh">' + sh + '</span><span class="rap-n">' + _planUsd(amt) + '</span>';
   const callLine = acct => {
     const trading = fc.side === 'buy' || fc.side === 'sell';
     const a = (row.account_sizes || []).find(z => z.name === acct);
@@ -6183,11 +6184,11 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
       if (trading) {
         const amt = _acctTradeAmt(a, fc.side);
         const sh = shTxt(amt, acct, fc.side.toUpperCase());
-        head += '<span id="rapCallAmt">' + (sh ? ' &nbsp;' + sh : '') + ' &nbsp;' + _planUsd(amt) + '</span>';
+        head += '<span id="rapCallAmt">' + callNums(sh, amt) + '</span>';
         if (!amt) tail = '<div class="rap-why">' + escapeHtml(_zeroWhy(a, fc.side)) + '</div>';     // the reason on its own line
       }
     }
-    return head + ' <span id="rapAfter" style="font-weight:700;white-space:nowrap;"></span>' + tail
+    return '<div class="rap-head">' + head + ' <span id="rapAfter" style="font-weight:700;"></span></div>' + tail
       + '<div id="rapAsk" style="font-size:12px;line-height:1.3;color:#475569;"></div>';
   };
   // 2026-12-16, user: the card says what to do and why.
@@ -6300,14 +6301,18 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const listWord = '';      // 2026-12-15, user: the "List: ADD" line is gone
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
   host.innerHTML = '<div class="rap-inline">' + listWord
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div>' + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
     + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until<br>call changes</span><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to<br>recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
     + field('Action', '<select id="rapAct">' + actOptions(defAcct, act0) + '</select>')
-    + field('Amount ($)', '<input type="text" inputmode="numeric" id="rapAmt" value="' + _commaAmt(first.amt) + '" placeholder="amount"><span class="rap-keep"><span id="rapKeepRow" hidden><span class="rap-lbl" id="rapKeepLbl">Trim to</span><input type="text" inputmode="numeric" id="rapKeep" value="" placeholder="$ left" title="' + escapeHtml('• Type the amount you want left in this account\n• Amount and Shares fill in for you\n• Uses what you hold in the chosen account') + '"></span><a href="#" class="rap-add" id="rapTtmAmt" hidden></a></span>')
-    + field('Shares', '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><span class="rap-keep"><a href="#" class="rap-add" id="rapOne" hidden title="' + escapeHtml('• Fills in a sell of everything but 1 share in this account\n• Done then adds a buy-back note\n• The note reminds you on every day the price is down, until you buy back') + '">Trim to 1 share</a><a href="#" class="rap-add" id="rapTtmSh" hidden></a></span>')
-    + field('Price ($)', '<input type="number" id="rapPx" min="0" step="0.01" value="' + (Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '') + '" placeholder="price"><span class="rap-hint">' + (Number(row.last_price) > 0 ? 'latest ' + fmtUsd(row.last_price) + ' · ' : '') + 'enter your fill</span>')
+    // 2026-12-24, user: Shares x Price = Amount on one line; their links and the "Trim to" box sit under it
+    + '<div><div class="rap-eq"><span class="rap-lbl rap-sh-lbl">Shares <a href="#" class="rap-add" id="rapOne" hidden title="' + escapeHtml('• Fills in a sell of everything but 1 share in this account\n• Done then adds a buy-back note\n• The note reminds you on every day the price is down, until you buy back\n• Click again to undo') + '">Trim to 1 Sh</a></span><span></span><span class="rap-lbl">Price ($)</span><span></span><span class="rap-lbl">Amount ($)</span>'
+    + '<input type="number" id="rapShares" min="0" step="1" value="' + (_sharesFor(row, first.amt, defAcct, sideOf(act0)) || '') + '" placeholder="shares"><b>&times;</b>'
+    + '<input type="number" id="rapPx" min="0" step="0.01" value="' + (Number(row.last_price) > 0 ? Number(row.last_price).toFixed(2) : '') + '" placeholder="price"><b>=</b>'
+    + '<input type="text" inputmode="numeric" id="rapAmt" value="' + _commaAmt(first.amt) + '" placeholder="amount"></div>'
+    + '<div class="rap-eq-extra"><span class="rap-keep"><a href="#" class="rap-add" id="rapTtmSh" hidden></a></span>'
+    + '<span class="rap-keep"><span id="rapKeepRow" hidden><span class="rap-lbl" id="rapKeepLbl">Trim to</span><input type="text" inputmode="numeric" id="rapKeep" value="" placeholder="$ left" title="' + escapeHtml('• Type the amount you want left in this account\n• Amount and Shares fill in for you\n• Uses what you hold in the chosen account') + '"></span><a href="#" class="rap-add" id="rapTtmAmt" hidden></a></span></div></div>'
     + '</div>'
     + '<div id="rapOneRow" class="rap-one-on" hidden><b>Trimming to 1 share.</b> Done will add a buy-back reminder for down days.</div>'
     + '<div id="rapSug" class="rap-sug">' + escapeHtml(first.note) + '</div>'
@@ -6346,9 +6351,12 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const amtEl = $('rapCallAmt'), afterEl = $('rapAfter'), askEl = $('rapAsk');
     if (amtEl && asks > 0) {
       const n = Number(sharesBox.value), sh = match ? (n > 0 ? n.toLocaleString() + ' sh' : '') : shTxt(asks, acct, fc.side.toUpperCase());
-      amtEl.innerHTML = (sh ? ' &nbsp;' + sh : '') + ' &nbsp;' + _planUsd(match ? typed : asks);
+      amtEl.innerHTML = callNums(sh, match ? typed : asks);
     }
-    if (afterEl) afterEl.textContent = total;
+    if (afterEl) afterEl.innerHTML = total ? '\u00a0\u2192<span class="rap-n rap-nto">' + total.slice(2) + '</span>' : '';
+    // 2026-12-24, user: the call line always takes one line; a long one gets smaller instead of wrapping
+    const hd = afterEl && afterEl.parentElement;
+    if (hd) { hd.classList.remove('tight'); if (hd.scrollWidth > hd.clientWidth) hd.classList.add('tight'); }
     if (!askEl) return;
     let ask = '';
     if (match && _planUsd(typed) !== _planUsd(asks)) {
@@ -6395,7 +6403,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const link = document.getElementById('rapOne'); if (!link) return;
     link.hidden = !(acctNow() && heldQty(acctNow()) > 1);
     document.getElementById('rapOneRow').hidden = !oneOn;
-    link.textContent = oneOn ? '\u2713 Trim to 1 share \u00b7 undo' : 'Trim to 1 share';   // 2026-12-23, user: the card shows it is on
+    link.textContent = oneOn ? '\u2713 Trim to 1 Sh' : 'Trim to 1 Sh';   // 2026-12-23, user: the card shows it is on
     link.classList.toggle('on', oneOn);
     [sharesBox, amtBox].forEach(b => b.classList.toggle('rap-one-box', oneOn));
   };
@@ -6773,6 +6781,28 @@ document.addEventListener('click', (e) => {
   state.focusAll = null;
   _renderFocusCard();
 });
+// 2026-12-24, user: radio buttons on the card switch between the actionable stocks and all of them; the new list starts at
+// the top. Blurred so the arrow keys keep moving between stocks.
+document.addEventListener('click', (e) => { const i = e.target.closest && e.target.closest('#fcMode input'); if (i) i.blur(); });
+document.addEventListener('change', (e) => {
+  const i = e.target.closest && e.target.closest('#fcMode input');
+  if (!i) return;
+  const was = _focusMode(), wasStart = state.focusStart;
+  state.focusMode = i.value;
+  state.focusAll = null;
+  state.focusStart = null;                    // the row the card was opened on is not forced into the new list
+  const lines = _focusLines();
+  if (!lines.length) {                        // nothing to show there: stay where we were
+    state.focusMode = was;
+    state.focusStart = wasStart;
+    state.focusAll = null;
+    showStatus(i.value === 'all' ? 'No grid stocks for the ticked accounts' : 'No actionable stocks left', 'info', 3000);
+    _renderFocusCard();
+    return;
+  }
+  state.focusIdx = 0;
+  _renderFocusCard();
+});
 function openFocusMode(sym, acct) {
   // 2026-12-17, user: from a row's Done button the card starts on that row; from the Focus button, at the top
   state.focusStart = null;
@@ -6880,16 +6910,38 @@ function _focusAccountFor(r, side) {
 // share. Display only. Redrawn when the card's account changes.
 // 2026-12-23, user: how this stock was traded (when, what, how much), under the "last bought" line. From the loaded broker
 // transaction files, newest first; about 10 rows show and the rest scroll. Earlier rounds sit behind a link. Only the card's account, once one is chosen.
+// 2026-12-24, user: these lines flickered on every stock. The answers are kept (and the next / previous stock's are fetched
+// ahead), so the card draws at once; a fresh answer is still asked for and redraws only if something changed.
+const _cardCache = new Map();          // symbol -> { acts, pl }
+async function _cardData(sym) {
+  const q = 'symbol=' + encodeURIComponent(sym);
+  const [acts, pl] = await Promise.all([
+    fetchJson('/api/portfolio/activity?days=3650&limit=1000&with_positions=true&' + q),
+    fetchJson('/api/portfolio/stock-pl?' + q).catch(e => { console.warn('stock P/L:', e); return null; }),
+  ]);
+  const data = { acts, pl };
+  _cardCache.set(sym, data);
+  return data;
+}
+function _prefetchCard(line) {
+  const sym = line && line.row.tos_symbol;
+  if (sym && !_cardCache.has(sym)) _cardData(sym).catch(e => console.warn('trade history:', e));
+}
 async function _showCardTrades(row, account) {
   const sym = row.tos_symbol;
   const el = document.getElementById('rapTrades');
   if (!el) return;
   el.dataset.acct = account || '';
-  let rows;
-  try { rows = await fetchJson('/api/portfolio/activity?days=3650&limit=1000&with_positions=true&symbol=' + encodeURIComponent(sym)); }
+  const seen = _cardCache.get(sym);
+  if (seen) _drawCardTrades(el, row, account, seen);
+  let data;
+  try { data = await _cardData(sym); }
   catch (e) { console.warn('trade history:', e); return; }
-  rows = rows.filter(t => t.action_kind === 'BUY' || t.action_kind === 'SELL');
   if (!el.isConnected || el.dataset.acct !== (account || '')) return;     // the card moved to another stock or account
+  if (!seen || JSON.stringify(seen) !== JSON.stringify(data)) _drawCardTrades(el, row, account, data);
+}
+function _drawCardTrades(el, row, account, data) {
+  let rows = data.acts.filter(t => t.action_kind === 'BUY' || t.action_kind === 'SELL');
   if (account) rows = rows.filter(t => t.account_short === account);
   if (!rows.length) { el.innerHTML = ''; return; }
   // 2026-12-23, user: running total = shares held after each trade. Counted back from what is held now, so a history that
@@ -6912,7 +6964,9 @@ async function _showCardTrades(row, account) {
     const what = /reinvest/i.test(t.action || '') ? 'Reinvest' : (buy ? 'Bought' : 'Sold') + (t.from_positions ? ' *' : t.from_done ? ' \u2713' : '');
     // 2026-12-23, user: a separator where the holding went to zero (newest first, so it sits above the sale that emptied it)
     const out = after.get(t) != null && after.get(t) < 0.005 ? '<tr class="out"><td colspan="7">sold all</td></tr>' : '';
-    return out + '<tr><td>' + Number(d[1]) + '/' + Number(d[2]) + '/' + d[0].slice(2) + '</td>' 
+    // 2026-12-24, user: what * and ~ mean is said on hover, on the rows that carry them, not in a line under the list
+    const tip = t.from_positions ? ' style="cursor:help" title="&#8226; * from your positions file: not in a transaction file yet&#10;&#8226; ~ = estimated from that day\u2019s price"' : '';
+    return out + '<tr' + tip + '><td>' + Number(d[1]) + '/' + Number(d[2]) + '/' + d[0].slice(2) + '</td>' 
       + '<td style="color:' + (buy ? '#15803d' : '#b91c1c') + '">' + what + '</td>'
       + '<td class="n">' + q.toLocaleString(undefined, { maximumFractionDigits: 2 }) + '</td>'
       + '<td class="n">' + (px > 0 ? (t.estimated ? '~' : '') + fmtUsd(px) : '') + '</td><td class="n">' + (amt > 0 ? (t.estimated ? '~' : '') + _planUsd(amt) : '') + '</td>'
@@ -6942,14 +6996,13 @@ async function _showCardTrades(row, account) {
     showingAll = all;
     drawChart();
     body.innerHTML = '<table class="rap-trades"><tr class="h"><td>Date</td><td></td><td class="n">Shares</td><td class="n">Price</td><td class="n">Amount</td><td class="n">Total sh</td><td class="n" title="&#8226; Gain or loss on each sale&#10;&#8226; First shares bought are the first sold&#10;&#8226; ~ = estimate from the average cost">P/L</td></tr>' + (all ? rows : rows.slice(0, cut)).map(line).join('') + '</table>'
-      + (rows.some(t => t.from_positions) ? '<div class="rap-note">* from your positions file: not in a transaction file yet. ~ = estimated from that day\u2019s price</div>' : '')
       + (rows.some(t => t.from_done) ? '<div class="rap-note">\u2713 you marked it Done: not in your files yet</div>' : '')
       + (cut < rows.length ? '<a href="#" class="rap-add">' + (all ? 'hide earlier trades' : 'show earlier trades (' + (rows.length - cut) + ')') + '</a>' : '');
     const more = body.querySelector('a');
     if (more) more.onclick = e => { e.preventDefault(); draw(!all); };
   };
-  draw(false);
-  fetchJson('/api/portfolio/stock-pl?symbol=' + encodeURIComponent(sym)).then(pl => {
+  const pl = data.pl;
+  if (pl) {
     const mine = x => !account || x.account_short === account;
     const sales = pl.sales.filter(mine), sold = t => t.action_kind === 'SELL' && !t.from_done && !t.from_positions;
     const day = (acct, d) => acct + '|' + String(d).slice(0, 10);
@@ -6968,8 +7021,8 @@ async function _showCardTrades(row, account) {
     const open = (px > 0 ? held.reduce((n, h) => n + h.qty * px - h.cost, 0) : 0)
       - estimated.filter(t => t.from_done).reduce((n, t) => n + gains.get(t), 0);
     totals.innerHTML = 'Realized ' + plSpan(realized, estimated.length) + ' &middot; Unrealized ' + plSpan(open) + ' &middot; Total ' + plSpan(realized + open, estimated.length);
-    draw(showingAll);
-  }).catch(e => console.warn('stock P/L:', e));
+  }
+  draw(false);
 }
 
 function _focusHeadBox(cls, big, bigAttr, top, bottom) {
@@ -6997,12 +7050,13 @@ function _renderFocusHead(r, account) {
       + (pc > 0 ? '+' : '') + pc.toFixed(2) + '%</span>');                        // 2026-12-23, user: the day's change in green / red
   el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + '</span>' + holding + day + '</span>';
   const head = el.firstElementChild;
-  if (head.scrollWidth > head.clientWidth) head.classList.add('tight');          // long symbol or amount: smaller numbers, same card
+  if (Array.from(head.querySelectorAll('.fc-box')).some(b => b.scrollWidth > b.clientWidth)) head.classList.add('tight');   // a number past the fixed box: smaller, same card
 }
 
 function _renderFocusCard() {
   const lines = _focusLines();
   _renderFocusAccts();
+  document.querySelectorAll('#fcMode input').forEach(i => { i.checked = i.value === _focusMode(); });
   if (!lines.length) {
     if (_focusMode() === 'all' || (_focusAcctSet().size && state.actionLines.some(_focusOpen))) {      // rows exist, just not for the ticked accounts: stay open so the ticks can change
       $('fcProg').textContent = '0 of 0';
@@ -7035,6 +7089,8 @@ function _renderFocusCard() {
   }, $('fcForm'));
   _showFocusSide(r);
   _showFocusRow(r.tos_symbol, line.account || '');
+  _prefetchCard(lines[state.focusIdx + 1]);
+  _prefetchCard(lines[state.focusIdx - 1]);
 }
 
 // 2026-12-16, user: the grid behind Focus scrolls to the card's row and marks it.

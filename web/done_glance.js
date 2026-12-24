@@ -1,0 +1,81 @@
+// Done popup / Focus card: under the call, a box of what argues against it (2026-12-24, user: "i need to see at glance what is
+// important"; the line of lists that agree was removed the same day). Display only: the call and its amount are not changed.
+//   doneGlance(row, side)      -> { watch: [text], notes: [grey text] }     side = the Final Call's 'buy' | 'sell' | anything else
+//   doneGlanceHtml(row, side)  -> the Watch box
+// 2026-12-24, user: the short source codes, as the Action popup shows them (MACROSHOW is MS there)
+const _GL_SRC = { MACROSHOW: 'MS' };
+const _glName = s => _GL_SRC[s.source] || s.source || '?';
+const _glNum = v => (v == null || v === '' ? null : Number(v));
+// a tunable from ref_settings, as the page loaded it (`state` belongs to actionable.js)
+const _glSetting = (key, dflt) => (typeof state !== 'undefined' && state[key] != null ? state[key] : dflt);
+const _glMd = d => { const p = String(d || '').slice(0, 10).split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : ''; };
+
+// "ETF Pro dropped it (12/18)"
+function _glCut(s) {
+  const what = String(s.action).toUpperCase() === 'REMOVE' ? ' dropped it' : ' cut it';
+  const when = _glMd(s.snapshot_date);
+  return _glName(s) + what + (when ? ' (' + when + ')' : '');
+}
+
+function doneGlance(row, side) {
+  const trading = side === 'buy' || side === 'sell';
+  const all = row.source_actions || [];
+  const tech = ((row.why_card && row.why_card.steps) || []).find(s => s.key === 'technical') || null;
+  const watch = [], notes = [];
+
+  // Watch: what argues against the call (2026-12-24, user: agreed item by item). Thresholds are the Action popup's own.
+  const buying = side === 'buy', selling = side === 'sell';
+  const rsi = _glNum(row.rsi), iv = _glNum(row.iv_percentile), px = _glNum(row.last_price);
+  if (rsi != null) {
+    const read = rsi >= _glSetting('rsiOverbought', 70) ? 'overbought' : rsi <= _glSetting('rsiOversold', 30) ? 'oversold' : '';
+    const text = 'RSI ' + Math.round(rsi) + ' ' + read;
+    if (read && !trading) notes.push(text);       // no call to argue with: said in grey
+    else if ((buying && read === 'overbought') || (selling && read === 'oversold')) watch.push(text);
+  }
+  // both of the user's MACD figures; their sign is rising / falling since the day before
+  const m = _glNum(row.a_macd_brr), h = _glNum(row.a_macdh_d_brr);
+  if (buying && m < 0 && h < 0) watch.push('MACD falling');
+  if (selling && m > 0 && h > 0) watch.push('MACD rising');
+  if (buying && iv != null && iv >= 70) watch.push('IV high (' + Math.round(iv) + ' of 100)');
+  if (selling && iv != null && iv <= 30) watch.push('IV low (' + Math.round(iv) + ' of 100)');
+  if (buying) {
+    const below = [[20, row.avg_20], [50, row.avg_50], [200, row.avg_200]]
+      .filter(([, avg]) => px != null && _glNum(avg) != null && px < _glNum(avg)).map(([days]) => days);
+    if (below.length) watch.push('Below ' + below.join(' / ') + '-day');
+    // the PVV panel's Week line: price up while the week's volume is 10% or more under the 20 days before
+    const wk = (row.pvv_detail || {}).d5 || {};
+    if (wk.p_roc != null && wk.v_avg_roc != null && wk.p_roc >= 0.005 && wk.v_avg_roc <= -0.10) watch.push('Up on fading volume');
+    const rvol = _glNum(row.rvol);
+    if (rvol != null && rvol >= _glSetting('vlmRvolAvoidThreshold', 1.5) && Number(row.pct_change) > 0) watch.push('Up on very heavy volume');
+    if (row.vs_hv_spiked) watch.push('HV spike' + (row.vs_hv_spike_ago != null ? ' ' + row.vs_hv_spike_ago + 'd' : ''));
+  }
+  if (!selling) {
+    all.filter(s => ['REMOVE', 'REDUCE'].includes(String(s.action).toUpperCase())).forEach(s => watch.push(_glCut(s)));
+    if (tech && tech.text === 'SELL SOME') watch.push('Technical says Sell Some');
+  }
+  const t = row.signs && row.signs.trend;
+  if (selling && t && t.cross === 'up' && t.ago === 0) watch.push('Crossed above Trend today');
+  const ed = row.earnings_days == null ? null : Math.round(Number(row.earnings_days));
+  if (ed != null && ed >= 0 && ed <= 7) watch.push(ed === 0 ? 'Earnings today' : 'Earnings in ' + ed + (ed === 1 ? ' day' : ' days'));
+
+  return { watch, notes };
+}
+
+function doneGlanceHtml(row, side) {
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const trading = side === 'buy' || side === 'sell';
+  const g = doneGlance(row, side);
+  const tip = lines => ' title="' + esc(lines.map(t => '• ' + t).join('\n')) + '"';
+  const watchTip = tip(['Only what argues against the call',
+    'Buys: RSI overbought, MACD falling, IV high, below the 20 / 50 / 200-day average, up on fading or very heavy volume, HV spike',
+    'Sells: RSI oversold, MACD rising, IV low, crossed above Trend today',
+    'Buys and holds: a list dropped or cut it, Technical says Sell Some',
+    'Holds: RSI overbought or oversold', 'All: earnings within 7 days', 'Information only: the call does not change']);
+  // 2026-12-24, user: the box keeps three lines, filled or not
+  const items = g.watch.map(w => '<em class="rap-gl-warn">&#9888; ' + esc(w) + '</em>')
+    .concat(g.notes.map(n => '<em class="rap-gl-note">' + esc(n) + '</em>')).join('');
+  const box = '<div class="rap-watch"><span class="rap-watch-t"' + watchTip + '>Watch</span><div class="rap-watch-b">'
+    + (items || '<span class="rap-gl-none">nothing</span>') + '</div></div>';
+  return '<div class="rap-glance">' + box + '</div>';
+}
+if (typeof module !== 'undefined') module.exports = { doneGlance, doneGlanceHtml };

@@ -829,9 +829,9 @@ function _signalReasons(row, side) {
   // 2026-11-24, user: stock-level mirror of the market "oversold" row -- all three together: RSI at/under the oversold line, price
   // 5%+ under its own 200-day average, and IV percentile elevated (70+). Kept IN ADDITION to the RSI-only line above. On a sell row the
   // lists swap, so this shows under the warning triangle ("against selling"). Display only; never changes the Final Call.
-  if (row.rsi != null && row.last_price != null && row.sma_200 != null && row.iv_percentile != null) {
+  if (row.rsi != null && row.last_price != null && row.avg_200 != null && row.iv_percentile != null) {
     const _lo3 = state.rsiOversold != null ? state.rsiOversold : 30;
-    const _px3 = Number(row.last_price), _ma3 = Number(row.sma_200);
+    const _px3 = Number(row.last_price), _ma3 = Number(row.avg_200);
     if (Number(row.rsi) <= _lo3 && _ma3 > 0 && _px3 / _ma3 - 1 <= -0.05 && Number(row.iv_percentile) >= 70) {
       buy.push('Oversold (RSI, 200-day average and volatility all stretched)');
     }
@@ -2745,7 +2745,7 @@ function _actpopPvvPanelHtml(row) {
   let plain = typeof _pvvPlainHtml === 'function' ? _pvvPlainHtml(row) : '';
   plain = plain.replace('Price flat', 'Price: normal-sized move');   // "flat" = within a normal day's swing
   const vol = typeof _fadingVolHtml === 'function' ? _fadingVolHtml(row, _PVV_POP_WORDS) : '';
-  return `<div class="actpop-pvv-panel" style="flex:0 0 130px;box-sizing:border-box;margin:4px 0;padding:4px 8px;border:1px solid #e2e8f0;border-radius:8px;">`
+  return `<div class="actpop-pvv-panel" style="flex:0 0 200px;box-sizing:border-box;margin:4px 0;padding:4px 8px;border:1px solid #e2e8f0;border-radius:8px;">`
     + _actpopPvvActionHtml(row) + plain + vol + `</div>`;
 }
 function _actpopMoneyRowHtml(row) {

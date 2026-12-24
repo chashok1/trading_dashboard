@@ -1248,3 +1248,18 @@ One line under IV / MACD / RSI, on the Actionable popup and Focus. Display only:
   chance of breaking below Trade (3+ days: 55% vs 38%), while bearish stocks with higher lows went on to do worse, not better.
 
 Code: `etl/range_signs.py` (`row.signs` from `GET /api/actionable`), `web/actionable_pops.js::_actpopSignsHtml`.
+
+## "Watch" box on the Done popup / Focus card (2026-12-24)
+
+A Watch box under the call. Display only: the call and its amount do not change. Code: `web/done_glance.js`.
+
+- A line naming the lists that agree and the Technical read sat above it for a day; removed (user, 2026-12-24).
+- **Watch** (bordered box, three lines high on every row so what follows stays put; scrolls if more; "nothing" when empty): only what argues against the call. The user picked the items one by one.
+  - Buy: RSI overbought; MACD falling; IV percentile 70 or more; below the 20 / 50 / 200-day average; up on fading volume (PVV Week line: price up 0.5%+, volume down 10%+); up on very heavy volume (`vlm_rvol_avoid_threshold`, price up today); HV spike.
+  - Sell: RSI oversold; MACD rising; IV percentile 30 or less; crossed above Trend today.
+  - Buy and hold: a list dropped or cut it; Technical says Sell Some.
+  - Hold / no call: RSI overbought or oversold, in grey (nothing to argue against).
+  - Any: earnings within 7 days.
+- RSI lines are `ref_settings` `rsi_overbought` / `rsi_oversold`, as in the popup. MACD needs both `a_macd_brr` and `a_macdh_d_brr` against the call (their sign is rising / falling since the day before). The three averages arrive as `avg_20` / `avg_50` / `avg_200` on `/api/actionable`. An IV percentile of exactly 0 means TOS sent none (its real lowest reads 0.1); `/api/actionable` returns it empty, so it shows as a dash and raises no warning.
+- Left out on purpose: Bollinger bands (Technical already works from the risk range), "stop crossed" (banner removed 2026-10-26), already done today (the card shows it), higher low / lower high, MACRO.
+- These are standard cautions, not tested signals: in a one-year check (Feb-Dec 2026, 10-day move against the same-day average) RSI, MACD and PVV showed no clear effect.
