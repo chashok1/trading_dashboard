@@ -1108,8 +1108,10 @@ def get_actionable(
         # AT CEILING, ...) exists to silence redundant *buy* noise — it must
         # never bury a row whose reconciled Final Call is actually a SELL
         # (Sources said ADD/INCREASE but Technical/rules flipped it).
+        # 2026-12-24, user: a fired watch you have not reviewed stays on screen (also past Hidden, below).
         where.append(
             "(a.suppressed_reason IS NULL OR a.final_side = 'sell' OR "
+            " (w.triggered_at IS NOT NULL AND w.reviewed_at IS NULL) OR "
             " (a.held_today = TRUE AND (a.suppressed_reason LIKE 'ALREADY ESTABLISHED%' "
             "  OR a.suppressed_reason LIKE 'AT CEILING%')) OR "   # shown dimmed as "Held, at target" (2026-10-19)
             " (a.held_today = TRUE AND EXISTS (SELECT 1 FROM drv_account_size s "
@@ -1560,10 +1562,11 @@ def get_actionable(
             d_["done_today"] = False
             d_["done_accounts"] = []
         _hide = ("OVERRIDDEN",) if keep_acted else ("DONE", "SKIPPED", "OVERRIDDEN")
-        if not show_acted and d_.get("last_user_action") in _hide:
+        _watch_fired = bool(d_.get("watch_triggered")) and not d_.get("watch_reviewed")
+        if not show_acted and not _watch_fired and d_.get("last_user_action") in _hide:
             continue
         snooze = d_.get("snooze_until")
-        if not show_acted and d_.get("last_user_action") == "SNOOZED" and (snooze is None or snooze >= (_sess or d)):
+        if not show_acted and not _watch_fired and d_.get("last_user_action") == "SNOOZED" and (snooze is None or snooze >= (_sess or d)):
             continue
         sym = d_.get("tos_symbol", "")
         rac = d_.get("real_asset_class")

@@ -3003,9 +3003,8 @@ function _buildActionPopHtmlV2(row) {
   const ltAvoid = row.conviction_direction === 'AVOID';
   const ltConflict = !!row.conviction_hold && row.conviction_direction !== 'PIPELINE' && side === (ltAvoid ? 'buy' : 'sell');
   if (ltConflict) {
-    h += `<div class="actpop-neutral" style="color:#7c3aed;font-weight:700;">`
-       + `${ltAvoid ? '&#128683;' : '&#128301;'} Conflicts with long-term conviction ${ltAvoid ? 'AVOID' : 'HOLD'} `
-       + `&mdash; ${escapeHtml(row.conviction_note || '')}</div>`;
+    h += `<div class="actpop-neutral" style="color:#5b21b6;font-weight:700;">`
+       + `&#9888; Conflicts with long-term conviction ${ltAvoid ? 'AVOID' : 'HOLD'}</div>`;    // the note itself is in the line above
   }
 
   // Fresh-signal note (2026-08-20: also ported from V1) — informational,
@@ -3017,6 +3016,7 @@ function _buildActionPopHtmlV2(row) {
   }
 
   if (window.WatchAlerts) h += WatchAlerts.line(row.tos_symbol);   // 2026-12-24, user: your fired watch, near the top
+  h += _ltCardHtml(row);                                           // and your long-term note, as on the Done card
   h += _actpopIndicatorsLineHtml(row);   // 2026-10-21, user: IV / MACD / MACDH / RSI as on the grid, one line above "Why"
   h += _actpopSignsHtml(row);           // 2026-12-24, user: higher low / lower high and Trade / Trend crosses
   h += _actpopMoneyRowHtml(row);        // 2026-12-03: the one money table (held, Min / Max, plan, what to do) per account

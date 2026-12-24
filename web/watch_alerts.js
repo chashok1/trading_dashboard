@@ -53,15 +53,29 @@
         + (w.account ? ' &middot; ' + esc(w.account) : '') + (w.note ? ' &middot; Note: ' + esc(w.note) : '');
     });
   }
+  // The grid's own bell (actionable.js _WATCH_BELL): lit until reviewed, then pale.
+  function bell(lit) {
+    if (!root.watchBellSvg) return '\uD83D\uDD14';
+    return '<span class="watch-scope-btn ' + (lit ? 'watch-scope-lit' : 'watch-scope-triggered') + '" style="cursor:default;flex:none;">'
+      + root.watchBellSvg + '</span>';
+  }
+  function box(lit, html) {
+    return '<div class="watch-line" style="display:flex;align-items:center;gap:8px;background:#fef3c7;color:#78350f;border-radius:6px;'
+      + 'padding:5px 9px;margin:6px 0;font-size:12px;text-align:left;">' + bell(lit) + '<span><b>Your watch:</b> ' + html + '</span></div>';
+  }
+  // A fired plain reminder (no condition): not in LIVE / Act, but its bell is lit in the grid, so the card shows it too.
+  function reminder(row) {
+    if (!row.watch_triggered || row.watch_reviewed || row.watch_down_day || (fired[row.tos_symbol] || []).length) return '';
+    return box(true, 'reminder' + (row.watch_note ? ' &middot; ' + esc(row.watch_note) : ''));
+  }
   // The "Your watch" line in the popups: shown while the watch is fired, reviewed or not.
   function line(sym) {
     return (fired[sym] || []).map(function (w) {
       var p = parts(w);
       var at = new Date(w.triggered_at);
       var time = isNaN(at) ? '' : ' (' + at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ')';
-      return '<div class="watch-line" style="background:#fef3c7;color:#78350f;border-radius:6px;padding:5px 9px;margin:6px 0;'
-        + 'font-size:12px;text-align:left;">\uD83D\uDD14 <b>Your watch:</b> ' + esc((p.act ? p.act + ', ' : '') + p.why + time)
-        + (w.account ? ' &middot; ' + esc(w.account) : '') + (w.note ? ' &middot; Note: ' + esc(w.note) : '') + '</div>';
+      return box(!w.reviewed_at, esc((p.act ? p.act + ', ' : '') + p.why + time)
+        + (w.account ? ' &middot; ' + esc(w.account) : '') + (w.note ? ' &middot; Note: ' + esc(w.note) : ''));
     }).join('');
   }
 
@@ -76,6 +90,6 @@
     setInterval(poll, POLL_MS);
   }
 
-  root.WatchAlerts = { set: set, open: open, openSymbols: openSymbols, badge: badge, bullets: bullets, line: line, start: start };
+  root.WatchAlerts = { set: set, open: open, openSymbols: openSymbols, badge: badge, bullets: bullets, line: line, reminder: reminder, start: start };
   if (typeof module !== 'undefined') module.exports = root.WatchAlerts;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2152,6 +2152,7 @@ function _passesElseRules(r) {
   if (ActLayout.ownedIn(r, picked).length || ActLayout.isNewAdd(r, { qualifies: _isTradeModeQualifyingBuyLoose, picked: picked })) return true;
   if (_plannedBuy(r.tos_symbol)) return true;
   if (r.last_user_action === 'SKIPPED' || Object.keys(r.acct_state || {}).length || (r.done_accounts || []).some(a => a !== '*')) return true;
+  if (_watchLit(r)) return true;
   if (!f.show_hidden && _hiddenReason(r)) return false;
   if (f.actionable_only) {
     const a = _chipAction(r);
@@ -2190,9 +2191,9 @@ function _layoutSections(rows) {
     show: { sell: f.chk_sell, buy: f.chk_buy, neu: f.chk_new, hold: f.chk_hold },
     entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: unrated, planned: planned,
     pref: state.prefBuys,       // 2026-12-02: Builder's Preferred buys go first inside each action
-    doneIn: (r, account) => { const d = r.done_accounts || []; return d.includes('*') || d.includes(account); },    // 2026-12-15: Done for this account today
-    doneAccounts: r => r.done_accounts || [],
-    snoozed: (r, account) => !state.filters.show_hidden && (r.acct_state || {})[account] === 'SNOOZED',
+    doneIn: (r, account) => { const d = r.done_accounts || []; return !_watchLit(r) && (d.includes('*') || d.includes(account)); },    // 2026-12-15: Done for this account today
+    doneAccounts: r => _watchLit(r) ? [] : r.done_accounts || [],
+    snoozed: (r, account) => !state.filters.show_hidden && !_watchLit(r) && (r.acct_state || {})[account] === 'SNOOZED',
     inline: a => !!state.doneInline[a],   // 2026-12-16, user: the actioned header's link shows Done rows in the main list again
     noRoom: (r, account, side) => {        // 2026-12-13: $0 for this account; unknown amounts and accounts without limits stay
       const a = (r.account_sizes || []).find(x => x.name === account);
@@ -4785,6 +4786,10 @@ function _livePriceOnly(stocks) {
   return { stocks: out, act };
 }
 // Today's price signals plus fired watches (web/watch_alerts.js). Both are "for now": nothing on a past date.
+// A fired watch not yet reviewed: its bell is lit and its row stays on screen, whatever was marked Done / Hidden.
+function _watchLit(r) {
+  return !!(r._watchAlert || (r.watch_id && r.watch_triggered && !r.watch_reviewed && !r.watch_down_day));
+}
 function _liveLatest() { return !state.anchorDate || !state.date || state.date === state.anchorDate; }
 function _liveActSet() {
   const act = (state.live && state.live.act) || new Set();
@@ -5030,7 +5035,11 @@ function _liveDayName(iso) {
 // The top "Today's actions" panel was removed 2026-10-12 (user): the LIVE column + Act (N) chip carry it.
 function initTodayPanel() {
   if (window.WatchAlerts) {
-    WatchAlerts.start(() => { _applyLiveToRows(); _syncTriggerSourcePills(); if (state.allRows.length) renderGrid(); });
+    WatchAlerts.start(() => {
+      const have = new Set(state.allRows.map(r => r.tos_symbol));
+      if (state.allRows.length && WatchAlerts.openSymbols().some(s => !have.has(s))) { loadActionable({ preserveState: true }); return; }
+      _applyLiveToRows(); _syncTriggerSourcePills(); if (state.allRows.length) renderGrid();
+    });
   }
   // Pick up new checks without a full reload (a check is saved after each price pull).
   setInterval(async () => {
@@ -5986,13 +5995,15 @@ function _rowEl(r, ctx) {
       <td data-col="bulk" style="padding:4px 4px; text-align:center; line-height:1.5;">
         <button type="button" class="row-act-btn${r._actionInfo ? ' row-act-done' : ''}" data-sym="${escapeHtml(r.tos_symbol)}" data-acct="${escapeHtml(r._ctxAcct || '')}" title="Done / Skip / Hide this stock, with an amount if it is part of a planned buy or sell">&#10003;</button>
         <div>${r.conviction_hold
-          ? `<span class="lt-quick-btn lt-scope-btn lt-scope-active" data-sym="${escapeHtml(r.tos_symbol)}" title="Long-term conviction ${r.conviction_direction === 'AVOID' ? 'avoid' : r.conviction_direction === 'PIPELINE' ? 'pipeline (plan to buy)' : 'hold'} — ${escapeHtml(r.conviction_note || '')}\n\nClick to view/close.">${_convictionDirIcon(r.conviction_direction)}</span>`
-          : `<span class="lt-quick-btn lt-scope-btn" data-sym="${escapeHtml(r.tos_symbol)}" title="Add a long-term conviction note (analyst call note) — a reminder only. Hold badges this row so a SELL/REDUCE signal doesn't get mistaken for a reason to abandon the thesis; Avoid badges it so a BUY/ADD/INCREASE signal doesn't get mistaken for a reason to chase it. Doesn't suppress or change the signal itself.">🔭</span>`}</div>
-        <div>${r.watch_id
+          ? `<span class="lt-quick-btn lt-scope-btn lt-scope-active" data-sym="${escapeHtml(r.tos_symbol)}" title="Long-term conviction ${r.conviction_direction === 'AVOID' ? 'avoid' : r.conviction_direction === 'PIPELINE' ? 'pipeline (plan to buy)' : 'hold'} — ${escapeHtml(r.conviction_note || '')}\n\nClick to view/close.">${_ltSvg(r.conviction_direction)}</span>`
+          : `<span class="lt-quick-btn lt-scope-btn" data-sym="${escapeHtml(r.tos_symbol)}" title="Add a long-term conviction note (analyst call note) — a reminder only. Hold badges this row so a SELL/REDUCE signal doesn't get mistaken for a reason to abandon the thesis; Avoid badges it so a BUY/ADD/INCREASE signal doesn't get mistaken for a reason to chase it. Doesn't suppress or change the signal itself.">${_ltSvg()}</span>`}</div>
+        <div>${_watchLit(r)
+          ? `<span class="watch-quick-btn watch-scope-btn watch-scope-lit" data-sym="${escapeHtml(r.tos_symbol)}" title="Your watch fired: ${escapeHtml((r._watchAlert && WatchAlerts.open(r.tos_symbol)[0]?.triggered_reason) || r.watch_triggered_reason || '')} — click to review">${_WATCH_BELL}</span>`
+          : r.watch_id
           ? (r.watch_triggered
-              ? `<span class="watch-quick-btn watch-scope-btn watch-scope-triggered" data-sym="${escapeHtml(r.tos_symbol)}" title="Triggered: ${escapeHtml(r.watch_triggered_reason || '')}${r.watch_reviewed ? ' (reviewed)' : ' — click to review'}">🔔</span>`
-              : `<span class="watch-quick-btn watch-scope-btn watch-scope-active" data-sym="${escapeHtml(r.tos_symbol)}" title="Watching — ${escapeHtml(_watchConfigSummary(r))}\n\nClick to view/stop.">🔔</span>`)
-          : `<span class="watch-quick-btn watch-scope-btn" data-sym="${escapeHtml(r.tos_symbol)}" title="Watch this symbol — set a % move, LRR/TRR/Trade/Trend/$ crossing, or a plain end-of-close reminder. Gets a combined email if it fires and you haven't reviewed it before the close-time digest.">🔔</span>`}</div>
+              ? `<span class="watch-quick-btn watch-scope-btn watch-scope-triggered" data-sym="${escapeHtml(r.tos_symbol)}" title="Triggered: ${escapeHtml(r.watch_triggered_reason || '')}${r.watch_reviewed ? ' (reviewed)' : ' — click to review'}">${_WATCH_BELL}</span>`
+              : `<span class="watch-quick-btn watch-scope-btn watch-scope-active" data-sym="${escapeHtml(r.tos_symbol)}" title="Watching — ${escapeHtml(_watchConfigSummary(r))}\n\nClick to view/stop.">${_WATCH_BELL}</span>`)
+          : `<span class="watch-quick-btn watch-scope-btn" data-sym="${escapeHtml(r.tos_symbol)}" title="Watch this symbol — set a % move, LRR/TRR/Trade/Trend/$ crossing, or a plain end-of-close reminder. Gets a combined email if it fires and you haven't reviewed it before the close-time digest.">${_WATCH_BELL}</span>`}</div>
       </td>
       <td data-col="h" class="num" style="font-size:10px;color:#f59e0b;font-weight:700;text-align:center;">${_hReason ? `<span title="${escapeHtml(_hReason)}">Y</span>` : ''}</td>
       <td data-col="chg" class="num">
@@ -6364,7 +6375,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   };
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
   host.innerHTML = '<div class="rap-inline">' + listWord
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapActed" class="rap-acted"></div>' + (window.WatchAlerts ? WatchAlerts.line(row.tos_symbol) : '') + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapActed" class="rap-acted"></div>' + (window.WatchAlerts ? WatchAlerts.line(row.tos_symbol) + WatchAlerts.reminder(row) : '') + _ltCardHtml(row) + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
     + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until<br>call changes</span><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to<br>recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + acctText(a) + '</option>').join('') + '</select>'))
@@ -6925,6 +6936,29 @@ function _releaseSidePop() {
     document.body.appendChild(pop);
   }
 }
+
+// 2026-12-24, user: the bell is drawn (not the emoji, which sits off-centre in its circle). Takes the text colour.
+const _WATCH_BELL = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a1 1 0 0 1 1 1v.6a4.2 4.2 0 0 1 3.2 4.1v3l1.3 2.1v.7h-11v-.7l1.3-2.1v-3A4.2 4.2 0 0 1 7 2.6V2a1 1 0 0 1 1-1zM6.3 13.4h3.4a1.7 1.7 0 0 1-3.4 0z"/></svg>';
+
+// The long-term note's icons, drawn so they centre like the bell: Hold = telescope, Avoid = no entry, Pipeline = coming up.
+const _LT_PATHS = {
+  HOLD: 'M1.4 8.1l8.7-4.5 2 3.9-8.7 4.5zM11 3.1l2.3-1.2 2.3 4.4-2.3 1.2zM6.6 10.9l1.5-.8 2.6 4.7H9.2L8 12.7l-1.4 2.1H5.1l2.1-3.3z',
+  AVOID: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 2.2c1 0 1.9.3 2.7.8L4 10.7A4.8 4.8 0 0 1 8 3.2zm0 9.6a4.8 4.8 0 0 1-2.7-.8L12 5.3a4.8 4.8 0 0 1-4 7.5z',
+  PIPELINE: 'M2 3.5L8 8l-6 4.5zM8 3.5L14 8l-6 4.5z',
+};
+function _ltSvg(direction) {
+  return '<svg viewBox="0 0 16 16" aria-hidden="true"' + (direction === 'AVOID' ? ' class="lt-avoid"' : '') + '><path d="' + (_LT_PATHS[direction] || _LT_PATHS.HOLD) + '"/></svg>';
+}
+// The "Long-term note" line on the Done / Focus card (2026-12-24, user: like the watch line).
+function _ltCardHtml(row) {
+  if (!row.conviction_hold) return '';
+  const d = row.conviction_direction;
+  return '<div class="lt-line" style="display:flex;align-items:center;gap:8px;background:#ede9fe;color:#4c1d95;border-radius:6px;padding:5px 9px;margin:6px 0;font-size:12px;text-align:left;">'
+    + '<span class="lt-scope-btn lt-scope-active" style="cursor:default;flex:none;">' + _ltSvg(d) + '</span><span><b>Long-term note:</b> '
+    + escapeHtml(_convictionDirLabel(d)) + (row.conviction_note ? ' &middot; ' + escapeHtml(row.conviction_note) : '') + '</span></div>';
+}
+
+window.watchBellSvg = _WATCH_BELL;     // the popups' "Your watch" line draws the same bell (web/watch_alerts.js)
 
 // 2026-12-15, user: long-term note and watch buttons on the Focus card. They open the grid's own forms (above the overlay).
 function _focusCurrentRow() { const l = _focusLines()[state.focusIdx]; return l ? l.row : null; }

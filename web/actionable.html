@@ -569,8 +569,12 @@
       width: 16px; height: 16px; border-radius: 50%; font-size: 10px; line-height: 1;
       cursor: pointer; border: 1px solid #e2e8f0; background: #f8fafc; opacity: 0.55;
     }
+    .lt-scope-btn { box-sizing: border-box; padding: 0; vertical-align: middle; color: #64748b; }
+    .lt-scope-btn svg { width: 11px; height: 11px; display: block; fill: currentColor; pointer-events: none; }
     .lt-scope-btn:hover { opacity: 1; border-color: #c4b5fd; background: #faf5ff; }
-    .lt-scope-btn.lt-scope-active { opacity: 1; border-color: #c4b5fd; background: #ede9fe; }
+    .lt-scope-btn.lt-scope-active { opacity: 1; width: 20px; height: 20px; border: 2px solid #4c1d95; background: #8b5cf6; color: #fff; }
+    .lt-scope-btn.lt-scope-active svg { width: 12px; height: 12px; }
+    .lt-scope-btn.lt-scope-active:has(svg.lt-avoid) { border-color: #7f1d1d; background: #ef4444; }
     /* Watch (2026-09-02) -- same popover/icon-button pattern as
        conviction-pop/.lt-scope-btn above, own blue palette so the two
        icon columns read as distinct at a glance. Third state
@@ -611,10 +615,18 @@
       cursor: pointer; border: 1px solid #e2e8f0; background: #f8fafc; opacity: 0.55;
     }
     .watch-scope-btn { filter: grayscale(1); }
+    .watch-scope-btn { box-sizing: border-box; padding: 0; vertical-align: middle; color: #b45309; }
+    .watch-scope-btn svg { width: 11px; height: 11px; display: block; fill: currentColor; pointer-events: none; }
+    .watch-scope-btn.watch-scope-active { color: #0369a1; }
     .watch-scope-btn.watch-scope-active, .watch-scope-btn.watch-scope-triggered { filter: none; }
     .watch-scope-btn:hover { opacity: 1; border-color: #7dd3fc; background: #f0f9ff; }
     .watch-scope-btn.watch-scope-active { opacity: 1; border-color: #7dd3fc; background: #e0f2fe; }
     .watch-scope-btn.watch-scope-triggered { opacity: 1; border-color: #fbbf24; background: #fef3c7; animation: wp-pulse 1.6s ease-in-out infinite; }
+    /* 2026-12-24, user: a fired, unreviewed watch is lit -- solid dark orange with a bright glow */
+    .watch-scope-btn.watch-scope-lit { opacity: 1; filter: none; width: 20px; height: 20px; color: #fff; border: 2px solid #7c2d12; background: #ea580c; animation: wp-lit 1.2s ease-in-out infinite; }
+    .watch-scope-btn.watch-scope-lit svg { width: 12px; height: 12px; }
+    .watch-scope-btn.watch-scope-lit:hover { background: #c2410c; border-color: #7c2d12; }
+    @keyframes wp-lit { 0%, 100% { box-shadow: 0 0 7px 3px rgba(249,115,22,.95); } 50% { box-shadow: 0 0 2px 1px rgba(249,115,22,.45); } }
     @keyframes wp-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(251,191,36,.55); } 50% { box-shadow: 0 0 0 3px rgba(251,191,36,0); } }
     tr.row-watch-triggered { border-left: 4px solid #f59e0b; background: #fffbeb; }
     tr.row-watch-triggered:hover { background: #fef3c7; }
@@ -992,7 +1004,7 @@
 
     /* ── Pass 3: Inline action buttons ──────────────────────────────────── */
     .row-act-btn { background: #f1f5f9; color: #64748b; border: none; border-radius: 6px; width: 22px; height: 20px; font-size: 12px; font-weight: 700; cursor: pointer; padding: 0; }
-    .row-act-btn.row-act-done { background: #EAF3DE; color: #27500A; }
+    .row-act-btn.row-act-done { width: 20px; height: 20px; border-radius: 50%; box-sizing: border-box; border: 2px solid #0f5c44; background: #1d9e75; color: #fff; line-height: 1; vertical-align: middle; }
     .row-act-btn:hover { filter: brightness(.93); }
     .btn-done  { background: #EAF3DE; color: #27500A; border: none; border-radius: 8px; padding: 2px 8px; font-size: 10px; font-weight: 700; cursor: pointer; }
     .btn-skip  { background: #F1EFE8; color: #444441; border: none; border-radius: 8px; padding: 2px 8px; font-size: 10px; font-weight: 700; cursor: pointer; }
@@ -1896,13 +1908,13 @@
        actionable screen altogether". All four remain loaded on
        web/index.html, which now has every one of those panels. -->
   <script src="/static/technical_graphs.js?v=20261127a"></script>
-  <script src="/static/actionable_pops.js?v=20261224j"></script>
+  <script src="/static/actionable_pops.js?v=20261224k"></script>
   <script src="/static/actionable_layout.js?v=20261217d"></script>
   <script src="/static/position_bars.js?v=20261224a"></script>
   <script src="/static/done_glance.js?v=20261224l"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
-  <script src="/static/watch_alerts.js?v=20261224a"></script>
-  <script src="/static/actionable.js?v=20261224zza"></script>
+  <script src="/static/watch_alerts.js?v=20261224b"></script>
+  <script src="/static/actionable.js?v=20261224zzg"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261223b" defer></script>

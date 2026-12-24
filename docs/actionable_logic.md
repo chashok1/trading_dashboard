@@ -1272,5 +1272,6 @@ A Watch box under the call. Display only: the call and its amount do not change.
 ## Watch alerts (2026-12-24)
 A fired watch shows on the stock's row in the LIVE column ("BUY / SELL / ALERT" with a bell, sorted first), counts in
 "Act (N)", and appears as a "Your watch" line in the Action popup and the Done / Focus card (`web/watch_alerts.js`, checks every
-minute; marking it reviewed takes it out of LIVE and Act). Nothing shows on the Dashboard (the banner was removed). It is emailed at once by the scheduler (`send_watch_digest(fired_only=True)`), at most once a day per watch.
+minute; marking it reviewed takes it out of LIVE and Act). A fired, unreviewed watch also keeps its row in the main list even if it was
+marked Done, Hidden or is otherwise suppressed; its bell in the first column is lit. Nothing shows on the Dashboard (the banner was removed). It is emailed at once by the scheduler (`send_watch_digest(fired_only=True)`), at most once a day per watch.
 Plain reminders (no condition) are not shown this way and stay on the daily `watch_digest_hour` email.
