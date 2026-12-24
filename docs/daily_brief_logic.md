@@ -6,7 +6,7 @@ Replaced the nightly Trade Mode email on 2026-11-29. Code: `etl/daily_brief.py`.
 
 | Copy | Time | Skipped when |
 |---|---|---|
-| Night | last step of the nightly job (`ref_settings.outcomes_compute_hour`, 23 = 11 PM local) | market closed, today's TOSD not loaded, `NOTIFY_EMAIL` off |
+| Night | last step of the nightly job: from 8:05 PM ET as soon as the day's TOSD, Schwab and Fidelity files are in (and nothing has loaded for 5 minutes), otherwise at `ref_settings.outcomes_compute_hour` (23 = 11 PM local) | market closed, today's TOSD not loaded, `NOTIFY_EMAIL` off |
 | Morning | `ref_settings.brief_morning_time` (default `08:30` ET), until 9:30 ET | market closed, `NOTIFY_EMAIL` off; a failed send is retried inside the window |
 
 The app and the scheduler must both be running. The envelope button on Actionable sends the night copy now.

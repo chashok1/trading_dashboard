@@ -1,5 +1,5 @@
 """2026-12-23, user: NYSE + Nasdaq share volume from Yahoo (^NYA / ^IXIC) for the Today panel's "Market volume" line.
-Two small requests per run; the scheduler runs it about 8:00 AM and 4:30 PM ET on trading days. Display only.
+Two small requests per run; the scheduler runs it about 8:00 AM, 4:30 PM and 8:05 PM ET on trading days. Display only.
 Kept in cache_market_volume and overwritten on each run, because Yahoo's same-day figure can still change.
 Not total market volume: OTC trading is not included."""
 from __future__ import annotations

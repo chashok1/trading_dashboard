@@ -323,5 +323,5 @@ Table `user_calendar_note`; `GET /api/cockpit/calendar` returns them as `days[da
 
 ## Market volume panel (above MKT SIT, 2026-12-23)
 
-NYSE + Nasdaq shares (Yahoo ^NYA / ^IXIC, two requests per run, 8:00 AM and 4:30 PM ET) against the prior day and the 21 / 63 / 252
+NYSE + Nasdaq shares (Yahoo ^NYA / ^IXIC, two requests per run, 8:00 AM, 4:30 PM and 8:05 PM ET) against the prior day and the 21 / 63 / 252
 day averages. `etl/market_volume.py` -> `cache_market_volume`; `volume` in `GET /api/cockpit/today-strip`. Excludes OTC. Display only.

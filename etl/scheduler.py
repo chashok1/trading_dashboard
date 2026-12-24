@@ -882,16 +882,50 @@ def _due_or_overdue(state_path: Path, sched_hour: int) -> bool:
     return overdue or now.hour >= sched_hour
 
 
+# 2026-12-24, user: from 8:05 PM ET the nightly job (and its email) goes as soon as the day's files are in, instead of waiting
+# for the nightly hour; without them it runs at that hour as before. Anything loaded after the run misses that email.
+_EARLY_NIGHTLY = (20, 5)
+
+
+def _day_files_in(day) -> bool:
+    """The day's TOS daily file and both broker position files are loaded, and no file has loaded for 5 minutes (the
+    other TOS files follow the daily one)."""
+    try:
+        with session_scope() as s:
+            row = s.execute(text(
+                "SELECT EXISTS (SELECT 1 FROM hist_td WHERE export_date = :d), "
+                "EXISTS (SELECT 1 FROM hist_cs WHERE snapshot_date = :d), "
+                "EXISTS (SELECT 1 FROM hist_f WHERE snapshot_date = :d), "
+                "NOT EXISTS (SELECT 1 FROM meta_file_processed WHERE processed_at > localtimestamp - interval '5 minutes')"
+            ), {"d": day}).first()
+        return all(row)
+    except Exception:
+        log.exception("nightly: could not check the day's files")
+        return False
+
+
+def _early_nightly_due(state_path: Path) -> bool:
+    now_et = _yahoo_fetch_et_now()
+    today = now_et.date()
+    if (now_et.hour, now_et.minute) < _EARLY_NIGHTLY or not is_trading_day(today):
+        return False
+    return _read_nightly_state(state_path) != today and _day_files_in(today)
+
+
 def maybe_run_nightly(state_path: Path) -> None:
-    """If due (see _due_or_overdue) and we haven't run today, fire the nightly job."""
+    """Fire the nightly job once a day: early when the day's files are in (_early_nightly_due), else when due
+    (_due_or_overdue)."""
     sched_hour = _get_nightly_hour()
-    if not _due_or_overdue(state_path, sched_hour):
+    early = _early_nightly_due(state_path)
+    if not early and not _due_or_overdue(state_path, sched_hour):
         return
     started = datetime.now()
+    if early:
+        log.info("nightly: the day's files are in -- running now, not waiting for %s:00", sched_hour)
     run_nightly_outcomes()
     # 2026-12-05: a catch-up run that STARTS before tonight's hour belongs to yesterday. Stamping it as today (as before)
     # made that evening's run skip itself, so the next day's closes stayed missing.
-    day = started.date() if started.hour >= sched_hour else started.date() - timedelta(days=1)
+    day = started.date() if early or started.hour >= sched_hour else started.date() - timedelta(days=1)
     _write_nightly_state(state_path, day)
 
 
@@ -1080,12 +1114,12 @@ def maybe_run_quote_history_fetch() -> None:
             derive_usd_correlation(s, anchor)
 
 
-_MARKET_VOL_SLOTS = [(8, 0), (16, 30)]   # 8:00 picks up a figure that was not there the evening before
+_MARKET_VOL_SLOTS = [(8, 0), (16, 30), (20, 5)]   # Yahoo often has NYSE late: 8:05 PM and next 8:00 AM pick it up
 _market_vol_done: set = set()             # {(date, slot)}
 
 
 def maybe_run_market_volume_fetch() -> None:
-    """2026-12-23: NYSE / Nasdaq volume for the Today panel (etl/market_volume.py), twice each trading day, two requests each."""
+    """2026-12-23: NYSE / Nasdaq volume for the Today panel (etl/market_volume.py), three times each trading day, two requests each."""
     global _market_vol_done
     now_et = _yahoo_fetch_et_now()
     today = now_et.date()
