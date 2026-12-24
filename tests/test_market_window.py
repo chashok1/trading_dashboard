@@ -53,6 +53,8 @@ def test_levels_agreed_with_user():
     assert evaluate(["EVENT_RISK"], "positive", False)["level"] == "VERY"  # major day always
     assert evaluate(["WINDOW_OF_WEAKNESS"], "negative", False)["level"] == "VERY"
     assert evaluate(["WINDOW_OF_WEAKNESS"], "positive", False)["level"] == "NORMAL"
+    assert evaluate(["WINDOW_OF_WEAKNESS"], "negative", False, throttle=-1.0)["level"] == "CAREFUL"   # shallow: no hold
+    assert evaluate(["WINDOW_OF_WEAKNESS"], "negative", True, throttle=-1.0)["level"] == "CAREFUL"    # 65 points, still no hold
     assert evaluate(["TRIPLE_WITCHING", "MONTHLY_EXPIRY"], "negative", True)["level"] == "CAREFUL"
 
 

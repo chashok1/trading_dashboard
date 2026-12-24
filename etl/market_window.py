@@ -31,6 +31,14 @@ TAGS = {
 }
 LEVELS = {"NORMAL": "Normal", "CAREFUL": "Careful", "VERY": "Be very careful"}
 CAREFUL_FROM, VERY_FROM = 30, 61          # user 2026-12-05: negative gamma alone (30) already says Careful
+# 2026-12-24, user: for the rules that hold the Risk Dial, gamma counts as negative only when the throttle is below this.
+# Between it and zero the S&P has moved no more than on positive readings.
+DEEP_GAMMA = -5.0
+
+
+def deep_negative(gamma: Optional[str], throttle: Optional[float]) -> bool:
+    """Negative gamma strong enough for a hold. No throttle figure: the gamma reading alone decides."""
+    return gamma == "negative" and (throttle is None or throttle < DEEP_GAMMA)
 QUARTER_MONTHS = (3, 6, 9, 12)
 
 # The Calendar's "MAJOR EVENT" rule -- the one definition both screens use.
@@ -162,7 +170,8 @@ def window_tags(d: date, is_open: Callable, events: dict) -> list[str]:
 VIX_POINTS = {"chop": ("VIX in Chop bucket", 10), "elevated": ("VIX in F bucket", 30)}
 
 
-def evaluate(tags: list, gamma: Optional[str], jumpy: Optional[bool], vix_zone: Optional[str] = None) -> dict:
+def evaluate(tags: list, gamma: Optional[str], jumpy: Optional[bool], vix_zone: Optional[str] = None,
+             throttle: Optional[float] = None) -> dict:
     """gamma: 'negative' | 'neutral' | 'positive' | None. vix_zone: 'investable' | 'chop' | 'elevated' | None.
     Date-window and gamma weights are untested starting values from the spec."""
     t = set(tags)
@@ -186,11 +195,13 @@ def evaluate(tags: list, gamma: Optional[str], jumpy: Optional[bool], vix_zone: 
     if "SANTA_RALLY" in t and gamma == "positive":
         pts.append(("Santa rally", -5))
     score = max(0, min(100, sum(p for _n, p in pts)))
-    level = "VERY" if score >= VERY_FROM else "CAREFUL" if score >= CAREFUL_FROM else "NORMAL"
+    # shallow negative gamma (between DEEP_GAMMA and zero) still says Careful but never lifts the day to Very careful
+    very = score - (30 if gamma == "negative" and not deep_negative(gamma, throttle) else 0) >= VERY_FROM
+    level = "VERY" if very else "CAREFUL" if score >= CAREFUL_FROM else "NORMAL"
     forced = []
     if "EVENT_RISK" in t:
         forced.append("major event day")
-    if "WINDOW_OF_WEAKNESS" in t and gamma == "negative":
+    if "WINDOW_OF_WEAKNESS" in t and deep_negative(gamma, throttle):
         forced.append("weak week in negative gamma")
     if forced:
         level = "VERY"
@@ -549,7 +560,7 @@ def day_view(session, d: date) -> dict:
     events = load_events(session, d, d + timedelta(days=15))
     tags = window_tags(d, is_open, events)
     inp = load_inputs(session, d, is_open)
-    res = evaluate(tags, inp["gamma"], inp["jumpy"], inp["vix_zone"])
+    res = evaluate(tags, inp["gamma"], inp["jumpy"], inp["vix_zone"], inp.get("throttle"))
     return {"date": d, "tags": tags, "inputs": inp, "major": major_names(events.get(d)) if "EVENT_RISK" in tags else "", **res}
 
 

@@ -77,28 +77,29 @@ def test_oil_shock_fires_on_ovx_leg_only_does_not_mention_wti():
     assert "WTI" not in detail
 
 
-def test_oil_shock_both_legs_fire_mentions_both():
+def test_oil_at_range_edge_alone_does_not_fire():
     ctx = {
         "rr": {"/CL": {"lrr": 100.0, "trr": 200.0, "outlook": None}},
-        "quote": {"/CL": 191.0, "OVX:CGI": 63.0},
+        "quote": {"/CL": 191.0, "OVX:CGI": 30.0},
         "vol": {"OVX:CGI": {"low": 20.0, "high": 50.0}},
     }
-    fired, value, detail = _g_oil_shock(ctx)
-    assert fired is True
-    assert "WTI" in detail and "OVX" in detail
+    assert _g_oil_shock(ctx)[0] is False
 
 
-def test_credit_stress_fires_on_hyg_leg_only_does_not_mention_oas():
+def test_credit_stress_ignores_hyg_range():
     ctx = {
         "rr": {"HYG": {"lrr": 100.0, "trr": 200.0, "outlook": None}},
         "quote": {"HYG": 110.0},
         "vol": {},
         "hy_oas": None,
     }
-    fired, value, detail = _g_credit_stress(ctx)
-    assert fired is True
-    assert "HYG" in detail
-    assert "OAS" not in detail
+    assert _g_credit_stress(ctx)[0] is None
+
+
+def test_gamma_points_follow_the_throttle():
+    from etl.derive_risk_dial import _gamma_share
+    assert [_gamma_share({"gamma_throttle": v}) for v in (-20.0, -10.0, -3.0)] == [1.0, 0.5, 0.0]
+    assert _gamma_share({"gamma_throttle": -1.0, "spx_flip": {"side": "below"}}) == 0.5
 
 
 # ---- hedge-cycle gauges (2026-11-05) ----

@@ -36,7 +36,7 @@ from etl.market_date import is_trading_day
 
 from api._helpers import rr_pos
 from etl.market_date import is_trading_day, market_calendar, previous_trading_day
-from etl.market_window import vol_fund_state
+from etl.market_window import DEEP_GAMMA, deep_negative, vol_fund_state
 
 log = logging.getLogger(__name__)
 
@@ -923,18 +923,17 @@ def _g_move_chop(ctx):
 
 
 def _g_credit_stress(ctx):
+    """2026-12-24, user: rising borrowing costs only. The "HYG at the bottom of its range" leg was dropped: the S&P did no
+    worse after it than on any other day."""
     v = _rr_pos_sym(ctx, "HYG")
     hy_widen = _series_delta(ctx.get("hy_oas"), CREDIT_WIDEN_DAYS)
     widened = hy_widen is not None and hy_widen[1] * 100 >= CREDIT_WIDEN_BP
     hy_widen_1m = _series_delta(ctx.get("hy_oas"), CREDIT_WIDEN_DAYS_1M)
     widened_1m = hy_widen_1m is not None and hy_widen_1m[1] * 100 >= CREDIT_WIDEN_BP_1M
-    if v is None and hy_widen is None and hy_widen_1m is None:
-        return None, None, "HYG range and HY OAS unavailable"
-    hyg_fired = v is not None and v <= 0.15
-    fired = hyg_fired or widened or widened_1m
+    if hy_widen is None and hy_widen_1m is None:
+        return None, None, "HY OAS unavailable"
+    fired = widened or widened_1m
     legs = []
-    if v is not None:
-        legs.append((hyg_fired, (v - 0.15) / 0.15, f"HYG {v*100:.0f}% of range"))
     if hy_widen is not None:
         legs.append((widened, (CREDIT_WIDEN_BP - hy_widen[1] * 100) / CREDIT_WIDEN_BP,
                      f"HY OAS {hy_widen[0]:.2f}% ({hy_widen[1]*100:+.0f}bp/{CREDIT_WIDEN_DAYS}d)"))
@@ -985,53 +984,27 @@ def _g_credit_equity_divergence(ctx):
     )
 
 
-# 2026-11-13, user: the "Yields at a watched level" gauge now covers the 2Y and 30Y as well as the 10Y. Compared on the x10 scale
-# (4.5% = 45). Watch levels come from ref_level_watch (any level or tolerance under 15 is lifted to x10 -- the old 2Y row is in
-# plain percent). The 2Y's 4.5% / 5.0% levels live HERE, not in ref_level_watch, because the Macro Week 2Y chip and the area rules
-# read the highest ref_level_watch level per symbol and would shift if more 2Y rows were added there.
+# 2026-11-13, user: covers the 2Y and 30Y as well as the 10Y. 2026-12-24, user: top of the risk range only -- sitting near a
+# watched level (the old second leg) kept it on most days.
 _YIELD_WATCH = (("10Y", "TNX:CGI"), ("2Y", "DGS2:FRED"), ("30Y", "TYX:CGI"))
-_YIELD_EXTRA_LEVELS = {"DGS2:FRED": [(45.0, 1.0), (50.0, 1.0)]}
 
 
 def _g_yield_level_watch(ctx):
     legs = []
     fired = False
     best_pos = None
-    any_data = False
     for lab, sym in _YIELD_WATCH:
         y = _normalize_tnx(ctx["quote"].get(sym))
         v = _rr_pos_sym(ctx, sym)
-        raw = list(ctx["levels"].get(sym, [])) + _YIELD_EXTRA_LEVELS.get(sym, [])
-        levels = []
-        for lvl, tol in raw:
-            if lvl < 15:
-                lvl, tol = lvl * 10, tol * 10
-            if (lvl, tol) not in levels:
-                levels.append((lvl, tol))
-        if y is None and v is None:
+        if v is None:
             continue
-        any_data = True
-        near = next((lvl for lvl, tol in levels if y is not None and abs(y - lvl) <= tol), None)
-        range_fired = v is not None and v >= 0.85
-        fired = fired or near is not None or range_fired
-        if v is not None and (best_pos is None or v > best_pos):
-            best_pos = v
-        if y is not None and (near is not None or levels):
-            if near is not None:
-                legs.append((True, -1.0, f"{lab} {y/10:.2f}% — within tolerance of {near/10:.2f}% watch level"))
-            else:
-                lvl, tol = min(levels, key=lambda lt: abs(y - lt[0]) / lt[1] if lt[1] else float("inf"))
-                margin = ((abs(y - lvl) - tol) / tol) if tol else 0.0
-                legs.append((False, margin, f"{lab} {y/10:.2f}% (nearest watch level {lvl/10:.2f}%)"))
-        if v is not None:
-            prefix = f"{lab} {y/10:.2f}% — " if y is not None else ""
-            legs.append((range_fired, (0.85 - v) / 0.85, f"{prefix}{v*100:.0f}% of risk range"))
-        elif y is not None and not levels:
-            legs.append((False, 1.0, f"{lab} {y/10:.2f}%"))
-    if not any_data:
-        return None, None, "10Y yield unavailable"
+        top = v >= 0.85
+        fired = fired or top
+        best_pos = v if best_pos is None else max(best_pos, v)
+        prefix = f"{lab} {y/10:.2f}% — " if y is not None else f"{lab} "
+        legs.append((top, (0.85 - v) / 0.85, f"{prefix}{v*100:.0f}% of risk range"))
     if not legs:
-        return False, best_pos, "yields n/a"
+        return None, None, "yield risk ranges unavailable"
     return fired, best_pos, _leg_detail(legs, fired)
 
 
@@ -1194,31 +1167,24 @@ def _g_ism_svcs_contraction(ctx):
 
 
 def _g_oil_shock(ctx):
-    v = _rr_pos_sym(ctx, "/CL")
+    """2026-12-24, user: oil volatility only. Oil at the top or bottom of its range no longer fires it (value stays the
+    WTI range position)."""
     ovx = _vol_value(ctx, "OVX:CGI")
-    ovx_th = ctx["vol"].get("OVX:CGI")
-    ovx_elevated = ovx is not None and ovx_th is not None and ovx > ovx_th["high"]
-    if v is None and ovx is None:
-        return None, None, "WTI range and OVX unavailable"
-    wti_fired = v is not None and (v >= 0.85 or v <= 0.15)
-    fired = wti_fired or ovx_elevated
-    legs = []
-    if v is not None:
-        # distance to whichever edge of the range is nearer -- <=0 once fired.
-        margin = (0.85 - v) if v >= 0.5 else (v - 0.15)
-        legs.append((wti_fired, margin / 0.85, f"WTI {v*100:.0f}% of range"))
-    if ovx is not None:
-        ovx_text = (f"OVX {ovx:.0f} — above elevated ({ovx_th['high']:.0f})"
-                    if ovx_elevated and ovx_th else f"OVX {ovx:.0f}")
-        margin = ((ovx_th["high"] - ovx) / ovx_th["high"]) if ovx_th else 0.0
-        legs.append((ovx_elevated, margin, ovx_text))
-    return fired, v, _leg_detail(legs, fired)
+    th = ctx["vol"].get("OVX:CGI")
+    if ovx is None or th is None:
+        return None, None, "OVX unavailable"
+    fired = ovx > th["high"]
+    return fired, _rr_pos_sym(ctx, "/CL"), f"OVX {ovx:.0f} vs elevated>{th['high']:.0f}"
 
 
 def _g_vrp_gone(ctx):
     v = ctx.get("vrp")
     if v is None:
         return None, None, "VRP unavailable (needs rv21 backfill)"
+    # 2026-12-24, user: not counted while VIX is calm (under its low line); the gap then only reflects a rough month past.
+    vix, th = _vol_value(ctx, "VIX"), (ctx.get("vol") or {}).get("VIX")
+    if v <= 0 and vix is not None and th is not None and vix < th["low"]:
+        return False, v, f"VRP {v:+.1f} (VIX - RV21); not counted, VIX {vix:.1f} is under {th['low']:.0f}"
     return v <= 0, v, f"VRP {v:+.1f} (VIX - RV21)"
 
 
@@ -1306,6 +1272,22 @@ def _flip_note(f) -> str:
 def _spx_below_flip(ctx) -> bool:
     f = ctx.get("spx_flip")
     return bool(f) and f["side"] == "below"
+
+
+# 2026-12-24, user: the gamma gauge's points follow how negative the throttle is. Below GAMMA_FULL = all of the row's
+# points; below market_window.DEEP_GAMMA (-5) = half; between that and zero = shown as a warning, no points. SPX below
+# the flip line counts at least half.
+GAMMA_FULL = -15.0
+
+
+def _gamma_share(ctx) -> float:
+    v = ctx.get("gamma_throttle")
+    share = 0.0 if v is None else 1.0 if v < GAMMA_FULL else 0.5 if v < DEEP_GAMMA else 0.0
+    return max(share, 0.5) if _spx_below_flip(ctx) else share
+
+
+# gauge_key -> share of the row's points to apply while it is fired
+FIRED_SHARE = {"gamma_negative": _gamma_share}
 
 
 def _g_gamma_negative(ctx):
@@ -1767,7 +1749,7 @@ def _g_gamma_flow_danger(ctx):
     gamma, flow = inp.get("gamma"), inp.get("flow")
     if gamma is None or flow is None:
         return None, None, "no current market report for gamma and fund flows"
-    fired = gamma == "negative" and flow == "Bearish"
+    fired = deep_negative(gamma, inp.get("throttle")) and flow == "Bearish"
     detail = f"Gamma {gamma}, fund flows {flow} (report {inp['report_date']:%b %d})"
     if inp["report_date"] < view["date"]:
         detail += f", waiting for the {view['date']:%b %d} report"
@@ -1842,7 +1824,7 @@ def compute_budget(gauges_fired: list[dict]) -> dict:
         if g.get("fired") is None:
             continue
         weight = float(g.get("weight") or 0)
-        evaluable_weight += weight
+        evaluable_weight += float(g.get("max_weight", weight) or 0)
         if g["fired"]:
             fired_weight += weight
     risk_budget = (round(100 * (1 - fired_weight / evaluable_weight))
@@ -1897,6 +1879,8 @@ def evaluate_gauges(session: Session, as_of_date: date, extra_ctx: dict) -> tupl
             "value": value,
             "detail": detail,
         }
+        if fired and key in FIRED_SHARE:      # fewer points now, but the full row still counts in the total
+            entry["max_weight"], entry["weight"] = weight, weight * FIRED_SHARE[key](ctx)
         amber_fn = AMBER_GAUGES.get(key)
         if amber_fn is not None and fired is False:
             try:

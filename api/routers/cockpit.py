@@ -380,7 +380,7 @@ def get_risk_dial(date: Optional[str] = Query(None)):
 
         risk_budget = live_budget["risk_budget"] if live_budget else row["risk_budget"]
         risk_label = live_budget["risk_label"] if live_budget else row["risk_label"]
-        evaluable_weight = sum(g.get("weight") or 0 for g in gauges if g.get("fired") is not None)
+        evaluable_weight = sum(g.get("max_weight", g.get("weight")) or 0 for g in gauges if g.get("fired") is not None)
         fired_weight = sum(g.get("weight") or 0 for g in fired)
 
         # 2026-08-23 -- SPX's trailing-10-day average |daily % change|, for

@@ -9925,3 +9925,28 @@ CREATE TABLE IF NOT EXISTS cache_market_volume (
     fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (trade_date, exchange)
 );
+
+-- 2026-12-24: Risk Dial review with the user (docs/risk_dial_logic.md). Each line changes a row only from its old points.
+UPDATE ref_risk_gauge SET weight = 1 WHERE gauge_key = 'spx_top_range' AND weight = 3;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'short_vol_disc' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'etf_net_short' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'quad_growth_break' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'quad_transition' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'lists_quad_conflict' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 1 WHERE gauge_key = 'oil_shock' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'breadth_deteriorating' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'quad2_overheat' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'sss_book_collapse' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 1 WHERE gauge_key = 'event_hedging' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'short_vol_low' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'gamma_neutral' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'gold_vol_elevated' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'usd_gold_decorrelation' AND weight = 1;
+UPDATE ref_risk_gauge SET help = E'Oil prices are swinging hard.\n- Fires when: the oil volatility index (OVX) is above 50.\n- Why it matters: Big oil swings hit inflation and growth, and often come with market stress.' WHERE gauge_key = 'oil_shock';
+UPDATE ref_risk_gauge SET help = E'The cost of borrowing for risky companies is rising.\n- Fires when: the high-yield spread widened 25 bp or more in 10 days, or 40 bp or more in 20 days.\n- Why it matters: Credit often weakens before stocks do.' WHERE gauge_key = 'credit_stress';
+UPDATE ref_risk_gauge SET help = E'Options are no longer pricier than the market''s real moves.\n- Fires when: the VIX minus 1-month realized volatility is zero or less, and the VIX is 19 or higher.\n- Why it matters: When realized swings catch up to what options charge, the calm is fading.' WHERE gauge_key = 'vrp_gone';
+UPDATE ref_risk_gauge SET help = E'Options dealers are making market moves bigger.\n- Fires when: Dealer Gamma Throttle is below 0, or SPX is below the GEX flip line.\n- Points: full below -15, half from -15 to -5 or below the flip line, none from -5 to 0 (warning only).\n- Why it matters: Dealers buy rallies and sell drops, so swings are larger.' WHERE gauge_key = 'gamma_negative';
+UPDATE ref_risk_gauge SET help = E'Dealers are clearly in negative gamma and the market report rates fund flows Bearish.\n- Fires when: the gamma throttle is below -5 and flows are Bearish on the latest report.\n- Why it matters: Dealer hedging makes moves bigger while funds are selling, so falls can be fast.' WHERE gauge_key = 'gamma_flow_danger';
+UPDATE ref_risk_gauge SET help = E'Today is a "Be very careful" day in the box under the dial.\n- Fires when: a major event day, a weak week with the gamma throttle below -5, or the day''s points reach 61.\n- Why it matters: Prices can move much more than usual.' WHERE gauge_key = 'very_careful_day';
+-- 2026-12-24: yield gauge fires at the top of its range only.
+UPDATE ref_risk_gauge SET label = 'Yields near top of range', help = E'Interest rates are pushing to the top of their expected range.\n- Fires when: the 2, 10 or 30-year yield is at 85% of its risk range or higher.\n- Why it matters: Fast-rising rates weigh on stocks.' WHERE gauge_key = 'yield_level_watch';
