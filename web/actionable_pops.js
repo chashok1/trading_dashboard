@@ -1706,11 +1706,11 @@ function _actpopRrBarHtml(row) {
   let pill = '';
   if (sp) {
     const sub = sp.sub ? `<div style="font-size:9px;font-weight:600;line-height:1.2;color:#64748b;margin-top:2px;">${sp.sub} ${_fmtUsd2(sp.subVal)}</div>` : '';
-    const at = sp.side === 'trr' ? `top:calc(${100 - clamped}% + 17px)` : `bottom:calc(${clamped}% + 17px)`;
-    pill = `<div style="position:absolute;left:14px;${at};white-space:nowrap;text-align:left;">${_rrPillHtml(sp, 8)}${sub}</div>`;
+    const at = sp.side === 'trr' ? `top:calc(${100 - clamped}% + 23px)` : `bottom:calc(${clamped}% + 23px)`;
+    pill = `<div style="position:absolute;left:30px;${at};white-space:nowrap;text-align:left;">${_rrPillHtml(sp, 8)}${sub}</div>`;
   }
   return `<div class="actpop-rr actpop-rr-v"><div class="actpop-rrv-row">
-    <div class="actpop-rrv" style="margin-right:72px;">
+    <div class="actpop-rrv" style="margin-right:92px;">
       <div class="actpop-rrv-lbls"><span>TRR ${trr != null ? trr.toFixed(2) : '&mdash;'}</span>${_rrSrcTag(row)}<span>LRR ${lrr != null ? lrr.toFixed(2) : '&mdash;'}</span></div>
       <div class="actpop-rr-track actpop-rrv-track">
         <div class="actpop-rr-fill" style="height:${clamped}%;"></div>
@@ -2851,8 +2851,9 @@ function _buildActionPopHtmlV2(row) {
     ? _heldBig(row.current_position_dollar != null ? '$' + _amtK(row.current_position_dollar) : '-') + _ownRow('Sh', _num(Math.round(hq).toLocaleString())) + _stkRow
       + _ownRow('Avg', _avg != null ? `<span${_avgColor ? ` style="color:${_avgColor};font-weight:700;"` : ''}>${_fmtUsd2(_avg)}</span>` : '-')
     : _heldBig('Not held') + _ownRow('', '&nbsp;') + _stkRow + _ownRow('', '&nbsp;'));
+  // 2026-12-24, user: within 7 days (as on the Done card) it is highlighted like the "Your watch" note
   const earnLine = hasEd
-    ? `<div class="actpop-earn">Earnings in ${edDays <= 3 ? `<span class="opex-soon">${edDays}d</span>` : `${edDays}d`}</div>`
+    ? `<div class="actpop-earn"${edDays <= 7 ? ' style="background:#fef3c7;color:#78350f;border-radius:6px;padding:2px 8px;font-weight:700;margin-top:0;"' : ''}>${edDays <= 7 ? '&#128276; ' : ''}Earnings in ${edDays}d</div>`
     : '';
   // Computed here (not at its original later call site) so its conviction
   // piece is ready in time for the header below -- see _actpopTugHtml's own
@@ -2908,6 +2909,7 @@ function _buildActionPopHtmlV2(row) {
     + ((row.company_name || (row.rr_name && row.rr_name !== sym))
         ? `<span style="margin-left:10px;font-size:15px;font-weight:600;color:${_symOutlookColor(row)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(row.company_name || row.rr_name)}">${escapeHtml(row.company_name || row.rr_name)}</span>` : '')
     + `</div><div style="display:flex;align-items:center;gap:10px;">`
+    + earnLine   // 2026-12-24, user: earnings date on the top row, before Yahoo
     // 2026-11-05, user: link to Yahoo's quote page, where its "What's happening with X" AI summary is shown
     + (/^cash|\*\*/i.test(sym) ? '' : `<a href="https://finance.yahoo.com/quote/${encodeURIComponent((window.yahooTicker || (s => s))(sym))}/" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(sym)} on Yahoo Finance (what's happening summary)" style="font-size:12px;font-weight:600;color:#5f259f;text-decoration:none;">Yahoo &#8599;</a>`)
     + _actpopWatchBtnHtml(row)
@@ -2929,6 +2931,10 @@ function _buildActionPopHtmlV2(row) {
     // 2026-12-24, user: %CHG at the left, Supp / Opp under it
     + `<div style="display:flex;flex-direction:column;align-items:center;align-self:flex-start;gap:18px;margin:38px auto 0 36px;">`
     + `${_chgCandleControlsHtml(row, 0, false)}${tug.conviction || ''}</div>`
+    // 2026-12-24, user: the line that was under the header (Macro, Bull, P(up), earnings) sits in the middle of the top line
+    + `<div class="actpop-hmid" style="display:flex;flex-direction:column;align-items:center;gap:6px;align-self:flex-start;margin:30px auto 0 0;max-width:130px;">`
+    + `${_actpopMacroStackHtml(row)}${_actpopBullPillHtml(row)}${_actpopCalcPillHtml(row)}`
+    + `${_actpopTodayWarnHtml(row)}${symExtras}</div>`
     + (_lvlHtml ? _lvlHtml : _ctrlC(_tdtnHtml))
     + _ctrlC(_rrHtml)
     + _ctrlC(_actpopSectorEtfHtml(row))     // 2026-12-24, user: sector ETF beside the stock's range bar
@@ -2955,16 +2961,6 @@ function _buildActionPopHtmlV2(row) {
   // is no longer needed (nothing here targets that column anymore), so
   // .actpop-rr-row itself reverted from grid back to flex -- see its own
   // CSS comment.
-  h += `<div class="actpop-rr-row">`
-    + `<div class="actpop-rr-icons">${_actpopMacroStackHtml(row)}`
-    // 2026-10-21, user: PVV moved up to the indicators line above "Why"; CAL takes PVV's place here.
-    + `<span class="actpop-pvv-calc-col">${_actpopBullPillHtml(row)}${_actpopCalcPillHtml(row)}</span>`
-    + `</div>`
-    // 2026-10-20, user: earnings / bought / IRA sizing / stage lines moved here from under the price, into the
-    // space between PVV/CALC and Sector/VOL.
-    + `<div class="actpop-rr-mid">${earnLine}${_actpopTodayWarnHtml(row)}${symExtras}</div>`
-    + `<div class="actpop-rr-info"></div>`
-    + `</div>`;
 
   // 2026-10-09: skipped when the stop gated the buy -- the "Stop" driver line
   // (with "drove it") already says this, with the same line price.
