@@ -2515,7 +2515,7 @@ function _actpopSignsHtml(row) {
   const sign = (dir, text) => {
     const warn = dir === against;
     return `<span style="white-space:nowrap;color:${dir ? col[dir] : grey};`
-      + `${warn ? 'background:#fef3c7;border:1px solid #f59e0b;border-radius:3px;padding:0 5px;' : ''}">`
+      + `${warn ? 'border:1px solid #e2e8f0;border-radius:8px;padding:1px 8px;' : ''}">`
       + `${warn ? '&#9888; ' : ''}${dir ? (dir === 'up' ? '&#9650; ' : '&#9660; ') : ''}${text}</span>`;
   };
   const run = (dir, what, x) => x.days
@@ -2532,7 +2532,7 @@ function _actpopSignsHtml(row) {
     'Lower high: the top of the risk range falling for this many days, today below all of them',
     'One small dip or flat day does not restart the count',
     'Above / Below: price crossed that line in the last 5 trading days',
-    `Warning (amber box): goes against the ${s.side === 'bull' ? 'bullish' : 'bearish'} outlook`, 'Grey: nothing new',
+    `Warning (&#9888; in a box): goes against the ${s.side === 'bull' ? 'bullish' : 'bearish'} outlook`, 'Grey: nothing new',
     'For information only: never changes the call'].map(t => '&bull; ' + t).join('&#10;');
   const src = s.source ? `<span style="color:${grey};" title="Risk range from ${s.source === 'HE' ? 'Hedgeye' : 'ThinkOrSwim'}">${s.source}</span>` : '';
   return `<div class="actpop-signs" style="display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 14px;font-size:12px;margin:4px 0 6px;">`

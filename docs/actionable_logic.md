@@ -1243,7 +1243,7 @@ One line under IV / MACD / RSI, on the Actionable popup and Focus. Display only:
   days on the other side first, then a move past the line by more than a quarter of a normal day. Otherwise it reads where price is,
   "no new cross". Today's price is the live quote, so a cross marked today can come and go.
 - **Word:** Bullish (all signs up), Bearish (all down), Mixed. Grey items do not count.
-- **Warning:** a sign against the outlook (down on a bullish stock, up on a bearish one), boxed in amber. It says the sign disagrees
+- **Warning:** a sign against the outlook (down on a bullish stock, up on a bearish one), with a warning triangle in a thin grey box like the popup's other boxes. It says the sign disagrees
   with the outlook, not that price will move: on Feb-Dec 2026 history (10 trading days on) a lower high on a bullish stock raised the
   chance of breaking below Trade (3+ days: 55% vs 38%), while bearish stocks with higher lows went on to do worse, not better.
 
@@ -1254,7 +1254,7 @@ Code: `etl/range_signs.py` (`row.signs` from `GET /api/actionable`), `web/action
 A Watch box under the call. Display only: the call and its amount do not change. Code: `web/done_glance.js`.
 
 - A line naming the lists that agree and the Technical read sat above it for a day; removed (user, 2026-12-24).
-- **Watch** (bordered box, three lines high on every row so what follows stays put; scrolls if more; "nothing" when empty): only what argues against the call. The user picked the items one by one.
+- **Watch** (a card with no heading; each item a pill whose icon and colour say its kind: momentum, price, volume, swings, list, earnings; three lines high on every row so what follows stays put; scrolls if more; "nothing" when empty): only what argues against the call. The user picked the items one by one.
   - Buy: RSI overbought; MACD falling; IV percentile 70 or more; below the 20 / 50 / 200-day average; up on fading volume (PVV Week line: price up 0.5%+, volume down 10%+); up on very heavy volume (`vlm_rvol_avoid_threshold`, price up today); HV spike; risk range making lower highs for 5 days or more.
   - Sell: RSI oversold; MACD rising; IV percentile 30 or less; higher lows for 5 days or more; crossed above Trend today.
   - Buy and hold: a list dropped or cut it; Technical says Sell Some.

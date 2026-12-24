@@ -10,6 +10,28 @@ const _glNum = v => (v == null || v === '' ? null : Number(v));
 const _glSetting = (key, dflt) => (typeof state !== 'undefined' && state[key] != null ? state[key] : dflt);
 const _glMd = d => { const p = String(d || '').slice(0, 10).split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : ''; };
 
+// 2026-12-24, user: "make those watches nice" -- each kind has its own icon and colour. The colour says what it is about,
+// not how serious it is. Anything not matched is a list's drop / cut or Technical's Sell Some.
+// drawn, not typed: symbol characters sat unevenly in their circles (2026-12-24, user). 12x12, centred on 6,6.
+const _GL_ICON = {
+  wave: 'M1.5 7c1.5-3.5 3-3.5 4.5-1s3 2.5 4.5-1',
+  down: 'M6 2.5v7M3 6.5l3 3 3-3',
+  up: 'M6 9.5v-7M3 5.5l3-3 3 3',
+  bars: 'M3 9.5v-3M6 9.5v-7M9 9.5v-5',
+  swing: 'M2 4.25c1.3-1.5 2.7-1.5 4 0s2.7 1.5 4 0M2 7.75c1.3-1.5 2.7-1.5 4 0s2.7 1.5 4 0',
+  diamond: 'M6 2l4 4-4 4-4-4z',
+  cross: 'M3.5 3.5l5 5M8.5 3.5l-5 5',
+};
+const _GL_KINDS = [                               // [what the text starts or ends with, icon, colour]
+  [/^(RSI|MACD)/, 'wave', 'mom'],                 // momentum
+  [/^(Below|Lower high)/, 'down', 'price'],
+  [/^(Higher low|Crossed above)/, 'up', 'price'],
+  [/volume$/, 'bars', 'vol'],
+  [/^(IV|HV)/, 'swing', 'swing'],                 // how much it swings
+  [/^Earnings/, 'diamond', 'earn'],
+  [/./, 'cross', 'list'],
+];
+
 // "ETF Pro dropped it (12/18)"
 function _glCut(s) {
   const what = String(s.action).toUpperCase() === 'REMOVE' ? ' dropped it' : ' cut it';
@@ -75,10 +97,15 @@ function doneGlanceHtml(row, side) {
     'Buys and holds: a list dropped or cut it, Technical says Sell Some',
     'Holds: RSI overbought or oversold', 'All: earnings within 7 days', 'Information only: the call does not change']);
   // 2026-12-24, user: the box keeps three lines, filled or not
-  const items = g.watch.map(w => '<em class="rap-gl-warn">&#9888; ' + esc(w) + '</em>')
-    .concat(g.notes.map(n => '<em class="rap-gl-note">' + esc(n) + '</em>')).join('');
-  const box = '<div class="rap-watch"><span class="rap-watch-t"' + watchTip + '>Watch</span><div class="rap-watch-b">'
-    + (items || '<span class="rap-gl-none">nothing</span>') + '</div></div>';
+  const chip = (text, grey) => {
+    const [, icon, kind] = _GL_KINDS.find(k => k[0].test(text));
+    return '<em class="rap-w ' + (grey ? 'grey' : kind) + '"><i><svg viewBox="0 0 12 12" aria-hidden="true"><path d="' + _GL_ICON[icon] + '"/></svg></i>'
+      + esc(text) + '</em>';
+  };
+  const items = g.watch.map(w => chip(w)).concat(g.notes.map(n => chip(n, true))).join('');
+  // 2026-12-24, user: no heading or count -- the tags speak for themselves; the explanation is on hovering the box
+  const box = '<div class="rap-watch' + (g.watch.length ? ' on' : '') + '"' + watchTip + '><div class="rap-watch-b">'
+    + (items || '<span class="rap-gl-none">\u2713 nothing to watch</span>') + '</div></div>';
   return '<div class="rap-glance">' + box + '</div>';
 }
 if (typeof module !== 'undefined') module.exports = { doneGlance, doneGlanceHtml };
