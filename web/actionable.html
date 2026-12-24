@@ -393,7 +393,8 @@
     #actGrid th[data-col="iv"], #actGrid td[data-col="iv"],
     #actGrid th[data-col="macd"], #actGrid td[data-col="macd"],
     #actGrid th[data-col="macdh"], #actGrid td[data-col="macdh"],
-    #actGrid th[data-col="rsi"], #actGrid td[data-col="rsi"] { text-align: center; }
+    #actGrid th[data-col="rsi"], #actGrid td[data-col="rsi"],
+    #actGrid th[data-col="pvv"], #actGrid td[data-col="pvv"] { text-align: center; }
     #actGrid td[data-col="vlm"] svg, #actGrid td[data-col="iv"] svg { margin-left: auto; margin-right: auto; }
     /* %CHG aligned to Symbol (2026-09-02, first user request) -- superseded
        its own first attempt (vertical-align:top on both) once the user
@@ -967,6 +968,9 @@
     .live-tag-warn { color: var(--warn); border-color: var(--warn); background: #fff7ed; }
     tr.ta-flash td { background: #fef9c3 !important; transition: background 1s; }
     body.act-page .act-table-wrap { flex: 1; overflow-x: auto; overflow-y: auto; min-height: 0; }
+    /* 2026-12-24, user: the grid overflowed sideways by a little -- the space inside each column is squeezed so it fits (!important
+       because the cells carry their own padding in actionable.js). */
+    #actGrid th[data-col]:not([data-col="bulk"]), #actGrid td[data-col]:not([data-col="bulk"]) { padding-left: 3px !important; padding-right: 3px !important; }
 
     /* Side panels REMOVED (2026-09-01, user request: "remove the side
        panel from actionable screen altogether") -- .act-side/.sp-panel/
@@ -1005,6 +1009,8 @@
     :is(#rowActPop, #fcForm) .rap-callbox { margin: 0 0 10px; padding: 8px 10px 14px; background: #f8fafc; border-left-width: 4px; border-radius: 10px; }
     :is(#rowActPop, #fcForm) .rap-call { font-size: 15px; line-height: 1.35; text-align: left; }
     :is(#rowActPop, #fcForm) #rapAsk { min-height: 1.3em; text-align: center; }
+    :is(#rowActPop, #fcForm) .rap-acted { min-height: 18px; margin-top: 2px; text-align: center; }
+    :is(#rowActPop, #fcForm) .rap-acted .action-tag { margin-top: 0 !important; font-size: 12px !important; line-height: 18px; white-space: normal !important; }
     :is(#rowActPop, #fcForm) .rap-head { min-height: 32px; line-height: 32px; white-space: nowrap; }
     :is(#rowActPop, #fcForm) .rap-head.tight { font-size: 13px; }
     :is(#rowActPop, #fcForm) .rap-n { display: inline-block; min-width: 3.4em; margin-left: 6px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -1090,6 +1096,9 @@
     .pb-name { font-weight: 700; color: #334155; white-space: nowrap; }
     .pb-note { text-align: right; }
     .pb-note strong { color: #334155; }
+    .pb-below { margin-top: 3px; text-align: left; font-size: 11px; color: #64748b; }
+    .pb-cash { white-space: nowrap; cursor: help; }
+    .pb-cash.pb-short { color: #b91c1c; font-weight: 700; }
     .pb-wrap { position: relative; padding-top: 10px; }
     .pb-bar { position: relative; height: 8px; background: #e2e8f0; border-radius: 4px; }
     .pb-bar.pb-thin { height: 6px; }
@@ -1625,7 +1634,7 @@
               <th data-col="amt" class="num sortable" data-key="_amt" data-type="num" data-label="Held/Act$" title="Top: the suggested amount for this account, level with the Action button. Below: $ you hold, then this stock's Min / Max / Unit. Amounts are blank until an account applies, because they depend on the account. Hover a cell for what every call would buy or sell." style="width:80px;min-width:80px;">Held/Act$</th>
               <th data-col="apl" class="sortable" data-key="_a_plan" data-type="num" data-filter-key="_a_plan_kind" data-filter-type="str" data-label="Room / Plan" title="What remains (plan less held) in the asset class (or cash) and sector, and up to this stock's own maximum. This stock's line says what to do in this row's account: Sell (planned sale), Buy (your planned buy, as far as it fits), Can buy (not planned) or No buy. Bold room = what limits the buy. Sorts by that amount. Without an active Builder plan: this stock's own Min / Max and the words no plan." style="width:240px;min-width:240px;text-align:center;">Room / Plan</th>
               <th data-col="macro" class="sortable" data-key="macronet" data-type="num" data-filter-key="macro_action" data-filter-type="str" title="MACRO regime stance: MacroNet of sector+asset+style factors under current+next month/quarter quads → SA/STM/HOLD/BS/BM. Hover for breakdown." style="width:64px;min-width:64px;">MACRO</th>
-              <th data-col="pvv" class="sortable" data-key="_pvv_rank" data-type="num" data-filter-key="pvv_decision" data-filter-type="str" title="PVV: Price/Volume/Volatility ROC signal in 4 time buckets (Today/5d/3w/3m), consolidated into one decision. Informational only — not part of consolidated_action. Hover for per-bucket detail." style="width:90px;min-width:90px;">PVV</th>
+              <th data-col="pvv" class="sortable" data-key="_pvv_rank" data-type="num" data-filter-key="pvv_decision" data-filter-type="str" title="PVV: Price/Volume/Volatility ROC signal in 4 time buckets (Today/5d/3w/3m), consolidated into one decision. Informational only — not part of consolidated_action. Hover for per-bucket detail." style="width:100px;min-width:100px;">PVV</th>
               <th data-col="live" class="sortable" data-key="_live_rank" data-type="num" title="LIVE: how today's price compares with last night's plan lines (trim, dip-buy, buy-back, over-max). Sorted by tier first: required, consider, buy idea, info. Informational only; never changes the Final Call. Hover for sizes per account." style="width:90px;min-width:90px;">LIVE</th>
               <th data-col="plan" class="sortable" data-key="_plan_rank" data-type="num" data-filter-key="_plan_state" data-filter-type="str" data-label="Plan" title="What your active Builder plan says about the stock, per account: a planned pick or buy-one-of group, a sell (its class is above the plan), or Sorted: sell, buy one of, buy. Information only; never changes the Final Call." style="width:150px;min-width:150px;">Plan</th>
               <th data-col="rr" class="sortable" data-key="_rrPos" data-type="num" title="Risk Range position: where the last price sits between LRR (Low, left) and TRR (Top, right), 0-100%. Sort ascending to bring rows near LRR to the top, descending for rows near TRR." style="width:52px;min-width:52px;">RR</th>
@@ -1878,10 +1887,10 @@
   <script src="/static/technical_graphs.js?v=20261127a"></script>
   <script src="/static/actionable_pops.js?v=20261224i"></script>
   <script src="/static/actionable_layout.js?v=20261217d"></script>
-  <script src="/static/position_bars.js?v=20261222d"></script>
+  <script src="/static/position_bars.js?v=20261224a"></script>
   <script src="/static/done_glance.js?v=20261224l"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261224zl"></script>
+  <script src="/static/actionable.js?v=20261224zr"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261223a" defer></script>
   <script src="/static/today_strip.js?v=20261223b" defer></script>

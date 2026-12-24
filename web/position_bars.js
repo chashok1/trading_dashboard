@@ -19,8 +19,8 @@ function positionBarsHtml(o) {
   const seg = (from, to, cls, scale) => to - from > 0
     ? '<i class="' + cls + '" style="left:' + (from / scale * 100).toFixed(2) + '%;width:' + ((to - from) / scale * 100).toFixed(2) + '%"></i>' : '';
   const tick = (at, cls, scale) => '<b class="pb-tick ' + cls + '" style="left:' + (at / scale * 100).toFixed(2) + '%"></b>';
-  const row = (title, note, bar, under, tone) => '<div class="pb-row ' + tone + '"><div class="pb-head"><span class="pb-name">' + esc(title)
-    + '</span><span class="pb-note">' + note + '</span></div>' + bar + (under || '') + '</div>';
+  const row = (title, right, bar, under, tone) => '<div class="pb-row ' + tone + '"><div class="pb-head"><span class="pb-name">' + esc(title)
+    + '</span>' + right + '</div>' + bar + (under || '') + '</div>';
 
   // ---- this stock ----
   const tone = mx > 0 && after > mx + 0.5 ? 'pb-over' : mn > 0 && after < mn - 0.5 && after > 0 ? 'pb-low' : 'pb-ok';
@@ -46,7 +46,7 @@ function positionBarsHtml(o) {
   if (!(mx > 0)) under = '<div class="pb-sub">No Min / Max for this stock</div>';
   else if ((mx - mn) / scale < 0.18) under = '<div class="pb-sub">Min ' + usd(mn) + ' · Max ' + usd(mx) + '</div>';
   else under = '<div class="pb-labels">' + (mn > 0 ? lbl(mn, 'Min ' + usd(mn)) : '') + lbl(mx, 'Max ' + usd(mx)) + '</div>';
-  let html = row(unit > 0 ? 'Unit ' + usd(unit) : 'This stock', state + planText, stockBar, under, tone);
+  let html = row(unit > 0 ? 'Unit ' + usd(unit) : 'This stock', '<span class="pb-note">' + state + planText + '</span>', stockBar, under, tone);
 
   // ---- sector and asset class ----
   if (!d) return '<div class="pb">' + html + '<div class="pb-sub">Loading sector and asset class…</div></div>';
@@ -57,7 +57,7 @@ function positionBarsHtml(o) {
   const doneBuy = Number(x && x.done_buy) || 0;      // marked Done today: not in the positions file yet, so it still uses room
   const change = buy ? amt : -amt;
   const free = l => (l.kind === 'cash' ? l.plan : l.plan - l.held) - (l.planned || 0) - doneBuy - change;
-  const level = l => {
+  const level = (l, right) => {
     const used = l.held + doneBuy, other = l.planned || 0, left = free(l);
     const base = buy ? used : Math.max(0, used - amt), top = buy ? used + amt : used;
     const sc = Math.max(l.plan, top + other, 1) * 1.02;
@@ -70,18 +70,21 @@ function positionBarsHtml(o) {
       'Solid colour: green = within target, red = over']);
     const bar = '<div class="pb-wrap"' + levelTip + '><div class="pb-bar pb-thin">' + seg(0, base, 'pb-held', sc) + seg(base, top, buy ? 'pb-add' : 'pb-cut', sc)
       + seg(top, top + other, 'pb-other', sc) + tick(l.plan, 'pb-max', sc) + '</div></div>';
-    return row(l.name, note, bar, '', left < 0 ? 'pb-over' : 'pb-ok');
+    // 2026-12-24, user: name (and cash) above the bar, the figures under it
+    return row(l.name, right, bar, '<div class="pb-note pb-below">' + note + '</div>', left < 0 ? 'pb-over' : 'pb-ok');
   };
-  if (sector) html += level(sector);
-  if (cls) html += level(cls);
-  if (!cls && !sector) html += '<div class="pb-sub">No sector / asset class figures for this stock in ' + esc(o.acct) + '.</div>';
-  // cash: always a plain line. Another limit (style, beta, Quad) only when it is tighter than the two bars shown.
+  // cash: always shown, at the right of the last bar's title line (2026-12-24, user); short of cash reads red.
   const cash = find('cash');
+  let cashNote = '';
   if (cash) {
     const left = free(cash);
-    html += '<div class="' + (left < 0 ? 'pb-warn' : 'pb-sub') + '" title="' + esc('• Cash your plan lets you use in this account\n• After the buys planned for your other stocks, and this trade') + '">'
-      + (left < 0 ? 'Short of cash by ' + usd(-left) : 'Free cash: ' + usd(left)) + '</div>';
+    cashNote = '<span class="pb-cash' + (left < 0 ? ' pb-short' : '') + '" title="' + esc('• Cash your plan lets you use in this account\n• After the buys planned for your other stocks, and this trade') + '">'
+      + (left < 0 ? 'Short of cash by ' + usd(-left) : 'Free cash: ' + usd(left)) + '</span>';
   }
+  if (sector) html += level(sector, cls ? '' : cashNote);
+  if (cls) html += level(cls, cashNote);
+  if (!cls && !sector) html += '<div class="pb-sub">No sector / asset class figures for this stock in ' + esc(o.acct) + '.</div>' + (cashNote ? '<div class="pb-sub">' + cashNote + '</div>' : '');
+  // Another limit (style, beta, Quad) only when it is tighter than the two bars shown.
   const shown = Math.min(...[cls, sector].filter(Boolean).map(free), Infinity);
   const tight = levels.filter(l => l !== cls && l !== sector && l !== cash).sort((a, b) => free(a) - free(b))[0];
   if (tight && free(tight) < shown && (cls || sector)) {

@@ -1212,8 +1212,11 @@ Display only: no call or amount depends on it.
   buy (or sell) ends. Green in range, amber below Min, red over Max. Replaced the "Min / Max / Unit" text line.
 - **Sector, asset class**: held + this trade + other stocks' planned buys, against the plan target; "free" is what is
   left after all of those. Source: `levels` in `GET /api/builder/acct-room`. Sector shows only if the plan sets it.
-- "Free cash: $X" (or "Short of cash by $X") is always shown under the bars. A tighter style / beta / Quad limit is
-  named in one warning line.
+- "Free cash: $X" (or "Short of cash by $X", red) sits on the right of the class bar's title line (2026-12-24); each
+  sector / class bar has its name above and its figures under it. A tighter style / beta / Quad limit is named in one
+  warning line.
+- Also on the card (2026-12-24): the grid's purple Bought / Sold / Done line for the card's account, under the call (the
+  grey "last bought / last sold" line then leaves that date out); the grid's ★ / 📌 marks beside the symbol.
 - No sector / class bars when the account has no active plan, or the stock has no acct-room row
   (not held, not planned, no Buy call).
 

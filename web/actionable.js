@@ -1956,13 +1956,14 @@ function _isPrefSymbol(r) {
   return !!(r.tos_symbol && state.prefBuys && state.prefBuys.has(r.tos_symbol.toUpperCase()));
 }
 // 2026-12-20: small marks beside the symbol: ★ Preferred buy (a Hedgeye list is bullish on it), 📌 pinned (your own list).
-function _listBadgesHtml(r) {
+function _listBadgesHtml(r, beside) {   // beside: next to the symbol on the Done / Focus card; else under it in the grid
   const pref = _isPrefSymbol(r), mine = _isMySymbol(r);
   if (!pref && !mine) return '';
-  return '<div style="font-size:10px;line-height:1.1;white-space:nowrap;">'
+  const tag = beside ? 'span' : 'div';
+  return '<' + tag + ' style="' + (beside ? 'font-size:11px;margin-left:5px;vertical-align:middle;' : 'font-size:10px;') + 'line-height:1.1;white-space:nowrap;">'
     + (pref ? '<span title="Preferred buy: on your starred list (a Hedgeye list is bullish on it)" style="color:#b7791f;">&#9733;</span>' : '')
     + (mine ? '<span title="Pinned: on your own My list (stays until you remove it)">&#128204;</span>' : '')
-    + '</div>';
+    + '</' + tag + '>';
 }
 // A buy that passes the shared tests but not the stricter ones (used by the sort priority).
 function _isTradeModeDiffBuy(r) {
@@ -4095,15 +4096,17 @@ const _PVV_PLAIN = {
   STRONG_BEAR: 'Strong selling', MILD_BEAR: 'Mild selling', DRIFT: 'Quiet drift', BEAR_LEAN: 'Weak selling, nerves up',
   NEUTRAL: 'Price flat',
 };
-function _pvvPlainHtml(r) {
+function _pvvPlainHtml(r, beside) {   // beside: on the same line as the signal (the grid); else under it (the popup)
   const sig = ((r.pvv_detail || {}).today || {}).sig, t = _PVV_PLAIN[sig];
   if (!t) return '';
-  return `<div style="font-size:9px;line-height:1.2;color:#64748b;margin-top:2px;cursor:help;" data-pvvpop="${escapeHtml(r.tos_symbol || '')}">${t}</div>`;
+  return `<div style="font-size:9px;line-height:1.2;color:#64748b;${beside ? '' : 'margin-top:2px;'}cursor:help;" data-pvvpop="${escapeHtml(r.tos_symbol || '')}">${t}</div>`;
 }
+// 2026-12-24, user: the signal and the price words side by side; they wrap only if the column has no room
+const _pvvTopHtml = (badge, r) => '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 3px;">' + badge + _pvvPlainHtml(r, true) + '</div>';
 function _pvvCellHtml(r) {
   const decision = r.pvv_decision;
   if (!decision || decision === 'NO_ACTION') {
-    return `<span style="color:#cbd5e1;font-size:10px;" data-pvvpop="${escapeHtml(r.tos_symbol || '')}">—</span>` + _pvvPlainHtml(r) + _fadingVolHtml(r);
+    return _pvvTopHtml(`<span style="color:#cbd5e1;font-size:10px;" data-pvvpop="${escapeHtml(r.tos_symbol || '')}">—</span>`, r) + _fadingVolHtml(r);
   }
   const cls = _PVV_CLASS[decision] || 'act-neutral-fill';
   // 2026-09-02, user: "remove _ from actions" -- any decision code not
@@ -4111,8 +4114,8 @@ function _pvvCellHtml(r) {
   // code; strip underscores from THAT fallback so it never shows raw
   // "BUY_DIP" on the badge, present or future.
   const label = _PVV_LABEL[decision] || decision.replace(/_/g, ' ');
-  return `<span class="act-badge ${cls}" data-pvvpop="${escapeHtml(r.tos_symbol)}" `
-       + `style="font-size:10px;padding:1px 5px;cursor:help;">${escapeHtml(label)}</span>` + _pvvPlainHtml(r) + _fadingVolHtml(r);
+  return _pvvTopHtml(`<span class="act-badge ${cls}" data-pvvpop="${escapeHtml(r.tos_symbol)}" `
+       + `style="font-size:10px;padding:1px 5px;cursor:help;">${escapeHtml(label)}</span>`, r) + _fadingVolHtml(r);
 }
 // ── TASK_153: LIVE column + "Today's actions" panel ───────────────────────
 // Data = GET /api/actionable/live (etl/derive_live_advice.py): the latest saved
@@ -6143,6 +6146,18 @@ function _todoParts(r, acct) {
   return { main, today: l && (!amt || l.side !== fc.side) ? _todayText(l) : '' };
 }
 function _commaAmt(v) { return v > 0 ? Math.round(v).toLocaleString('en-US') : ''; }
+// 2026-12-24, user: the grid's purple line (Bought / Sold / Done today) on the card too, for the account on the card
+function _cardActedHtml(row, acct) {
+  const list = row.done_accounts || [], ai = row._actionInfo;
+  const elsewhere = row.done_today && list.length && !list.includes('*') && !list.includes(acct);
+  if (elsewhere && ai && ai.doneOnly) return '';      // that Done belongs to another account
+  if (acct) row._ctxAcct = acct;
+  try {
+    const html = _actionTagHtml(row);
+    return html.includes('action-tag-ctx') ? '' : html;      // the grey "Bought <date>" note is already under "last bought"
+  } finally { delete row._ctxAcct; }
+}
+
 // 2026-12-17, user: one card for the grid's Done button and Focus; this fills the card's fields.
 function _openRowActPopup(sym, rowAcct, onDone, host) {
   const row = state.allRows.find(r => r.tos_symbol === sym);
@@ -6209,7 +6224,10 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   };
   const whyLines = acct => {
     const l = todayLine(acct), d = v => { const p = String(v || '').split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : ''; };
-    const dates = [row.last_bought_date ? 'last bought ' + d(row.last_bought_date) : '', row.last_sold_date ? 'last sold ' + d(row.last_sold_date) : ''].filter(Boolean).join(' \u00b7 ');
+    // 2026-12-24, user: a date the purple line above already says ("Bought more 12/23") is not repeated here
+    const ai = row._actionInfo, told = ai && !ai.doneOnly && _cardActedHtml(row, acct).includes(fmtMD(ai.date)) ? ai.date : '';
+    const dates = [row.last_bought_date && row.last_bought_date !== told ? 'last bought ' + d(row.last_bought_date) : '',
+      row.last_sold_date && row.last_sold_date !== told ? 'last sold ' + d(row.last_sold_date) : ''].filter(Boolean).join(' \u00b7 ');
     const line = (k, v) => v ? '<div><span>' + escapeHtml(k) + '</span> ' + escapeHtml(v) + '</div>' : '';
     return (l && l.reason ? line(l.side === 'sell' ? "Today's sell:" : "Today's buy:", l.reason) : '')
       + (dates ? '<div class="rap-dates">' + escapeHtml(dates) + '</div>' : '');
@@ -6301,7 +6319,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const listWord = '';      // 2026-12-15, user: the "List: ADD" line is gone
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
   host.innerHTML = '<div class="rap-inline">' + listWord
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div>' + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapActed" class="rap-acted"></div>' + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
     + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until<br>call changes</span><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to<br>recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + escapeHtml(a) + (heldQty(a) > 0 ? ' · holds ' + Math.round(heldQty(a)).toLocaleString() + ' sh' : '') + '</option>').join('') + '</select>'))
@@ -6374,6 +6392,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     // 2026-12-22, user: the stripes take the colour of the action picked on the card (custom / to-Max ones use Buy More / Sell Some)
     el.style.setProperty('--pb-act', _actColor({ CBUY: 'BM', BTX: 'BM', BU: 'BM', BHU: 'BS', CSELL: 'SS', TTX: 'SS', SU: 'SS', SHU: 'SS' }[actSel.value] || actSel.value));
     _renderFocusHead(row, acct);
+    const actedEl = document.getElementById('rapActed');
+    if (actedEl) actedEl.innerHTML = _cardActedHtml(row, acct);
     const warnEl = document.getElementById('rapDone');
     const warn = doneBefore(acct, sideOf(actSel.value));
     if (warnEl) {
@@ -7048,7 +7068,7 @@ function _renderFocusHead(r, account) {
   const day = _focusHeadBox('fc-day', plTxt, plAttr, px > 0 ? 'Stk ' + fmtUsd(px) : '',
     pc == null || !isFinite(pc) ? '' : '<span style="font-weight:700;color:' + (pc > 0 ? '#15803d' : pc < 0 ? '#b91c1c' : '#64748b') + '">'
       + (pc > 0 ? '+' : '') + pc.toFixed(2) + '%</span>');                        // 2026-12-23, user: the day's change in green / red
-  el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + '</span>' + holding + day + '</span>';
+  el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + _listBadgesHtml(r, true) + '</span>' + holding + day + '</span>';
   const head = el.firstElementChild;
   if (Array.from(head.querySelectorAll('.fc-box')).some(b => b.scrollWidth > b.clientWidth)) head.classList.add('tight');   // a number past the fixed box: smaller, same card
 }
