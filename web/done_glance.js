@@ -53,6 +53,9 @@ function doneGlance(row, side) {
     all.filter(s => ['REMOVE', 'REDUCE'].includes(String(s.action).toUpperCase())).forEach(s => watch.push(_glCut(s)));
     if (tech && tech.text === 'SELL SOME') watch.push('Technical says Sell Some');
   }
+  // the risk range against the call, as the popup's Signs line counts it: 5 days or more (2026-12-24, user)
+  const run = row.signs && (buying ? row.signs.high : selling ? row.signs.low : null);
+  if (run && run.days >= 5) watch.push((buying ? 'Lower high ' : 'Higher low ') + run.days + (run.capped ? '+' : '') + ' days');
   const t = row.signs && row.signs.trend;
   if (selling && t && t.cross === 'up' && t.ago === 0) watch.push('Crossed above Trend today');
   const ed = row.earnings_days == null ? null : Math.round(Number(row.earnings_days));
@@ -67,8 +70,8 @@ function doneGlanceHtml(row, side) {
   const g = doneGlance(row, side);
   const tip = lines => ' title="' + esc(lines.map(t => '• ' + t).join('\n')) + '"';
   const watchTip = tip(['Only what argues against the call',
-    'Buys: RSI overbought, MACD falling, IV high, below the 20 / 50 / 200-day average, up on fading or very heavy volume, HV spike',
-    'Sells: RSI oversold, MACD rising, IV low, crossed above Trend today',
+    'Buys: RSI overbought, MACD falling, IV high, below the 20 / 50 / 200-day average, up on fading or very heavy volume, HV spike, lower high 5 days or more',
+    'Sells: RSI oversold, MACD rising, IV low, higher low 5 days or more, crossed above Trend today',
     'Buys and holds: a list dropped or cut it, Technical says Sell Some',
     'Holds: RSI overbought or oversold', 'All: earnings within 7 days', 'Information only: the call does not change']);
   // 2026-12-24, user: the box keeps three lines, filled or not
