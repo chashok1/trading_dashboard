@@ -2926,8 +2926,9 @@ function _buildActionPopHtmlV2(row) {
     // price / shares / earnings lines (.actpop-ctrl-c), not the whole header.
     // %CHG and Supp/Opp stay at the left, next to the symbol block; the rest are pushed to the
     // right edge by margin-left:auto on the first one present (2026-10-02, user).
-    + `<div class="actpop-ctrl-c">${_chgCandleControlsHtml(row, 0, false)}</div>`
-    + _ctrlC(tug.conviction)
+    // 2026-12-24, user: %CHG at the left, Supp / Opp under it
+    + `<div style="display:flex;flex-direction:column;align-items:center;align-self:flex-start;gap:18px;margin:38px auto 0 36px;">`
+    + `${_chgCandleControlsHtml(row, 0, false)}${tug.conviction || ''}</div>`
     + (_lvlHtml ? _lvlHtml : _ctrlC(_tdtnHtml))
     + _ctrlC(_rrHtml)
     + _ctrlC(_actpopSectorEtfHtml(row))     // 2026-12-24, user: sector ETF beside the stock's range bar
