@@ -77,6 +77,9 @@ function doneGlance(row, side) {
     if (row.vs_hv_spiked) watch.push('HV spike' + (row.vs_hv_spike_ago != null ? ' ' + row.vs_hv_spike_ago + 'd' : ''));
   }
   if (!selling) {
+    // 2026-12-25, user: the opposite of 'Up on very heavy volume', on buys and holds
+    const vol = _glNum(row.rvol);
+    if (vol != null && vol >= _glSetting('vlmRvolAvoidThreshold', 1.5) && Number(row.pct_change) < 0) watch.push('Down on very heavy volume');
     if (typeof _heavySelling === 'function' && _heavySelling(row)) watch.push(_HEAVY_SELL_TEXT);
     all.filter(s => ['REMOVE', 'REDUCE'].includes(String(s.action).toUpperCase())).forEach(s => watch.push(_glCut(s)));
     if (tech && tech.text === 'SELL SOME') watch.push('Technical says Sell Some');
@@ -106,6 +109,7 @@ function doneGlanceHtml(row, side) {
   const watchTip = tip(['What argues against the call',
     'Buys and holds, good news: strong and still moving up = above both lines, upper part of the range, bands going up, up today, not overbought, no Technical signal',
     'Buys: RSI overbought, MACD falling, IV high, below the 20 / 50 / 200-day average, up on fading or very heavy volume, HV spike, lower high 5 days or more, IV spike (not after a sharp price drop), IV 10% or more below HV (little protection)',
+    'Buys and holds: down today on very heavy volume',
     'Buys and holds: heavy-selling day = the last unusually heavy volume day was a sharp price drop',
     'All, grey note: at the 3-month high or low (within 2%, or beyond)',
     'Sells: RSI oversold, MACD rising, IV low, higher low 5 days or more, crossed above Trend today',
