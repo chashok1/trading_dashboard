@@ -193,25 +193,10 @@ class TestMacroAreasJs:
     # the API returns, with no hardcoded 'VIX' string or `vixVal` variable
     # (confirmed 0 matches). Cat B — generalized, not renamed.
 
-    def test_sectors_row_renders_leaders(self):
-        """The sectors panel must render a full ranked per-sector list.
-
-        REWRITTEN (TASK_112, 2026-07-04): `railSectorsRow()` was renamed
-        `renderSectorsPanel()`, the summary-line class changed from
-        `.msr-sec-line` to `.msr-sec-subrow` (see test_msr_sec_line_defined
-        in TestStylesCss, also rewritten), and the "leaders" concept itself
-        was replaced by an always-visible, fully-ranked per-sector list
-        (`sectors.all`) rather than a separate leaders-only summary line —
-        leadership is conveyed by rank position in that list, with
-        "Laggards"/"Rotate in" as explicit call-out subrows instead. Assert
-        the current rendering (the ranked list + subrows), not the retired
-        'leaders' summary concept.
-        """
+    def test_sectors_panel_shows_weak_sectors(self):
+        """2026-12-24, user: the sectors panel is only the weak sectors line."""
         body = _func_body(self.src, 'renderSectorsPanel')
-        assert 'sectors.all' in body, \
-            "renderSectorsPanel() must render the full ranked per-sector list (sectors.all)"
-        assert 'msr-sec-subrow' in body, \
-            "renderSectorsPanel() must use .msr-sec-subrow for the Laggards/Rotate-in summary"
+        assert 'msr-sec-subrow' in body and 'Weak sectors' in body
 
     def test_sectors_row_renders_laggards(self):
         """renderSectorsPanel() must render laggards in the summary line.
