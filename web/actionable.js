@@ -1261,8 +1261,8 @@ function _legendHtml() {
         ACTION badge, AMT$, or confidence — a position already AT or OVER its Max is a hard limit instead,
         capped straight to HOLD (unaffected by this pill).</div>
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Confidence flag</div>
-      ${row('Low', 'LOW CONF — the only sell evidence is a rule with a demonstrated negative historical edge (v_unproven_sell_rules) or a sell from a source with no measured edge (ref_settings.lowconf_sell_sources: SSS/RR/ETF); consolidated_action is unchanged, this is a confidence flag')}
-      ${row('UNPROVEN SELL', 'TASK_141: when ref_settings.unproven_sell_mode=\'suppress\' (default \'annotate\', usually OFF), a LOW CONF-only sell can no longer win the row — suppressed_reason shows "UNPROVEN SELL" and the drilldown still shows the suppressed action + rule ids')}
+      ${row('Low', 'LOW CONF — the only sell evidence is a sell from a source with no measured edge (SSS / RR / ETF). The Action is unchanged; it is only a caution flag.')}
+      ${row('UNPROVEN SELL', 'TASK_141: when ref_settings.unproven_sell_mode=\'suppress\' (default \'annotate\', usually OFF), a LOW CONF-only sell can no longer win the row — suppressed_reason shows "UNPROVEN SELL" and the drilldown still shows the suppressed action')}
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">STOP pill / chip</div>
       <div style="color:#475569;">A held position that just crossed below its Trade line ("TD STM") or its Trend
         line ("TN SA") — prior 3 days above the line, today below it — red left edge + ▼TD/▼TN pill next to ACTION.
@@ -1284,20 +1284,13 @@ function _legendHtml() {
       ${row('IV', 'IVP (blue) · HV (slate) · IV (dark) glyph; background shade = IV/HV discount')}
       ${row('MACRO', '▲▼ dots = Cur month / Nxt month / Cur quarter direction; sparkline = forward monthly scores')}
       ${row('▼3 / ▲3', 'Symbol: 2 of 3 of MACRO/Sources/Technical agree sell / buy with none opposing. Display-only — no longer drives the default sort.')}
-      <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Default sort (TASK_120/122)</div>
-      <div style="color:#475569;">Credible sells → buys ranked by how many signals agree
-        (Tech+Sources+Macro) → holds. This sort applies inside each part of the table.
-        Tier 1 — credible SELLs on held positions (Sources+Technical both sell, or a source-driven
-        exit), by $ at stake desc. LOW CONF sells rank the same as any other sell (badge only).
-        Tier 2 — BUYs that passed the technical gate, sub-ranked by agreement: 2a = Technical + Sources
-        + MACRO all buy-side, 2b = Technical + one other buy-side with nothing opposing, 2c = Technical
-        ripe only; each sub-tier ordered by dollar-weighted edge desc (sum of the row's fired rules'
-        historical edge_20d, weighted by dollars at stake, log-scaled). Tier 3 — HOLD / mixed /
-        no-action, by dollar-weighted edge desc. Rows with no scored fired rules fall back to Final
-        Call severity, scaled to sit near the middle of the pack.
-        Watchlist — an UNHELD buy whose Technical is not entry-ripe ranks below Tier 3. It is not a New add (it is
-        one of the others listed after them); the WL button shows just these.
-        Bottom — infeasible or suppressed rows sink last regardless of dollars.
+      <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Default sort</div>
+      <div style="color:#475569;">Sells, then buys, then holds. This sort applies inside each part of the table.
+        SELL ALL on a held stock is first, then other held sells, largest $ first.
+        Buys: Buy More, then Buy Some, then Buy To Min.
+        Holds follow by Final Call strength and $ size.
+        An unowned buy whose Technical is not ready ranks below the holds (the WL button shows just these).
+        Rows that cannot be traded, or are suppressed, are last.
         Click a column header to sort by that column instead; Refresh/date-change restores this default.</div>
     </div>`;
 }
