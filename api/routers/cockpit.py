@@ -1041,7 +1041,7 @@ _RETAIL_MIN_DAYS = 10
 
 @router.get("/api/cockpit/retail-sentiment")
 def get_retail_sentiment(days: int = Query(400, ge=30, le=4000), date: Optional[str] = Query(None)):
-    """Retail sentiment panel: daily closes (hist_td) of BUZZ, MEME and GVIP. A symbol is returned once it has at least
+    """Retail sentiment panel: daily closes (hist_td; older days from Yahoo in hist_quote_daily) of BUZZ, MEME and GVIP. A symbol is returned once it has at least
     `_RETAIL_MIN_DAYS` closes, so BUZZ and GVIP appear on their own as their daily TOS exports build up history. Rows start at the first
     day every returned symbol has a close, so the lines are comparable. rows = [date, p1, p2, ...] in `syms` order."""
     from datetime import timedelta as _td
@@ -1054,6 +1054,12 @@ def get_retail_sentiment(days: int = Query(400, ge=30, le=4000), date: Optional[
               AND export_date <= :d AND export_date >= :lo
             ORDER BY export_date, tos_symbol, sequence DESC
         """), {"syms": _RETAIL_SYMS, "d": d, "lo": d - _td(days=days)}).all()
+        # 2026-12-24, user: older closes downloaded from Yahoo, used only for days before our own exports start.
+        older = s.execute(text("""
+            SELECT symbol, obs_date, close FROM hist_quote_daily
+            WHERE source = 'yfinance' AND symbol = ANY(:syms) AND close > 0 AND obs_date <= :d AND obs_date >= :lo
+            ORDER BY symbol, obs_date
+        """), {"syms": _RETAIL_SYMS, "d": d, "lo": d - _td(days=days)}).all()
     by, cnt = {}, {}
     from api._helpers import split_adjust as _split_adjust
     _per = {}
@@ -1062,6 +1068,11 @@ def get_retail_sentiment(days: int = Query(400, ge=30, le=4000), date: Optional[
     for sym, pts in _per.items():   # restate pre-split closes (e.g. MTUM 4-for-1 on 2026-11-05)
         for (dt, _v, _nc), av in zip(pts, _split_adjust(pts)):
             by.setdefault(dt.isoformat(), {})[sym] = av
+            cnt[sym] = cnt.get(sym, 0) + 1
+    first = {sym: min(p[0] for p in pts) for sym, pts in _per.items()}
+    for sym, dt, v in older:
+        if sym not in first or dt < first[sym]:
+            by.setdefault(dt.isoformat(), {})[sym] = float(v)
             cnt[sym] = cnt.get(sym, 0) + 1
     syms = [x for x in _RETAIL_SYMS if cnt.get(x, 0) >= _RETAIL_MIN_DAYS]
     dates = sorted(k for k, v in by.items() if syms and all(x in v for x in syms))
