@@ -3566,7 +3566,7 @@ def _last_oversold(sig) -> str:
 @router.get("/api/cockpit/positives")
 def get_positives(date: Optional[str] = Query(None)):
     """Positives panel (display only). Rows: panic ending (VIX 1M/3M), vol funds buying (higher of realized 1M/3M falling),
-    credit stress easing (HY/BBB/IG spreads), fear draining out (VIX back under 30), S&P at the bottom of its range. Thresholds backtested 2026-11-24."""
+    credit stress easing (HY/BBB/IG spreads), fear draining out (VIX back under 30), S&P at the bottom of its range, 1M realized vol crossing below 3M. Thresholds backtested 2026-11-24."""
     import datetime as _dt
     import pandas as pd
     import numpy as np
@@ -3642,6 +3642,21 @@ def get_positives(date: Optional[str] = Query(None)):
     st = _fwd_stats(list(buying[buying].index), fwd20, START)
     items.append({"key": "vol_funds_buying", "on": state == "buying", "title": "Vol funds are buying", "text": txt,
                   "history": _hist_line(st, 1990, "this buying starting after a quiet month")})
+
+    # 2026-12-24, user: a notice when 1-month realized vol crosses below 3-month. On for the same recent days as the panic row,
+    # while it stays below. Display only.
+    below = (rv1 < rv3) & rv3.notna()
+    crossed = below & (rv1.shift(1) >= rv3.shift(1))
+    ago = _recent(crossed)
+    on_x = bool(below.iloc[-1]) and ago is not None
+    now_x = f"1-month {rv1.iloc[-1]:.1f}%, 3-month {rv3.iloc[-1]:.1f}%."
+    if on_x:
+        when = "today" if ago == 0 else f"{ago} trading day(s) ago"
+        txt = f"The S&P's 1-month swings dropped below its 3-month swings {when}: the market is calming. {now_x}"
+    else:
+        txt = ("Not now. " + ("1-month is already below 3-month, the cross was a while ago. " if below.iloc[-1]
+                              else "1-month is above 3-month. ") + now_x)
+    items.append({"key": "rv_cross_down", "on": on_x, "title": "1M swings crossed below 3M", "text": txt})
 
     # Row 3: fear draining out -- VIX closed back under 30 after being at or above it, and is not bouncing back up.
     # 2026-11-24, user review: it was staying on while VIX ticked up the next day. Backtest (1990+): crosses where VIX rose the next day
