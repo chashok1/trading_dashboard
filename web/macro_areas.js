@@ -699,6 +699,8 @@
     return { move: total, label: kinds.length > 1 ? 'Extended-hours' : kinds[0] === 'PRE' ? 'Pre-market' : 'After-hours' };
   }
   function _signedK(v) {
+    var d = Math.round(v);   // 2026-12-24, user: under $1K show the dollars (+523), not +0.5K
+    if (Math.abs(d) < 1000) return (d > 0 ? '+' : d < 0 ? '-' : '') + Math.abs(d);
     var k = Math.round(v / 100) / 10;
     return (k > 0 ? '+' : k < 0 ? '-' : '') + Math.abs(k).toFixed(1) + 'K';
   }
@@ -706,7 +708,7 @@
     var day = _acctPl[shortName];
     if (day == null || !isFinite(day)) return null;
     var ext = _acctExtMove(shortName), v = ext ? day + ext.move : day;
-    var k = Math.round(v / 100) / 10, cls = k > 0 ? ' up' : k < 0 ? ' dn' : '';
+    var k = Math.round(v), cls = k > 0 ? ' up' : k < 0 ? ' dn' : '';
     var lines = ext
       ? [esc(shortName) + " today's change + " + ext.label.toLowerCase(), "• Day's change: " + _signedK(day),
          '• ' + ext.label + ' move: ' + _signedK(ext.move), '• Total: ' + _signedK(v), '• Deposits and withdrawals left out']
