@@ -11,9 +11,9 @@
   if (window.location.pathname.replace(/\/+$/, '') !== '') return;
 
   var KEY = 'dashPanelCollapsed';
-  var DEFAULT_COLLAPSED = ['marketWindowBand'];   // collapsed on first load each day (2026-12-09, user-directed)
+  var DEFAULT_COLLAPSED = [];   // panels collapsed on first load each day
   var NAMES = {
-    riskDialBand: 'Risk Dial', marketWindowBand: 'How careful', heMktSituationPanel: 'MKT SIT', earningsBand: 'Earnings', quadCardsPanel: 'Quads', quadSmallPanel: 'Quad windows',
+    riskDialBand: 'Risk Dial', heMktSituationPanel: 'MKT SIT', earningsBand: 'Earnings', quadCardsPanel: 'Quads', quadSmallPanel: 'Quad windows',
     yieldCurveBand: 'Yield curve', moveVixBand: 'Volatility', creditBand: 'Credit', momentumBand: 'Momentum', retailBand: 'Retail sentiment', joblessBand: 'Jobless claims',crossAssetPanel: 'Cross-Asset', dashNotesBand: 'Notes', housekeepingBand: 'Housekeeping',
     macroCorrBand: '$ Corln', macroSectorsBand: 'Sectors', headwindBand: 'Headwind areas', spxRvBand: 'SPX realized vol',
     heInflPanel: 'INFL', quadOutlookSection: 'Quad Outlook', indicatorBand: 'E.IND'

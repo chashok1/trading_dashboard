@@ -345,7 +345,7 @@ def build_context(session: Session, as_of_date: date, extra: dict) -> dict:
     from etl.derive import get_anchor_date
     is_latest = as_of_date >= (get_anchor_date(session) or as_of_date)
     gamma_row = session.execute(text(
-        "SELECT gamma_throttle, rvol_10day, spx_flip_line, snapshot_date FROM hist_msr "
+        "SELECT gamma_throttle, rvol_10day, spx_flip_line, snapshot_date, flow_light FROM hist_msr "
         + ("" if is_latest else "WHERE snapshot_date <= :d ") + "ORDER BY snapshot_date DESC LIMIT 1"
     ), {"d": as_of_date}).first()
     # 2026-10-21 -- the hand-entered SPX flip line is a same-day level; a stale one (older than the as-of date) is ignored.
@@ -354,6 +354,7 @@ def build_context(session: Session, as_of_date: date, extra: dict) -> dict:
                 if gamma_row and gamma_row[2] is not None and gamma_row[3] >= as_of_date else None)
     gamma_throttle = float(gamma_row[0]) if gamma_row and gamma_row[0] is not None else None
     rvol_10day = float(gamma_row[1]) if gamma_row and gamma_row[1] is not None else None
+    flow_light = gamma_row[4] if gamma_row else None
 
     # 2026-08-14 -- USD's rolling 30d correlation vs gold/SPX (drv_usd_
     # correlation, already computed for the Dollar Correlation panel) --
@@ -447,6 +448,7 @@ def build_context(session: Session, as_of_date: date, extra: dict) -> dict:
         "levels": levels_by_sym,
         "gamma_throttle": gamma_throttle,
         "rvol_10day": rvol_10day,
+        "flow_light": flow_light,
         "spx_flip": spx_flip,
         "rv_hist": rv_hist,
         "vix9d": vix9d,
@@ -1295,17 +1297,39 @@ def _spx_below_flip(ctx) -> bool:
 # 2026-12-24, user: the gamma gauge's points follow how negative the throttle is. Below GAMMA_FULL = all of the row's
 # points; below market_window.DEEP_GAMMA (-5) = half; between that and zero = shown as a warning, no points. SPX below
 # the flip line counts at least half.
+# 2026-12-25, user: with Bearish fund flows the same two steps take 2 and 3 points instead of 1 and 2 (row weight 2).
+# The row still counts as its own weight in the total.
+GAMMA_BEARISH_SHARE = {0.0: 0.0, 0.5: 1.0, 1.0: 1.5}
 GAMMA_FULL = -15.0
 
 
 def _gamma_share(ctx) -> float:
     v = ctx.get("gamma_throttle")
     share = 0.0 if v is None else 1.0 if v < GAMMA_FULL else 0.5 if v < DEEP_GAMMA else 0.0
-    return max(share, 0.5) if _spx_below_flip(ctx) else share
+    if _spx_below_flip(ctx):
+        share = max(share, 0.5)
+    return GAMMA_BEARISH_SHARE[share] if ctx.get("flow_light") == "Bearish" else share
+
+
+# 2026-12-25, user: weak week on top of negative gamma adds 3 / 2 / 1 points (row weight 3) by fund flows.
+def _weak_week_share(ctx) -> float:
+    return {"Bearish": 1.0, "Bullish": 1 / 3}.get(ctx.get("flow_light"), 2 / 3)
 
 
 # gauge_key -> share of the row's points to apply while it is fired
-FIRED_SHARE = {"gamma_negative": _gamma_share}
+FIRED_SHARE = {"gamma_negative": _gamma_share, "weak_week_gamma": _weak_week_share}
+
+
+def _g_weak_week_gamma(ctx):
+    """Week after monthly expiry while the gamma gauge takes points (throttle below -5 or SPX below the flip line)."""
+    view = ctx.get("window_view")
+    if not view or (ctx.get("gamma_throttle") is None and not _spx_below_flip(ctx)):
+        return None, None, "market window or gamma unavailable"
+    weak = "WINDOW_OF_WEAKNESS" in view["tags"]
+    fired = weak and _gamma_share(ctx) > 0
+    detail = (f"{view['date']:%a %b %d} {'is' if weak else 'is not'} in a weak week, "
+              f"fund flows {ctx.get('flow_light') or 'unknown'}")
+    return fired, None, detail
 
 
 def _g_gamma_negative(ctx):
@@ -1776,6 +1800,36 @@ def _g_gamma_flow_danger(ctx):
 
 
 GAUGES.append(("gamma_flow_danger", _g_gamma_flow_danger))
+GAUGES.append(("weak_week_gamma", _g_weak_week_gamma))
+
+
+def _g_spx_jumpy(ctx):
+    """2026-12-25, user: the "How careful" box's "jumpy lately" reading, shown on the dial as a warning. Weight 0."""
+    inp = (ctx.get("window_view") or {}).get("inputs") or {}
+    if inp.get("jumpy") is None:
+        return None, None, "not enough S&P history"
+    detail = (f"The S&P's last 10 days swung more than on {inp['rv_rank']:.0f}% of days in the past year "
+              f"(warns from {inp['jumpy_cut']:.0f}%)")
+    return inp["jumpy"], round(inp["rv_rank"], 0), detail
+
+
+GAUGES.append(("spx_jumpy", _g_spx_jumpy))
+
+
+def _g_year_down_december(ctx):
+    """2026-12-25, user: in December of a year that was down, big falls have been far more common (S&P 1928-2025)."""
+    view = ctx.get("window_view")
+    if not view:
+        return None, None, "market window unavailable"
+    flag = next((f for f in view["inputs"]["flags"] if f["flag"] in ("YTD_UP", "YTD_DOWN")), None)
+    if view["date"].month != 12:
+        return False, None, "counts only in December"
+    if flag is None:
+        return None, None, "year-to-date S&P change unavailable"
+    return flag["flag"] == "YTD_DOWN", flag["pct"], f"December: {flag['text'].lower()}"
+
+
+GAUGES.append(("year_down_december", _g_year_down_december))
 
 
 def _g_vix_falling_fast(ctx):
@@ -1787,6 +1841,17 @@ def _g_vix_falling_fast(ctx):
 
 
 GAUGES.append(("vix_falling_fast", _g_vix_falling_fast))
+
+
+def _g_vix_rising_today(ctx):
+    """2026-12-25, user: the live counterpart of vix_falling_fast (the "How careful" box's "VIX today" line). Weight 0."""
+    v = ctx.get("vix_live")
+    if not v:
+        return None, None, "no VIX price from today's session"
+    return v["rising_fast"], round(v["chg_pct"], 2), v["text"]
+
+
+GAUGES.append(("vix_rising_today", _g_vix_rising_today))
 
 
 def load_sectors_live(session: Session, as_of_date: date) -> Optional[dict]:
@@ -1846,7 +1911,7 @@ def compute_budget(gauges_fired: list[dict]) -> dict:
         evaluable_weight += float(g.get("max_weight", weight) or 0)
         if g["fired"]:
             fired_weight += weight
-    risk_budget = (round(100 * (1 - fired_weight / evaluable_weight))
+    risk_budget = (max(0, round(100 * (1 - fired_weight / evaluable_weight)))
                    if evaluable_weight > 0 else None)
     if risk_budget is not None and any(g.get("fired") and g.get("key") in CAUTION_CAP_GAUGES for g in gauges_fired):
         risk_budget = min(risk_budget, CAUTION_CAP)

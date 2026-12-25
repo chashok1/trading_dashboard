@@ -180,8 +180,7 @@ def evaluate(tags: list, gamma: Optional[str], jumpy: Optional[bool], vix_zone: 
     pts = []
     if gamma == "negative":
         pts.append(("Negative gamma", 30))
-    if jumpy:
-        pts.append(("Jumpy lately", 20))
+    # 2026-12-25, user: "jumpy lately" takes no points (it added little beyond the VIX bucket); it is a Risk Dial warning.
     if vix_zone in VIX_POINTS:
         pts.append(VIX_POINTS[vix_zone])
     if "EVENT_RISK" in t:
@@ -483,8 +482,8 @@ def reading(gamma: Optional[str], flow: Optional[str]) -> str:
 
 
 def waiting_note(day: date, report: Optional[date], today: date) -> Optional[str]:
-    """Said while today's (or a coming day's) own report has not arrived."""
-    if day < today or (report is not None and report >= day):
+    """Said on a trading day while that day's own report has not arrived (2026-12-25, user: not on weekends or holidays)."""
+    if day != today or (report is not None and report >= day):
         return None
     using = f" Gamma and fund flows are from {report:%b %d}." if report else ""
     return f"Waiting for the {day:%a %b %d} market report.{using}"
@@ -523,8 +522,11 @@ def vix_live(session, d: date, now_et: Optional[datetime] = None) -> Optional[di
     price, prev = float(r[0]), float(r[0]) - float(r[1])
     if prev <= 0:
         return None
-    fast, txt = vix_move(price, prev, float(th[0]), float(th[1]), _setting(session, "mw_vix_fast_fall_pct", 7.0))
-    return {"price": price, "chg_pct": (price / prev - 1) * 100, "fast": fast, "text": f"{txt}. Price as of {r[2]:%H:%M}"}
+    cut = _setting(session, "mw_vix_fast_fall_pct", 7.0)
+    fast, txt = vix_move(price, prev, float(th[0]), float(th[1]), cut)
+    chg = (price / prev - 1) * 100
+    return {"price": price, "chg_pct": chg, "fast": fast, "rising_fast": chg >= cut, "fast_pct": cut,
+            "text": f"{txt}. Price as of {r[2]:%H:%M}"}
 
 
 SECTOR_ETFS = ["XLK", "XLF", "XLE", "XLV", "XLY", "XLP", "XLU", "XLI", "XLB", "XLRE", "XLC"]

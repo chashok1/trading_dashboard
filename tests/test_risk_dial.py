@@ -100,6 +100,18 @@ def test_gamma_points_follow_the_throttle():
     from etl.derive_risk_dial import _gamma_share
     assert [_gamma_share({"gamma_throttle": v}) for v in (-20.0, -10.0, -3.0)] == [1.0, 0.5, 0.0]
     assert _gamma_share({"gamma_throttle": -1.0, "spx_flip": {"side": "below"}}) == 0.5
+    bear = [_gamma_share({"gamma_throttle": v, "flow_light": "Bearish"}) for v in (-20.0, -10.0, -3.0)]
+    assert bear == [1.5, 1.0, 0.0]
+
+
+def test_weak_week_points_follow_the_flows():
+    from datetime import date
+    from etl.derive_risk_dial import _g_weak_week_gamma, _weak_week_share
+    assert [3 * _weak_week_share({"flow_light": f}) for f in ("Bearish", "Neutral", None, "Bullish")] == [3, 2, 2, 1]
+    view = {"date": date(2027, 1, 19), "tags": ["WINDOW_OF_WEAKNESS"]}
+    assert _g_weak_week_gamma({"window_view": view, "gamma_throttle": -10.0})[0] is True
+    assert _g_weak_week_gamma({"window_view": view, "gamma_throttle": -3.0})[0] is False
+    assert _g_weak_week_gamma({"window_view": {**view, "tags": []}, "gamma_throttle": -10.0})[0] is False
 
 
 # ---- hedge-cycle gauges (2026-11-05) ----

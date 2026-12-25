@@ -598,6 +598,7 @@ async function loadRiskDial() {
         </div>
         ${spxVbarHtml}
       </div>
+      ${(r.data_gaps || []).map(g => `<div class="mw-warn mw-gap">${escapeHtml(g)}</div>`).join('')}
       ${r.trend_note ? `<div class="rd-trend-note" title="For information only: it does not change the Risk Dial number.">${escapeHtml(r.trend_note)}</div>` : ''}
       <div class="rd-gauge-list">${capHtml}${firedHtml}${amberHtml}</div>
       <div class="rd-bottom-row">

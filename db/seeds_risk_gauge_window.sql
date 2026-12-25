@@ -44,6 +44,46 @@ INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes
 ON CONFLICT (gauge_key) DO NOTHING;
 
 UPDATE ref_risk_gauge SET
-    help = E'Today is a "Be very careful" day in the box under the dial.\n- Fires when: a major event day, a weak week in negative gamma, or the day''s points reach 61.\n- Why it matters: Prices can move much more than usual.',
+    help = E'Today is a "Be very careful" day.\n- Fires when: a major event day, a weak week in negative gamma, or the day''s points reach 61.\n- Why it matters: Prices can move much more than usual.',
     how_helps = 'While on, the dial reads no better than Caution. It takes no points.'
 WHERE gauge_key = 'very_careful_day';
+
+-- 2026-12-25: the week after monthly expiry while dealer gamma takes points. Fund flows set the points (3 / 2 / 1).
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+    ('weak_week_gamma', 'Weak week + negative gamma', 3, TRUE, 'positioning', 'Points by fund flows: Bearish 3, Neutral 2, Bullish 1.')
+ON CONFLICT (gauge_key) DO NOTHING;
+
+UPDATE ref_risk_gauge SET
+    help = E'The week after monthly options expiry, with dealers in negative gamma.\n- Fires when: it is a weak week and the gamma throttle is below -5, or SPX is below the GEX flip line.\n- Points: 3 with Bearish fund flows, 2 with Neutral or unknown, 1 with Bullish.\n- Why it matters: Support from expiry is gone while dealer hedging makes moves bigger.',
+    how_helps = 'Hold less that week, most of all when fund flows are Bearish.'
+WHERE gauge_key = 'weak_week_gamma';
+
+-- 2026-12-25: warning only (weight 0).
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+    ('spx_jumpy', 'S&P jumpy lately', 0, TRUE, 'vol', 'Warning only (weight 0).')
+ON CONFLICT (gauge_key) DO NOTHING;
+
+UPDATE ref_risk_gauge SET
+    help = E'The S&P 500 has been making big moves lately, up or down.\n- Fires when: the last 10 days swung more than on 70% of days in the past year.\n- Why it matters: Big moves can carry on for a while. It looks backward, so it can stay on after the market calms.',
+    how_helps = 'A warning only. It takes no points.'
+WHERE gauge_key = 'spx_jumpy';
+
+-- 2026-12-25: December of a down year, 1 point.
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+    ('year_down_december', 'December after a down year', 1, TRUE, 'macro', 'S&P down for the year, during December.')
+ON CONFLICT (gauge_key) DO NOTHING;
+
+UPDATE ref_risk_gauge SET
+    help = E'It is December and the S&P 500 is down for the year.\n- Fires when: both are true.\n- Why it matters: Since 1928, December fell 3% or more in 23% of such years, against 5% after an up year.',
+    how_helps = 'Do not count on a year-end rise. Hold a little less.'
+WHERE gauge_key = 'year_down_december';
+
+-- 2026-12-25: warning only (weight 0), live during market hours.
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+    ('vix_rising_today', 'VIX rising fast today', 0, TRUE, 'vol', 'Warning only (weight 0).')
+ON CONFLICT (gauge_key) DO NOTHING;
+
+UPDATE ref_risk_gauge SET
+    help = E'Fear is jumping during the day.\n- Fires when: VIX is up 7% or more from the prior close (setting mw_vix_fast_fall_pct).\n- Why it matters: Funds that size on volatility may sell stocks.',
+    how_helps = 'A warning only. It takes no points.'
+WHERE gauge_key = 'vix_rising_today';

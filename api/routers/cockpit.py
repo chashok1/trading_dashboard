@@ -320,15 +320,17 @@ def _live_window_gauge(s, d, gauges: list) -> Optional[dict]:
     """On the latest data date the "Be very careful", gamma x fund-flow and VIX-today gauges follow TODAY, even before the
     next load re-derives the dial. Updates them in `gauges` and returns the recomputed budget; None on older dates."""
     from etl.derive import get_anchor_date
-    from etl.derive_risk_dial import (_g_gamma_flow_danger, _g_nowhere_to_hide, _g_vix_falling_fast, compute_budget,
-                                      load_sectors_live, load_vix_live, load_window_view, window_gauge)
+    from etl.derive_risk_dial import (_g_gamma_flow_danger, _g_nowhere_to_hide, _g_vix_falling_fast,
+                                      _g_vix_rising_today, compute_budget, load_sectors_live, load_vix_live,
+                                      load_window_view, window_gauge)
     if d < (get_anchor_date(s) or d):
         return None
     view = load_window_view(s, d)
     ctx = {"window_view": view, "vix_live": load_vix_live(s, d), "sectors_live": load_sectors_live(s, d)}
     live = {"very_careful_day": lambda: window_gauge(view), "gamma_flow_danger": lambda: _g_gamma_flow_danger(ctx),
             "nowhere_to_hide": lambda: _g_nowhere_to_hide(ctx),
-            "vix_falling_fast": lambda: _g_vix_falling_fast(ctx)}
+            "vix_falling_fast": lambda: _g_vix_falling_fast(ctx),
+            "vix_rising_today": lambda: _g_vix_rising_today(ctx)}
     regs = s.execute(text("SELECT gauge_key, label, weight, is_active FROM ref_risk_gauge WHERE gauge_key = ANY(:k)"),
                      {"k": list(live)}).all()
     done = False
@@ -416,6 +418,19 @@ def get_risk_dial(date: Optional[str] = Query(None)):
         trend_note = _spx_trend_note(s, d)
         cap_title, cap_note, cap_keys = _spx_cap_note(gauges, risk_label)
 
+        # 2026-12-25, user: missing / old input warnings show on the dial (they were in the "How careful" box).
+        data_gaps = []
+        try:
+            import datetime as _dt
+            from etl.market_window import import_warnings, load_inputs, target_day, waiting_note
+            with s.begin_nested():
+                day = target_day(s, d)
+                inp = load_inputs(s, day)
+                waiting = waiting_note(day, inp["report_date"], _dt.date.today())
+                data_gaps = ([waiting] if waiting else []) + inp["gaps"] + import_warnings(s, day)
+        except Exception:
+            log.exception("data gap check failed (non-fatal)")
+
         size_phrase = _RISK_SIZE_PHRASE.get(risk_label, "")
         if fired:
             top2 = fired[:2]
@@ -444,6 +459,7 @@ def get_risk_dial(date: Optional[str] = Query(None)):
             "suggested_size_multiplier": round(risk_budget / 100.0, 2) if risk_budget is not None else None,
             "spx_avg_daily_pct_10d": spx_avg_daily_pct_10d,
             "stale_as_of": stale_as_of,
+            "data_gaps": data_gaps,
             "trend_note": trend_note,
             "cap_title": cap_title,
             "cap_note": cap_note,
@@ -3582,6 +3598,65 @@ def get_positives(date: Optional[str] = Query(None)):
     if panic:
         items.append(panic)
 
+    # 2026-12-25, user: negative gamma with Bullish fund flows is listed as a good sign. Same inputs as the "How careful"
+    # box. No points yet (the point system for this panel is still being discussed).
+    from etl.market_window import load_inputs, next_open, target_day, _open_fn
+    with session_scope() as s:
+        day = target_day(s, d) if latest_view else next_open(d, _open_fn())
+        inp = load_inputs(s, day)
+    gamma, flow = inp["gamma"], inp["flow"]
+    up = gamma == "negative" and flow == "Bullish"
+    now_g = f"Gamma {gamma or 'unknown'}, fund flows {flow or 'unknown'}."
+    items.append({"key": "gamma_flows_up", "on": up, "title": "Negative gamma + positive flows",
+                  "text": (f"Sharp jumps up are possible, but prices can still swing a lot both ways. {now_g}" if up
+                           else f"Not now. {now_g}")})
+
+    # 2026-12-25, user: in an up year, reinvestment buying adds to the year-end window. Same flags and windows as the box.
+    from etl.market_window import date_tags
+    is_open = _open_fn()
+    ytd = next((f for f in inp["flags"] if f["flag"] in ("YTD_UP", "YTD_DOWN")), None)
+    in_window = bool({"SANTA_RALLY", "NEW_YEAR_MONEY"} & set(date_tags(day, is_open)))
+    up_year = bool(ytd and ytd["flag"] == "YTD_UP")
+    items.append({"key": "up_year_reinvest", "on": up_year and in_window, "title": "Up year: year-end reinvestment buying",
+                  "text": (f"{ytd['text']}. Money put back to work around year end can add to buying." if up_year and in_window
+                           else "Not now. It applies only around the last days of December and the first days of January, "
+                                "after an up year.")})
+
+    # 2026-12-25, user: after a down November, December has more often risen (S&P 1927-2025: 30 of 37, 81%, against 67%
+    # after an up November). The flag exists only in December.
+    nov = next((f for f in inp["flags"] if f["flag"] == "NOV_NEGATIVE"), None)
+    items.append({"key": "nov_down_december", "on": bool(nov), "title": "November fell: December usually rises",
+                  "text": (f"{nov['text']}. Since 1927, December rose in 30 of 37 such years (81%), against 67% after an up November. "
+                           "Not a promise." if nov else "Not now. It applies only in December, after a down November.")})
+
+    # 2026-12-25, user: VIX dropping into a calmer range is listed here (it was a line in the "How careful" box). On for 10
+    # sessions, from closes before the day.
+    from etl.market_window import VIX_BUCKETS, _closes, _vix_levels
+    from api._helpers import vol_zone
+    with session_scope() as s:
+        vx, th = _closes(s, "^VIX", day), _vix_levels(s)
+    fell = None
+    if vx and th is not None:
+        zones = [vol_zone(c, float(th[0]), float(th[1])) for _x, c in vx]
+        i = len(zones) - 1
+        while i > 0 and zones[i - 1] == zones[-1]:
+            i -= 1
+        order = list(VIX_BUCKETS)
+        if i > 0 and len(zones) - i <= 10 and order.index(zones[i - 1]) > order.index(zones[-1]):
+            fell = (VIX_BUCKETS[zones[i - 1]], VIX_BUCKETS[zones[-1]], vx[i][0], vx[-1][1])
+    items.append({"key": "vix_calmer", "on": bool(fell), "title": "VIX fell into a calmer range",
+                  "text": (f"VIX {fell[3]:.1f}: fell from {fell[0]} into {fell[1]} on {fell[2]:%b %d}." if fell
+                           else "Not now. VIX has not dropped a range in the last 10 trading days.")})
+
+    # 2026-12-25, user: VIX dropping fast during the day (same live test as the dial's vix_falling_fast).
+    from etl.market_window import vix_live
+    with session_scope() as s:
+        live_vix = vix_live(s, d)
+    easing = bool(live_vix and live_vix["fast"])
+    items.append({"key": "vix_falling_today", "on": easing, "title": "VIX falling fast today",
+                  "text": live_vix["text"] if easing else
+                          "Not now. " + (live_vix["text"] if live_vix else "No VIX price from today's session.")})
+
     # 2026-12-24, user: "S&P at the bottom of its range" is a buying sign here, not a Risk Dial warning.
     with session_scope() as s:
         rng = s.execute(text("SELECT r.lrr, r.trr, q.last_price FROM drv_rr r JOIN drv_quote q ON q.tos_symbol = r.tos_symbol "
@@ -3656,6 +3731,13 @@ def get_positives(date: Optional[str] = Query(None)):
     else:
         txt = ("Not now. " + ("1-month is already below 3-month, the cross was a while ago. " if below.iloc[-1]
                               else "1-month is above 3-month. ") + now_x)
+        # 2026-12-25, user: show the expected cross date here too (same estimate as the "How careful" box).
+        if not below.iloc[-1]:
+            from etl.market_window import vol_funds
+            with session_scope() as s:
+                expected = vol_funds(s, day, _open_fn())["cross"]
+            if expected:
+                txt += f" {expected}."
     items.append({"key": "rv_cross_down", "on": on_x, "title": "1M swings crossed below 3M", "text": txt})
 
     # Row 3: fear draining out -- VIX closed back under 30 after being at or above it, and is not bouncing back up.

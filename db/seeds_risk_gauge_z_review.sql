@@ -1,0 +1,30 @@
+-- Runs after every other gauge seed (file name order). db/seeds_cockpit.sql writes the original points back on each
+-- init_db, so the 2026-12-24 Risk Dial review (copied from the end of db/baseline.sql) is applied again here.
+UPDATE ref_risk_gauge SET weight = 1 WHERE gauge_key = 'spx_top_range' AND weight = 3;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'short_vol_disc' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'etf_net_short' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'quad_growth_break' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'quad_transition' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'lists_quad_conflict' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 1 WHERE gauge_key = 'oil_shock' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'breadth_deteriorating' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'quad2_overheat' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'sss_book_collapse' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 1 WHERE gauge_key = 'event_hedging' AND weight = 2;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'short_vol_low' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'gamma_neutral' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'gold_vol_elevated' AND weight = 1;
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'usd_gold_decorrelation' AND weight = 1;
+UPDATE ref_risk_gauge SET help = E'Oil prices are swinging hard.\n- Fires when: the oil volatility index (OVX) is above 50.\n- Why it matters: Big oil swings hit inflation and growth, and often come with market stress.' WHERE gauge_key = 'oil_shock';
+UPDATE ref_risk_gauge SET help = E'The cost of borrowing for risky companies is rising.\n- Fires when: the high-yield spread widened 25 bp or more in 10 days, or 40 bp or more in 20 days.\n- Why it matters: Credit often weakens before stocks do.' WHERE gauge_key = 'credit_stress';
+UPDATE ref_risk_gauge SET help = E'Options are no longer pricier than the market''s real moves.\n- Fires when: the VIX minus 1-month realized volatility is zero or less, and the VIX is 19 or higher.\n- Why it matters: When realized swings catch up to what options charge, the calm is fading.' WHERE gauge_key = 'vrp_gone';
+UPDATE ref_risk_gauge SET help = E'Options dealers are making market moves bigger.\n- Fires when: Dealer Gamma Throttle is below 0, or SPX is below the GEX flip line.\n- Points: full below -15, half from -15 to -5 or below the flip line, none from -5 to 0 (warning only). With Bearish fund flows: 3 below -15, 2 from -15 to -5 or below the flip line.\n- Why it matters: Dealers buy rallies and sell drops, so swings are larger.' WHERE gauge_key = 'gamma_negative';
+UPDATE ref_risk_gauge SET help = E'Dealers are clearly in negative gamma and the market report rates fund flows Bearish.\n- Fires when: the gamma throttle is below -5 and flows are Bearish on the latest report.\n- Why it matters: Dealer hedging makes moves bigger while funds are selling, so falls can be fast.' WHERE gauge_key = 'gamma_flow_danger';
+UPDATE ref_risk_gauge SET help = E'Today is a "Be very careful" day.\n- Fires when: a major event day, a weak week with the gamma throttle below -5, or the day''s points reach 61.\n- Why it matters: Prices can move much more than usual.' WHERE gauge_key = 'very_careful_day';
+UPDATE ref_risk_gauge SET label = 'Yields near top of range', help = E'Interest rates are pushing to the top of their expected range.\n- Fires when: the 2, 10 or 30-year yield is at 85% of its risk range or higher.\n- Why it matters: Fast-rising rates weigh on stocks.' WHERE gauge_key = 'yield_level_watch';
+UPDATE ref_risk_gauge SET label = 'Yields at a 6-month high', help = E'Interest rates are at their highest in 6 months.\n- Fires when: the 2, 10 or 30-year yield is at its 6-month high, or within 0.05 points of it.\n- Why it matters: Rising rates weigh on stocks.' WHERE gauge_key = 'yield_level_watch';
+UPDATE ref_risk_gauge SET help = replace(help, 'correlation is above -0.3.', 'correlation is above -0.1.') WHERE gauge_key = 'usd_spx_decorrelation';
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'usd_spx_decorrelation';
+UPDATE ref_risk_gauge SET weight = 1 WHERE gauge_key = 'jpy_carry_unwind';
+UPDATE ref_risk_gauge SET is_active = FALSE, notes = 'Moved to the good-signs box (2026-12-24)' WHERE gauge_key = 'spx_bottom_range';
+UPDATE ref_risk_gauge SET how_helps = 'The market may be changing. Recheck your plan. It is a warning only and takes no points.' WHERE gauge_key = 'usd_spx_decorrelation';

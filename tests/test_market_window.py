@@ -54,7 +54,7 @@ def test_levels_agreed_with_user():
     assert evaluate(["WINDOW_OF_WEAKNESS"], "negative", False)["level"] == "VERY"
     assert evaluate(["WINDOW_OF_WEAKNESS"], "positive", False)["level"] == "NORMAL"
     assert evaluate(["WINDOW_OF_WEAKNESS"], "negative", False, throttle=-1.0)["level"] == "CAREFUL"   # shallow: no hold
-    assert evaluate(["WINDOW_OF_WEAKNESS"], "negative", True, throttle=-1.0)["level"] == "CAREFUL"    # 65 points, still no hold
+    assert evaluate(["WINDOW_OF_WEAKNESS"], "negative", True, throttle=-1.0)["level"] == "CAREFUL"    # shallow gamma, still no hold
     assert evaluate(["TRIPLE_WITCHING", "MONTHLY_EXPIRY"], "negative", True)["level"] == "CAREFUL"
 
 
@@ -102,11 +102,11 @@ def test_vix_line_text_buckets_and_jumps():
 
 def test_vix_bucket_points():
     from etl.market_window import evaluate
-    assert evaluate([], "negative", True, "chop")["score"] == 60
+    assert evaluate([], "negative", True, "chop")["score"] == 40     # jumpy takes no points (2026-12-25)
     assert evaluate([], "positive", False, "chop")["level"] == "NORMAL"
     assert evaluate([], "positive", False, "elevated")["level"] == "CAREFUL"
     assert evaluate([], "positive", False, "investable")["score"] == 0
-    assert evaluate(["EVENT_EVE"], "negative", True, "chop")["level"] == "VERY"
+    assert evaluate(["EVENT_EVE"], "negative", True, "elevated")["level"] == "VERY"
 
 
 def test_reading_waiting_and_vix_today():
@@ -114,7 +114,8 @@ def test_reading_waiting_and_vix_today():
     assert reading("negative", "Bearish") == "Fast drops, the most dangerous mix"
     assert "No clear mix" in reading("neutral", "Bullish") and "Unknown" in reading("negative", None)
     mon, fri = date(2026, 12, 7), date(2026, 12, 4)
-    assert waiting_note(mon, fri, date(2026, 12, 5)).startswith("Waiting for the Mon Dec 07")
+    assert waiting_note(mon, fri, mon).startswith("Waiting for the Mon Dec 07")
+    assert waiting_note(mon, fri, date(2026, 12, 5)) is None          # weekend: no report is due
     assert waiting_note(mon, mon, mon) is None and waiting_note(fri, None, mon) is None
     fast, t = vix_move(28.0, 31.0, 19, 30, 7)
     assert fast and "historically a push up" in t

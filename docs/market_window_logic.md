@@ -6,7 +6,8 @@ Source spec: `Claude Inputs/Risk Dial and Event Calendar Market Window Spec.pdf`
 ## Pieces
 - `etl/market_window.py` -- date rules, score, inputs, box content, daily record, look-back check, date paste parser.
 - `GET /api/cockpit/market-window?date=` (box), `/api/cockpit/market-window/review?since=` ("Check results").
-- `web/market_window.js` (box `#marketWindowBand`, under the Risk Dial); window labels in `web/calendar_panel.js`.
+- No box on screen since 2026-12-25 (user): the calculation feeds the Risk Dial (`very_careful_day`), the daily record and
+  the morning record; its lines moved to the dial and good signs. Window labels in `web/calendar_panel.js`.
 - `ref_window_playbook` -- notes, editable on /ref (seed `db/seeds_risk_gauge_window.sql` never overwrites edits).
 - `drv_market_window` -- one row per trading day (what was said + S&P change and high-low range). Written by `derive_all`;
   backfill `python -m etl.market_window 2026-06-29`.
@@ -21,7 +22,7 @@ trading day of the quarter; Santa rally = last 5 + first 2; new-year money = fir
 minutes/expirations/PPI/retail sales. The trading day before one is "day before a major event".
 
 ## Level
-Points: negative gamma 30, jumpy 20, VIX in Chop 10, VIX in F bucket 30, major day 25, day before 10, weak week 15, triple witching / VIX /
+Points: negative gamma 30, VIX in Chop 10 (jumpy took 20 until 2026-12-25; now no points, a Risk Dial warning), VIX in F bucket 30, major day 25, day before 10, weak week 15, triple witching / VIX /
 quarter-end 10, expiry support (calm market) -10, Santa (calm market) -5. Weights are untested.
 Careful from **30**, Very careful from 61. Always Very careful: major event day; weak week in negative gamma.
 
