@@ -236,6 +236,8 @@
 
   <main style="padding-left:0; padding-right:0;">
     <!-- 2026-11-13, user: same Today panel (one line, vol-zone tags) as the Actionable screen replaces the old mini-tape ribbon; filled by web/today_strip.js -->
+    <!-- 2026-12-24, user: all chips on one line (same spacing as the Actionable screen) -->
+    <style>#todayStripBand { padding-left: 0; padding-right: 0; } #todayStripBand .ts-trow { column-gap: 4px; } #todayStripBand .ts-trow > .oc-chip2 { padding-left: 1px; padding-right: 1px; } #todayStripBand .ts-trow > .ts-chip.mw-usd { padding-left: 2px; padding-right: 4px; }</style>
     <section class="ts-card act-today" id="todayStripBand" data-compact="1"><div id="todayStripBody"><div class="msr-loading">Loading&hellip;</div></div></section>
 
     <!-- Snapshot staleness banner — shows when any account's last snapshot
