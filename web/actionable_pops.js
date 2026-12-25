@@ -2483,6 +2483,56 @@ function _actpopIndicatorsLineHtml(row) {
   return cells.length ? `<div class="actpop-ind">${cells.join('')}</div>` : '';
 }
 
+// 2026-12-25, user (rule review): "Strong and still moving up". Technical never buys in the upper part of the range, so this says
+// when a stock up there is still going: above both lines, over 60% of the range, bands going up (the Technical rules' own "rising",
+// bb_rng_strk_rule >= 2), up on the day, not overbought, no Technical signal and not a sell call. Also used by done_glance.js.
+// Information only: never changes the call.
+const _STRONG_UP_TEXT = 'Strong and still moving up';
+function _strongStillUp(row) {
+  const n = v => (v == null || v === '' ? NaN : Number(v));
+  const px = n(row.last_price), lrr = n(row.lrr), trr = n(row.trr), rsi = n(row.rsi);
+  const hot = typeof state !== 'undefined' && state.rsiOverbought != null ? state.rsiOverbought : 70;
+  return row.tech_score == null && !['SA', 'SS', 'STM', 'SO'].includes(String(row.final_code || '').toUpperCase())
+    && px > n(row.a_trade_value) && px > n(row.a_trend_value)       // a missing value is NaN: every test on it is false
+    && trr > lrr && (px - lrr) / (trr - lrr) > 0.6
+    && n(row.bb_rng_strk_rule) >= 2 && n(row.pct_change) > 0 && rsi < hot;
+}
+function _actpopStrongUpHtml(row) {
+  if (!_strongStillUp(row)) return '';
+  return `<div style="margin:4px 0;font-size:12px;color:#1d9e75;" title="For information only: never changes the call">`
+    + `&#9650; <b style="font-weight:600;">${_STRONG_UP_TEXT}:</b> above both lines, upper part of the range, bands going up.</div>`;
+}
+
+// 2026-12-25, user (rule review, replaces old rules 783 / 897): the last unusual-volume day was a sharp price drop, the stronger
+// version only (-3). A warning on anything that is not a sell; never changes the call. Also used by done_glance.js.
+const _HEAVY_SELL_TEXT = 'Heavy-selling day';
+function _heavySelling(row) {
+  return row.vs_spike_outlook != null && Number(row.vs_spike_outlook) <= -3
+    && !['SA', 'SS', 'STM', 'SO'].includes(String(row.final_code || '').toUpperCase());
+}
+function _actpopHeavySellHtml(row) {
+  if (!_heavySelling(row)) return '';
+  return `<div style="margin:4px 0;font-size:12px;color:#b45309;" title="For information only: never changes the call">`
+    + `&#9888; <b style="font-weight:600;">${_HEAVY_SELL_TEXT}:</b> the last unusually heavy volume day was a sharp price drop.</div>`;
+}
+
+// 2026-12-25, user (rule review, old rule 782): a plain note when the price is at the 3-month high or low (within 2%, or beyond).
+// '' when neither, or both (a range under 4% says nothing). Information only. Also used by done_glance.js.
+const _NEAR_3M = 0.02;
+function _threeMonthNote(row) {
+  const n = v => (v == null || v === '' ? NaN : Number(v));
+  const px = n(row.last_price), hi = n(row.a_3mn_high), lo = n(row.a_3mn_low);
+  if (px < lo * 0.8 || px > hi * 1.2) return '';   // far outside: stored on another scale (e.g. /6J), say nothing
+  const atHigh = hi > 0 && px >= hi * (1 - _NEAR_3M), atLow = lo > 0 && px > 0 && px <= lo * (1 + _NEAR_3M);
+  return atHigh === atLow ? '' : atHigh ? 'At 3-month high' : 'At 3-month low';
+}
+function _actpopThreeMonthHtml(row) {
+  const text = _threeMonthNote(row);
+  if (!text) return '';
+  return `<div style="margin:4px 0;font-size:12px;color:#64748b;" title="Within 2% of it, or beyond. For information only: never changes the call">`
+    + `${text}</div>`;
+}
+
 // 2026-12-24, user: the Signs line -- the range making higher lows / lower highs and Trade / Trend line crosses, with one word for
 // them. A sign against the stock's outlook is boxed as a warning. The server sends nothing for a neutral or missing outlook
 // (etl/range_signs.py). Display only.
@@ -2992,6 +3042,9 @@ function _buildActionPopHtmlV2(row) {
   h += _ltCardHtml(row);                                           // and your long-term note, as on the Done card
   h += _actpopIndicatorsLineHtml(row);   // 2026-10-21, user: IV / MACD / MACDH / RSI as on the grid, one line above "Why"
   h += _actpopSignsHtml(row);           // 2026-12-24, user: higher low / lower high and Trade / Trend crosses
+  h += _actpopStrongUpHtml(row);        // 2026-12-25, user: strong and still moving up
+  h += _actpopHeavySellHtml(row);       // 2026-12-25, user: heavy-selling day warning
+  h += _actpopThreeMonthHtml(row);      // 2026-12-25, user: at the 3-month high / low
   h += _actpopMoneyRowHtml(row);        // 2026-12-03: the one money table (held, Min / Max, plan, what to do) per account
   h += _actpopWhyCardHtml(row);
   h += _actpopDriverBullets(row, side);

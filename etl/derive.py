@@ -2845,8 +2845,8 @@ def _derive_trig_impl(session: Session, as_of_date: date, run_id: int) -> int:
         WHERE deprecated_at IS NULL
     """)).mappings().all()
     if not mappings:
-        log.warning("drv_trig: no composite mappings; skipping")
-        return 0
+        # 2026-12-25: every composite switched off -- clear this date's rows, or the earlier run's fires stay on screen
+        return replace_for_date(session, "drv_trig", "as_of_date", as_of_date, [])
     # Member detail per composite + composite-level watch cutoff. Mirrors the
     # gate/watch firing in _derive_stks_impl so drv_trig.triggered means
     # "all gates hit AND watch cleared cutoff" (== Excel deficit < 10).

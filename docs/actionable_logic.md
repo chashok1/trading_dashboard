@@ -1275,3 +1275,12 @@ A fired watch shows on the stock's row in the LIVE column ("BUY / SELL / ALERT" 
 minute; marking it reviewed takes it out of LIVE and Act). A fired, unreviewed watch also keeps its row in the main list even if it was
 marked Done, Hidden or is otherwise suppressed; its bell in the first column is lit. Nothing shows on the Dashboard (the banner was removed). It is emailed at once by the scheduler (`send_watch_digest(fired_only=True)`), at most once a day per watch.
 Plain reminders (no condition) are not shown this way and stay on the daily `watch_digest_hour` email.
+
+## "Strong and still moving up" (2026-12-25, rule review)
+Technical never buys above 60% of the risk range. This line says a stock up there is still going. Shown in the Watch box (Done popup / Focus card, buys and holds) and under the Signs line in the Action popup. All must be true: price above the Trade and Trend lines, over 60% of the LRR-TRR range, `bb_rng_strk_rule` >= 2, up on the day, RSI below overbought, no Technical signal, not a sell call. Display only: never changes the Final Call. Code: `web/actionable_pops.js::_strongStillUp`, `web/done_glance.js`.
+
+## "Heavy-selling day" warning (2026-12-25, rule review)
+Shown in the Watch box (buys and holds) and in the Action popup when `drv_cat_atomic_input.vs_lt_outlook_rule` is -3 (sent as `vs_spike_outlook`): the last unusual-volume day (TOS volume spike) was a sharp price drop. Not shown on sell calls. Replaces old rules 783 / 897. Warning only: never changes the Final Call. Keep the `vs_*` checks when the old rules are switched off. Code: `web/actionable_pops.js::_heavySelling`, `web/done_glance.js`.
+
+## "At 3-month high / low" note (2026-12-25, rule review)
+Grey note in the Watch box (every call) and in the Action popup: price within 2% of `hist_tw.a_3mn_high` / `a_3mn_low` (latest weekly file), or beyond it. Nothing when both apply (range under 4%). Information only. Code: `web/actionable_pops.js::_threeMonthNote`, `web/done_glance.js`.

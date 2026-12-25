@@ -24,9 +24,9 @@ const _GL_ICON = {
 };
 const _GL_KINDS = [                               // [what the text starts or ends with, icon, colour]
   [/^(RSI|MACD)/, 'wave', 'mom'],                 // momentum
-  [/^(Below|Lower high)/, 'down', 'price'],
-  [/^(Higher low|Crossed above)/, 'up', 'price'],
-  [/volume$/, 'bars', 'vol'],
+  [/^(Below|Lower high)|3-month low$/, 'down', 'price'],
+  [/^(Higher low|Crossed above|Strong)|3-month high$/, 'up', 'price'],
+  [/volume$|^Heavy-selling/, 'bars', 'vol'],
   [/^(IV|HV)/, 'swing', 'swing'],                 // how much it swings
   [/^Earnings/, 'diamond', 'earn'],
   [/./, 'cross', 'list'],
@@ -72,6 +72,7 @@ function doneGlance(row, side) {
     if (row.vs_hv_spiked) watch.push('HV spike' + (row.vs_hv_spike_ago != null ? ' ' + row.vs_hv_spike_ago + 'd' : ''));
   }
   if (!selling) {
+    if (typeof _heavySelling === 'function' && _heavySelling(row)) watch.push(_HEAVY_SELL_TEXT);
     all.filter(s => ['REMOVE', 'REDUCE'].includes(String(s.action).toUpperCase())).forEach(s => watch.push(_glCut(s)));
     if (tech && tech.text === 'SELL SOME') watch.push('Technical says Sell Some');
   }
@@ -83,7 +84,13 @@ function doneGlance(row, side) {
   const ed = row.earnings_days == null ? null : Math.round(Number(row.earnings_days));
   if (ed != null && ed >= 0 && ed <= 7) watch.push(ed === 0 ? 'Earnings today' : 'Earnings in ' + ed + (ed === 1 ? ' day' : ' days'));
 
-  return { watch, notes };
+  // 2026-12-25, user: the one line that is good news, so it is not counted in `watch` (actionable_pops.js decides when)
+  const good = !selling && typeof _strongStillUp === 'function' && _strongStillUp(row) ? [_STRONG_UP_TEXT] : [];
+
+  const at3m = typeof _threeMonthNote === 'function' ? _threeMonthNote(row) : '';
+  if (at3m) notes.push(at3m);      // grey: a fact, not an argument against the call
+
+  return { watch, notes, good };
 }
 
 function doneGlanceHtml(row, side) {
@@ -91,8 +98,11 @@ function doneGlanceHtml(row, side) {
   const trading = side === 'buy' || side === 'sell';
   const g = doneGlance(row, side);
   const tip = lines => ' title="' + esc(lines.map(t => '• ' + t).join('\n')) + '"';
-  const watchTip = tip(['Only what argues against the call',
+  const watchTip = tip(['What argues against the call',
+    'Buys and holds, good news: strong and still moving up = above both lines, upper part of the range, bands going up, up today, not overbought, no Technical signal',
     'Buys: RSI overbought, MACD falling, IV high, below the 20 / 50 / 200-day average, up on fading or very heavy volume, HV spike, lower high 5 days or more',
+    'Buys and holds: heavy-selling day = the last unusually heavy volume day was a sharp price drop',
+    'All, grey note: at the 3-month high or low (within 2%, or beyond)',
     'Sells: RSI oversold, MACD rising, IV low, higher low 5 days or more, crossed above Trend today',
     'Buys and holds: a list dropped or cut it, Technical says Sell Some',
     'Holds: RSI overbought or oversold', 'All: earnings within 7 days', 'Information only: the call does not change']);
@@ -102,7 +112,7 @@ function doneGlanceHtml(row, side) {
     return '<em class="rap-w ' + (grey ? 'grey' : kind) + '"><i><svg viewBox="0 0 12 12" aria-hidden="true"><path d="' + _GL_ICON[icon] + '"/></svg></i>'
       + esc(text) + '</em>';
   };
-  const items = g.watch.map(w => chip(w)).concat(g.notes.map(n => chip(n, true))).join('');
+  const items = g.good.concat(g.watch).map(w => chip(w)).concat(g.notes.map(n => chip(n, true))).join('');
   // 2026-12-24, user: no heading or count -- the tags speak for themselves; the explanation is on hovering the box
   const box = '<div class="rap-watch' + (g.watch.length ? ' on' : '') + '"' + watchTip + '><div class="rap-watch-b">'
     + (items || '<span class="rap-gl-none">\u2713 nothing to watch</span>') + '</div></div>';

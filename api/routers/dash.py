@@ -1170,6 +1170,9 @@ def get_actionable(
                -- Trade / Trend lines in. A correlated subquery, not a join, to stay under the GEQO join threshold.
                (SELECT ci.ac FROM drv_cat_atomic_input ci
                  WHERE ci.tos_symbol = a.tos_symbol AND ci.as_of_date = a.as_of_date LIMIT 1) AS ac,
+               -- 2026-12-25: -3 = the last unusual-volume day was a sharp price drop (the popup / Watch box "Heavy-selling day")
+               (SELECT cv.vs_lt_outlook_rule FROM drv_cat_atomic_input cv
+                 WHERE cv.tos_symbol = a.tos_symbol AND cv.as_of_date = a.as_of_date LIMIT 1) AS vs_spike_outlook,
                _ha.held_accounts, _ha.held_qty, _ha.held_cost,
                hy.company_name,
                si.industry,
@@ -1180,6 +1183,7 @@ def get_actionable(
                tw.vlm_3m_pct, tw.vlm_desc, tw.vlm_action,
                hv_td.historical_vol AS hv,
                htw.a_volume_spike,
+               htw.a_3mn_high, htw.a_3mn_low,
                ms.macronet, ms.macro_action,
                ms.quad1_net, ms.quad2_net, ms.quad3_net, ms.quad4_net,
                ms.monthly_score, ms.quarterly_score,
@@ -1333,7 +1337,7 @@ def get_actionable(
             ORDER BY snapshot_date DESC, sequence DESC LIMIT 1
         ) hv_td ON TRUE
         LEFT JOIN LATERAL (
-            SELECT a_volume_spike
+            SELECT a_volume_spike, a_3mn_high, a_3mn_low
             FROM hist_tw
             WHERE tos_symbol = a.tos_symbol
               AND snapshot_date <= a.as_of_date
