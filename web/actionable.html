@@ -1233,6 +1233,7 @@
     /* TASK 61: RVOL magnitude circle */
     .rvol-cell { text-align: center; padding: 2px 4px; line-height: 0; }
       .sec-all-btn { display:inline-block; margin:0; border:0; background:none; color:#334155; font-size:12px; line-height:14px; padding:0; width:13px; cursor:pointer; vertical-align:middle; }
+      [data-retired] { display: none !important; }
   </style>
 </head>
 <body class="act-page">
@@ -1607,13 +1608,12 @@
           <div class="seg-ctrl" id="convictionCtrl" title="Conviction filter">
             <button class="seg-active" data-conv="any">Any</button>
             <button data-conv="multi">Multi</button>
-            <button data-conv="proven">Proven</button>
           </div>
-          <label style="font-size:11px; color:var(--text-2,#666); white-space:nowrap;" title="P(↑20d) minimum — only show rows where bull_prob ≥ this value. 0 = show all.">P(↑20d) ≥</label>
-          <input type="number" id="bullProbFilter" min="0" max="1" step="0.05" value="0"
+          <label data-retired style="font-size:11px; color:var(--text-2,#666); white-space:nowrap;" title="P(↑20d) minimum — only show rows where bull_prob ≥ this value. 0 = show all.">P(↑20d) ≥</label>
+          <input data-retired type="number" id="bullProbFilter" min="0" max="1" step="0.05" value="0"
                  style="width:50px; padding:2px 5px; font-size:11px; border:1px solid var(--border); border-radius:4px;">
-          <label style="font-size:11px; color:var(--text-2,#666); white-space:nowrap;" title="Filter by agreement class — agree_bull/agree_bear/split_tech_bull/split_tech_bear/neutral">Agree</label>
-          <select id="agreementFilter" style="font-size:11px; padding:2px 5px; border:1px solid var(--border); border-radius:4px; max-width:110px;" title="Filter by agreement class (TASK_69)">
+          <label data-retired style="font-size:11px; color:var(--text-2,#666); white-space:nowrap;" title="Filter by agreement class — agree_bull/agree_bear/split_tech_bull/split_tech_bear/neutral">Agree</label>
+          <select data-retired id="agreementFilter" style="font-size:11px; padding:2px 5px; border:1px solid var(--border); border-radius:4px; max-width:110px;" title="Filter by agreement class (TASK_69)">
             <option value="">All</option>
             <option value="agree_bull">Agree Bull</option>
             <option value="agree_bear">Agree Bear</option>
@@ -1767,7 +1767,7 @@
             </table>
           </div>
         </div>
-        <div style="display:flex;align-items:flex-start;gap:12px;margin-top:10px;">
+        <div data-retired style="display:flex;align-items:flex-start;gap:12px;margin-top:10px;">
           <div style="width:110px;flex-shrink:0;">
             <h3 style="margin:0;">Rules <span style="font-size:10px;color:var(--text-3,#888);font-weight:normal;text-transform:none;letter-spacing:0;">(Click rule)</span></h3>
           </div>
@@ -1896,7 +1896,7 @@
     </div>
   </div>
 
-  <script src="/static/_common.js?v=20261224a"></script>
+  <script src="/static/_common.js?v=20261225a"></script>
   <script src="/static/chart_modal.js?v=20261112c"></script>
   <script src="/static/actions.js?v=20260915a"></script>
   <!-- portfolio_mix.js / risk_gauge_modal.js / macro_areas.js /
@@ -1914,7 +1914,7 @@
   <script src="/static/done_glance.js?v=20261225c"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
   <script src="/static/watch_alerts.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261224zzg"></script>
+  <script src="/static/actionable.js?v=20261225c"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261223b" defer></script>

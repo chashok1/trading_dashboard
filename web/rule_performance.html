@@ -211,6 +211,10 @@
             background:#fff7ed; border:1px solid #f59e0b;
         }
         .card.freshness-stale-border { border:1px solid #f59e0b; box-shadow:0 0 0 1px rgba(245,158,11,0.25); }
+        /* 2026-12-25, user: old scoring rules are off -- their results and the agreement table are hidden, the rest takes the full width. */
+        [data-retired] { display:none !important; }
+        .edge-stats { grid-template-columns:1fr 1fr; }
+        .edge-block-row, .perf-two-col { grid-template-columns:1fr; }
     </style>
 </head>
 <body class="perf-page">
@@ -258,14 +262,14 @@
                 <span id="edgeReportMeta" style="font-size:12px;color:var(--text-3);"></span>
             </div>
             <div class="edge-stats">
-                <div class="edge-stat">
+                <div class="edge-stat" data-retired>
                     <div class="edge-stat-label-row">
                         <span class="edge-stat-label">Buy rules that work</span>
                         <span class="edge-stat-sub" id="edgeBuyRulesSub"></span>
                     </div>
                     <div class="edge-stat-value" id="edgeBuyRulesWork">—</div>
                 </div>
-                <div class="edge-stat">
+                <div class="edge-stat" data-retired>
                     <div class="edge-stat-label-row">
                         <span class="edge-stat-label">Sell rules that work</span>
                         <span class="edge-stat-sub" id="edgeSellRulesSub"></span>
@@ -277,7 +281,7 @@
             </div>
 
             <div class="edge-block-row">
-                <div class="edge-block">
+                <div class="edge-block" data-retired>
                     <h4>Which rules actually work</h4>
                     <p class="edge-block-desc">Composite rules with at least 20 fires. Left bar = adjusted to the rule's favor (SELL sign-flipped) — right of center means it called it correctly. Right bar = the same rule's actual, unflipped price move — on a SELL rule these can point opposite ways. 5 best · 5 worst.</p>
                     <div class="edge-chart" id="edgeRulesChart"><div class="edge-loading">Loading…</div></div>
@@ -332,7 +336,7 @@
         </div>
 
         <div class="perf-two-col">
-        <div class="card" id="scorecardCard">
+        <div class="card" id="scorecardCard" data-retired>
             <div class="performance-header">
                 <strong style="font-size:15px;">Rule scorecard</strong>
                 <span style="color:var(--text-3);font-size:12px;">Direction-adjusted — Edge&nbsp;20d &gt; 0 means the rule's signal was right on average (SELL sign flipped).</span>
@@ -420,7 +424,7 @@
             </div>
         </div>
         </div>
-        <div class="card" style="margin-top:12px;">
+        <div data-retired class="card" style="margin-top:12px;">
             <div class="performance-header">
                 <strong style="font-size:15px;">Agreement scorecard</strong>
                 <span style="color:var(--text-3);font-size:12px;">Per-bucket realized forward returns — does agree_bull outperform split_tech_bear? (TASK_69)</span>
@@ -495,7 +499,7 @@
         </div>
     </main>
 
-    <script src="/static/_common.js?v=20261224a"></script>
+    <script src="/static/_common.js?v=20261225a"></script>
     <script src="/static/actions.js"></script>
     <script src="/static/rule_performance.js?v=20260920a"></script>
     <script src="/static/rebuild_modal.js"></script>

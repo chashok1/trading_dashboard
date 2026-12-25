@@ -1173,20 +1173,15 @@
   'use strict';
   // Canonical nav — display order. Excludes /cockpit (301 → /actionable) and
   // /composite-edit (sub-editor; highlights Rules via ACTIVE_ALIAS).
+  // 2026-12-25, user (rule review, old scoring rules switched off): Rules, Rule Groups, Param Sets, Health, Trace, Rule Flow
+  // and Trig are out of the bar. The pages still load by address; add the line back here to restore one.
   var NAV_LINKS = [
     { href: '/',                 label: 'Dashboard' },
     { href: '/actionable',       label: 'Actionable' },
     { href: '/portfolio',        label: 'Portfolio' },
     { href: '/builder',          label: 'Builder' },
     { href: '/universe',         label: 'Universe' },
-    { href: '/rules',            label: 'Rules' },
-    { href: '/groups',           label: 'Rule Groups' },
-    { href: '/param-sets',       label: 'Param Sets' },
     { href: '/rule-performance', label: 'Performance' },
-    { href: '/rules-health',     label: 'Health' },
-    { href: '/trace',            label: 'Trace' },
-    { href: '/rule-flow',        label: 'Rule Flow' },
-    { href: '/trig',             label: 'Trig' },
     { href: '/ref',              label: 'Ref Data' },
     { href: '/explore',          label: 'DB Data' },
     { href: '/dbstats',          label: 'DB Stats' },

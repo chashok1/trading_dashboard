@@ -19,24 +19,23 @@ const TOGGLEABLE_COLS = [
   { id: 'macd',      label: 'MACD' },
   { id: 'macdh',     label: 'MACDH' },
   { id: 'rsi',       label: 'RSI' },
-  { id: 'calc',      label: 'CALC' },
   { id: 'sources',   label: 'Sources' },
   { id: 'technical', label: 'Technical' },
-  { id: 'rules',     label: 'Rules (edge)' },
-  { id: 'bullprob',  label: 'P(↑ 20d)' },
-  { id: 'agree',     label: 'Agree' },
 ];
 // Default-hidden: model-diagnostic columns not needed for day-to-day workflow.
-const DEFAULT_HIDDEN_COLS = ['calc', 'bullprob', 'agree'];
+const DEFAULT_HIDDEN_COLS = [];
+// 2026-12-25, user: the old scoring rules are off ("Rules (edge)" is always empty) and no calibrated model is active (CALC,
+// P(up 20d), Agree). Hidden whatever was saved, and not in the Columns menu; to restore one, take it out of this list and add its line back above.
+const RETIRED_COLS = ['rules', 'calc', 'bullprob', 'agree'];
 function _loadHiddenCols() {
   try {
     const raw = localStorage.getItem(COL_STORAGE_KEY);
     if (raw) {
       const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) return new Set(arr);
+      if (Array.isArray(arr)) return new Set(arr.concat(RETIRED_COLS));
     }
   } catch (_) {}
-  return new Set(DEFAULT_HIDDEN_COLS);
+  return new Set(DEFAULT_HIDDEN_COLS.concat(RETIRED_COLS));
 }
 
 const state = {
@@ -1279,11 +1278,6 @@ function _legendHtml() {
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Conviction filter</div>
       ${row('Any', 'No filter')}
       ${row('Multi', '2+ sources agree on this row')}
-      ${row('Proven', 'A fired rule has a positive historical edge')}
-      <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Rules (edge) column</div>
-      <div style="color:#475569;">Fired rules, winning-first. Edge = historical forward 20-day return
-        when the rule fires (+n.n%), with win-rate and ✓ once proven (adequate sample, CI excludes 0);
-        muted/greyed = unproven (n too small or CI straddles 0). Click a rule to open its Rule Flow trace.</div>
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Other markers</div>
       ${row('IDY', 'Quote is intraday — fresher than the EOD anchor, within market hours')}
       ${row('RVOL', 'Relative volume dot vs 10d avg — hollow=below, gray=~avg, amber/green=above; caret=vs yesterday')}

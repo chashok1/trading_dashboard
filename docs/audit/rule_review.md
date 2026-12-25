@@ -196,3 +196,6 @@ Some of the underlying numbers are used elsewhere on screen, so check each befor
 **Old scoring rules finished (2026-12-25):** all 27 dropped. Added as information instead: "Strong and still moving up", "Heavy-selling day", "At 3-month high / low". Final Call unchanged.
 
 **Switched off 2026-12-25:** 27 rules, 5 BASE blocks and 6 groups (`db/seeds_zz_scoring_rules_off.sql`; to restore, set `deprecated_at = NULL` and remove it from that file). Today's re-run: Final Call and list actions unchanged; Trig column empty; low-confidence mark changed on 50 stocks. Past dates keep their fires unless that date is derived again.
+
+**Pages hidden 2026-12-25:** Rules, Rule Groups, Param Sets, Health, Trace, Rule Flow, Trig are out of the top menu (`web/_common.js::NAV_LINKS`); the pages still load by address. Actionable's "Rules (edge)" column is hidden (`web/actionable.js::RETIRED_COLS`). Delete them when the old rules are deleted.
+Also hidden 2026-12-25: the Proven filter; the CALC, P(up 20d) and Agree columns with their two filters; the old Rules section in the stock detail window; on Performance the rule scorecard, the rules-that-work boxes and chart, and the agreement table (`data-retired` in the html).
