@@ -7,5 +7,5 @@ INSERT INTO ref_level_watch (tos_symbol, level_value, tolerance, label, is_activ
 ON CONFLICT (tos_symbol, level_value) DO NOTHING;
 
 -- Popup text. Reference highs: daily closes (ref_record_level / FRED), checked 2026-11-13; the 10Y list also has recent cycle highs.
-UPDATE ref_risk_gauge SET help = E'The 2-year, 10-year or 30-year Treasury yield is at a level you are watching or near the top of its range.\n- Fires when: Any of them is within about 0.1 point of a watched level (2Y and 10Y: 4.0%, 4.5%, 5.0%; 30Y: 5.0%, 5.5%, 6.0%), or in the top 15% of its own risk range.\n- Why it matters: Fast or high yields raise borrowing costs and pressure stock prices.\n- Reference highs (closing yield): 2Y all-time high 16.95% (Sep 8, 1981). 10Y all-time high 15.84% (Sep 30, 1981); then 6.79% (Jan 21, 2000), 5.26% (Jun 12, 2007), 4.98% (Oct 19, 2023), 5.31% (Oct 5, 2026). 30Y all-time high 15.21% (Oct 26, 1981).'
+UPDATE ref_risk_gauge SET help = E'Interest rates are at their highest in 6 months.\n- Fires when: the 2, 10 or 30-year yield is at its 6-month high, or within 0.05 points of it.\n- Why it matters: Rising rates weigh on stocks.'
 WHERE gauge_key = 'yield_level_watch';

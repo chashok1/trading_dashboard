@@ -53,7 +53,7 @@ UPDATE ref_risk_gauge SET how_helps = 'Investors who borrowed in yen may be forc
 UPDATE ref_risk_gauge SET help = 'The yen is jumping.' || substr(help, position(E'\n' in help)) WHERE gauge_key = 'jpy_carry_unwind' AND position(E'\n' in help) > 0;
 UPDATE ref_risk_gauge SET how_helps = 'Something unusual is driving markets. Be careful.' WHERE gauge_key = 'usd_gold_decorrelation';
 UPDATE ref_risk_gauge SET help = 'The dollar and gold usually move opposite each other. That link is weakening.' || substr(help, position(E'\n' in help)) WHERE gauge_key = 'usd_gold_decorrelation' AND position(E'\n' in help) > 0;
-UPDATE ref_risk_gauge SET how_helps = 'The market may be changing. Recheck your plan.' WHERE gauge_key = 'usd_spx_decorrelation';
+UPDATE ref_risk_gauge SET how_helps = 'The market may be changing. Recheck your plan. It is a warning only and takes no points.' WHERE gauge_key = 'usd_spx_decorrelation';
 UPDATE ref_risk_gauge SET help = 'The dollar and S&P 500 usually move opposite each other. That link is weakening.' || substr(help, position(E'\n' in help)) WHERE gauge_key = 'usd_spx_decorrelation' AND position(E'\n' in help) > 0;
 UPDATE ref_risk_gauge SET how_helps = 'A rise carried by a few stocks is fragile. Don''t rely on the index alone.' WHERE gauge_key = 'breadth_deteriorating';
 UPDATE ref_risk_gauge SET help = 'Fewer stocks are taking part in the market.' || substr(help, position(E'\n' in help)) WHERE gauge_key = 'breadth_deteriorating' AND position(E'\n' in help) > 0;

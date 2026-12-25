@@ -10,10 +10,14 @@ Weight 0 = warning only: shown, takes no points.
 - **Hold rules:** gamma counts as negative only below -5 (`market_window.DEEP_GAMMA`): weak-week rule, gamma + fund flows,
   and the 30 gamma points cannot lift a day to "Be very careful".
 - **Options pricing less than real swings:** not counted while VIX is under its low line (19).
-- **Yields:** on only at the top of the risk range (85%+); sitting near a watched level no longer counts.
+- **Yields:** on only at a 6-month high (2Y, 10Y or 30Y at it, or within 0.05 points); the risk range and watched levels no
+  longer count. Not read with under 60 days of history.
+- **Dollar / S&P link:** on only above -0.10 (was -0.30); warning only, no points.
 - **Oil:** oil volatility only. **Credit:** rising spreads only (HYG range dropped).
-- Points cut: S&P at top 3 to 1; oil and event hedging 2 to 1; warning only: short-dated discount, ETF list, three Quad
+- Points cut: S&P at top 3 to 1; oil and event hedging 2 to 1; yen 3 to 1; warning only: short-dated discount, ETF list, three Quad
   gauges, breadth, Quad 2 overheating, SSS list, low VIX9D, gamma neutral, both gold gauges.
+
+- **S&P at bottom of range:** no longer a dial gauge; it is a row in the good-signs (Positives) box.
 
 ## Caveat
 History starts 2026-02 with about one long warning stretch. Replayed on points alone, the new weights warn less and the

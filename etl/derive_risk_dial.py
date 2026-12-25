@@ -423,6 +423,7 @@ def build_context(session: Session, as_of_date: date, extra: dict) -> dict:
         "rv_tomorrow": rv_tomorrow,
         "rr": rr_map,
         "quote": quote_map,
+        "yield_hist": _load_yield_hist(session, as_of_date),
         "quote_chg": quote_chg_map,
         "vix_closes": vix_closes,
         "vix_jump_th": vix_jump_th,
@@ -984,28 +985,45 @@ def _g_credit_equity_divergence(ctx):
     )
 
 
-# 2026-11-13, user: covers the 2Y and 30Y as well as the 10Y. 2026-12-24, user: top of the risk range only -- sitting near a
-# watched level (the old second leg) kept it on most days.
+# 2026-11-13, user: covers the 2Y and 30Y as well as the 10Y. 2026-12-24, user: on only at a 6-month high (at it, or within
+# 0.05 points of it) -- "near a level" and "top of the risk range" both kept it on too often.
 _YIELD_WATCH = (("10Y", "TNX:CGI"), ("2Y", "DGS2:FRED"), ("30Y", "TYX:CGI"))
+YIELD_HIGH_DAYS = 183
+YIELD_HIGH_TOL = 0.5      # on the x10 scale of _normalize_tnx: 0.05 points
+YIELD_MIN_READINGS = 60   # less history than this cannot say what a 6-month high is
+
+
+def _load_yield_hist(session: Session, as_of_date: date) -> dict:
+    out = {}
+    for _, sym in _YIELD_WATCH:
+        rows = session.execute(text(
+            "SELECT last_price FROM drv_quote WHERE tos_symbol = :s AND last_price IS NOT NULL "
+            "AND as_of_date > :f AND as_of_date <= :d ORDER BY as_of_date"),
+            {"s": sym, "f": as_of_date - timedelta(days=YIELD_HIGH_DAYS), "d": as_of_date}).scalars().all()
+        out[sym] = [_normalize_tnx(v) for v in rows]
+    return out
 
 
 def _g_yield_level_watch(ctx):
     legs = []
     fired = False
-    best_pos = None
+    best_gap = None
     for lab, sym in _YIELD_WATCH:
         y = _normalize_tnx(ctx["quote"].get(sym))
-        v = _rr_pos_sym(ctx, sym)
-        if v is None:
+        hist = (ctx.get("yield_hist") or {}).get(sym) or []
+        if y is None or len(hist) < YIELD_MIN_READINGS:
             continue
-        top = v >= 0.85
+        high = max(max(hist), y)
+        gap = high - y
+        top = gap <= YIELD_HIGH_TOL
         fired = fired or top
-        best_pos = v if best_pos is None else max(best_pos, v)
-        prefix = f"{lab} {y/10:.2f}% — " if y is not None else f"{lab} "
-        legs.append((top, (0.85 - v) / 0.85, f"{prefix}{v*100:.0f}% of risk range"))
+        best_gap = gap if best_gap is None else min(best_gap, gap)
+        text_ = (f"{lab} {y/10:.2f}% — at its 6-month high" if top
+                 else f"{lab} {y/10:.2f}% — 6-month high {high/10:.2f}%")
+        legs.append((top, -gap / high, text_))
     if not legs:
-        return None, None, "yield risk ranges unavailable"
-    return fired, best_pos, _leg_detail(legs, fired)
+        return None, None, "not enough yield history"
+    return fired, best_gap / 10, _leg_detail(legs, fired)
 
 
 def _g_curve_inverting(ctx):
@@ -1339,11 +1357,12 @@ def _g_usd_gold_decorrelation(ctx):
     return v > -0.3, v, f"USD-Gold 30d corr {v:+.2f} (normally strongly negative)"
 
 
+# 2026-12-24, user: a clear break only (above -0.10); at -0.30 it was on about half of all days.
 def _g_usd_spx_decorrelation(ctx):
     v = ctx.get("usd_corr", {}).get("spx")
     if v is None:
         return None, None, "USD-SPX correlation unavailable"
-    return v > -0.3, v, f"USD-SPX 30d corr {v:+.2f} (normally strongly negative)"
+    return v > -0.1, v, f"USD-SPX 30d corr {v:+.2f} (normally strongly negative)"
 
 
 def _g_breadth_deteriorating(ctx):

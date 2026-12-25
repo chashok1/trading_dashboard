@@ -9980,3 +9980,16 @@ CREATE TABLE IF NOT EXISTS meta_job_state (
 );
 INSERT INTO meta_cleanup_policy (table_name, date_column, retention_days, enabled, notes) VALUES
     ('meta_job_run', 'started_at', 90, TRUE, 'Background job history') ON CONFLICT (table_name) DO NOTHING;
+
+-- 2026-12-24, user: yields gauge counts only at a 6-month high
+UPDATE ref_risk_gauge SET label = 'Yields at a 6-month high', help = E'Interest rates are at their highest in 6 months.\n- Fires when: the 2, 10 or 30-year yield is at its 6-month high, or within 0.05 points of it.\n- Why it matters: Rising rates weigh on stocks.' WHERE gauge_key = 'yield_level_watch';
+
+-- 2026-12-24, user: dollar / S&P link gauge counts only on a clear break
+UPDATE ref_risk_gauge SET help = replace(help, 'correlation is above -0.3.', 'correlation is above -0.1.') WHERE gauge_key = 'usd_spx_decorrelation';
+-- 2026-12-24, user: warning only
+UPDATE ref_risk_gauge SET weight = 0 WHERE gauge_key = 'usd_spx_decorrelation';
+-- 2026-12-24, user: yen gauge 3 points to 1
+UPDATE ref_risk_gauge SET weight = 1 WHERE gauge_key = 'jpy_carry_unwind';
+-- 2026-12-24, user: S&P at bottom of range moved to the good-signs box
+UPDATE ref_risk_gauge SET is_active = FALSE, notes = 'Moved to the good-signs box (2026-12-24)' WHERE gauge_key = 'spx_bottom_range';
+UPDATE ref_risk_gauge SET how_helps = 'The market may be changing. Recheck your plan. It is a warning only and takes no points.' WHERE gauge_key = 'usd_spx_decorrelation';

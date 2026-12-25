@@ -3555,7 +3555,7 @@ def _last_oversold(sig) -> str:
 @router.get("/api/cockpit/positives")
 def get_positives(date: Optional[str] = Query(None)):
     """Positives panel (display only). Rows: panic ending (VIX 1M/3M), vol funds buying (higher of realized 1M/3M falling),
-    credit stress easing (HY/BBB/IG spreads), fear draining out (VIX back under 30). Thresholds backtested 2026-11-24."""
+    credit stress easing (HY/BBB/IG spreads), fear draining out (VIX back under 30), S&P at the bottom of its range. Thresholds backtested 2026-11-24."""
     import datetime as _dt
     import pandas as pd
     import numpy as np
@@ -3570,6 +3570,19 @@ def get_positives(date: Optional[str] = Query(None)):
     panic = _positives_panic(d, cap, live)
     if panic:
         items.append(panic)
+
+    # 2026-12-24, user: "S&P at the bottom of its range" is a buying sign here, not a Risk Dial warning.
+    with session_scope() as s:
+        rng = s.execute(text("SELECT r.lrr, r.trr, q.last_price FROM drv_rr r JOIN drv_quote q ON q.tos_symbol = r.tos_symbol "
+                             "AND q.as_of_date = r.as_of_date WHERE r.tos_symbol = 'SPX' AND r.as_of_date = :d"), {"d": d}).first()
+    if rng and None not in rng and float(rng[1]) > float(rng[0]):
+        low, top, px = float(rng[0]), float(rng[1]), float(rng[2])
+        pos = (px - low) / (top - low)
+        on_low = pos <= 0.15
+        items.append({"key": "spx_bottom_range", "on": on_low, "title": "S&P is at the bottom of its range",
+                      "text": ("" if on_low else "Not now. ") + f"S&P {px:.0f} is {pos*100:.0f}% of the way up its range "
+                              f"({low:.0f} to {top:.0f}). On at 15% or less. It means prices are low in the range: a chance to buy "
+                              "lower, not a promise of a bounce."})
 
     with session_scope() as s:
         spx_rows = s.execute(text("SELECT obs_date, close FROM hist_quote_daily WHERE source='yfinance' AND symbol='^SPX' "
