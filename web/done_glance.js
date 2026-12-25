@@ -69,6 +69,11 @@ function doneGlance(row, side) {
     if (wk.p_roc != null && wk.v_avg_roc != null && wk.p_roc >= 0.005 && wk.v_avg_roc <= -0.10) watch.push('Up on fading volume');
     const rvol = _glNum(row.rvol);
     if (rvol != null && rvol >= _glSetting('vlmRvolAvoidThreshold', 1.5) && Number(row.pct_change) > 0) watch.push('Up on very heavy volume');
+    // 2026-12-25, user: IV spike (left out after a sharp price drop, vs_stress: those tended to bounce) and IV discount
+    // (IV 10% or more under HV = little protection, Hedgeye's reading; an HV of 10% or less is rounding noise)
+    if (row.vs_iv_spiked && !row.vs_stress) watch.push('IV spike' + (row.vs_iv_spike_ago != null ? ' ' + row.vs_iv_spike_ago + 'd' : ''));
+    const prem = typeof _ivPremium === 'function' ? _ivPremium(row) : null;
+    if (prem != null && prem <= -10 && !(row.hv != null && Number(row.hv) * 100 <= 10)) watch.push('IV discount ' + Math.round(-prem) + '%');
     if (row.vs_hv_spiked) watch.push('HV spike' + (row.vs_hv_spike_ago != null ? ' ' + row.vs_hv_spike_ago + 'd' : ''));
   }
   if (!selling) {
@@ -100,7 +105,7 @@ function doneGlanceHtml(row, side) {
   const tip = lines => ' title="' + esc(lines.map(t => '• ' + t).join('\n')) + '"';
   const watchTip = tip(['What argues against the call',
     'Buys and holds, good news: strong and still moving up = above both lines, upper part of the range, bands going up, up today, not overbought, no Technical signal',
-    'Buys: RSI overbought, MACD falling, IV high, below the 20 / 50 / 200-day average, up on fading or very heavy volume, HV spike, lower high 5 days or more',
+    'Buys: RSI overbought, MACD falling, IV high, below the 20 / 50 / 200-day average, up on fading or very heavy volume, HV spike, lower high 5 days or more, IV spike (not after a sharp price drop), IV 10% or more below HV (little protection)',
     'Buys and holds: heavy-selling day = the last unusually heavy volume day was a sharp price drop',
     'All, grey note: at the 3-month high or low (within 2%, or beyond)',
     'Sells: RSI oversold, MACD rising, IV low, higher low 5 days or more, crossed above Trend today',
