@@ -8,7 +8,8 @@
 const COL_STORAGE_KEY = 'act_cols_v1';
 const TOGGLEABLE_COLS = [
   { id: 'chg',       label: '%CHG' },
-  { id: 'apl',       label: 'Room / Plan (acct)' },
+  { id: 'apl',       label: 'Room (acct)' },
+  { id: 'pln',       label: 'Plan (acct)' },
   { id: 'macro',     label: 'MACRO' },
   { id: 'pvv',       label: 'PVV' },
   { id: 'live',      label: 'LIVE' },
@@ -4537,8 +4538,8 @@ function _gateChipHtml(x, bare) {
   return '';
 }
 function _ownPlanHtmlBase(x, tol) {
-  const main = (txt, color) => `<span style="color:${color};font-weight:700;font-size:12px;">${escapeHtml(txt)}</span>`;
-  const side = (txt, color) => ` <span style="color:${color || '#64748b'};font-size:10px;">&middot; ${escapeHtml(txt)}</span>`;
+  const main = (txt, color) => `<span style="color:${color};font-weight:700;font-size:11px;">${escapeHtml(txt)}</span>`;
+  const side = (txt, color) => ` <span style="color:${color || '#64748b'};font-size:9.5px;">&middot; ${escapeHtml(txt)}</span>`;
   const wrap = (html, tip) => `<span title="${_hoverAttr(tip)}">${html}</span>`;
   if (x.planned_sell > 0) {
     return wrap(main('Sell ' + _planUsd(x.planned_sell), '#b91c1c'),
@@ -4567,9 +4568,14 @@ function _ownPlanHtmlBase(x, tol) {
 }
 // 2026-12-14, user: labels line up down the rows -- every row uses the same fixed label and room widths, from the left
 // (long group names are shortened in _groupName to fit). Centring each row's own grid made the labels wander.
+// 2026-12-26, user: Room (label + amount) and Plan (the instruction) are two columns. Both use 15px lines so they stay level.
 function _roomGrid(body, tip) {
-  return `<div${tip ? ' title="' + tip + '"' : ''} style="display:grid;width:100%;grid-template-columns:58px 70px max-content;column-gap:6px;justify-content:start;`
-    + `text-align:left;align-items:baseline;justify-items:start;font-size:11px;line-height:1.35;white-space:nowrap;">${body}</div>`;
+  return `<div${tip ? ' title="' + tip + '"' : ''} style="display:grid;width:100%;grid-template-columns:58px 70px;grid-auto-rows:minmax(15px,auto);column-gap:6px;justify-content:start;`
+    + `text-align:left;align-items:baseline;justify-items:start;font-size:10px;line-height:15px;white-space:nowrap;">${body}</div>`;
+}
+function _planStack(lines) {
+  return '<div style="width:100%;text-align:left;font-size:10px;line-height:15px;white-space:nowrap;">'
+    + lines.map(l => `<div style="min-height:15px;">${l}</div>`).join('') + '</div>';
 }
 // 2026-12-03, user: words with the room figure. tol = a miss this small counts as nothing left / at the limit.
 function _roomWords(left, cash, tol) {
@@ -4581,35 +4587,36 @@ function _roomPlanHtml(x, doneHtml, value, hold) {
   const tol = Math.min(500, 0.005 * (value || 0)) || 500;
   const hasSector = _canBuy(x) != null && _chainLevels(x).some(l => l.kind === 'sector');      // its wait is shown on the sector line
   const own = _ownPlanHtml(x, tol, hold, hasSector) + (doneHtml || '');
-  if (_canBuy(x) == null) return own ? _roomGrid('<span style="color:#9ca3af;">This stock</span><span></span><span>' + own + '</span>') : '<span style="color:#9ca3af">-</span>';
+  const dash = '<span style="color:#9ca3af">-</span>';
+  if (_canBuy(x) == null) return own ? { room: _roomGrid('<span style="color:#9ca3af;">This stock</span><span></span>'), plan: _planStack([own]) } : { room: dash, plan: dash };
   const levels = _chainLevels(x), tight = _tightLine(x);
-  const row = (label, num, bold, third, tip) => `<span style="color:#9ca3af;">${escapeHtml(label)}</span>`
-    + `<span style="color:${num.startsWith('over') ? '#b91c1c' : '#1f2937'};${bold ? 'font-weight:700;font-size:12px;' : ''}" title="${tip}">${escapeHtml(num)}</span>`
-    + `<span>${third}</span>`;
+  const plans = [];                                   // the Plan column's lines, one per Room line
+  const row = (label, num, bold, third, tip) => { plans.push(third); return `<span style="color:#9ca3af;">${escapeHtml(label)}</span>`
+    + `<span style="color:${num.startsWith('over') ? '#b91c1c' : '#1f2937'};${bold ? 'font-weight:700;font-size:11px;' : ''}" title="${tip}">${escapeHtml(num)}</span>`; };
   // 2026-12-03, user: these lines show only the room (planned totals are in the hover). An asset class over its target is
   // still said, on the top line; it is not assigned to any stock.
   const co = x.cls_over ? `<span style="color:#b45309;" title="${_hoverAttr([_groupName(x.cls_over.cls) + ' is over its target by ' + _planUsd(x.cls_over.by), 'No stock is chosen to be sold: set a lower Target in the Builder'])}">${escapeHtml(_groupName(x.cls_over.cls))} over ${_planUsd(x.cls_over.by)}</span>` : '';
   // 2026-12-14, user: this stock first (level with the Action button), then its sector, then the asset class (or cash)
   const rank = l => l.kind === 'sector' ? 0 : (l.kind === 'cls' || l.kind === 'cash' ? 1 : 2);
-  const groups = levels.slice().sort((a, b) => rank(a) - rank(b))
-    .map(l => row(_levelName(l), _roomWords(_remaining(l), l.kind === 'cash', tol), l === tight, (l === levels[0] ? co : '') + (l.kind === 'sector' ? _gateChipHtml(x, true) : ''), _hoverAttr([_levelTip(l)]))).join('');
-  const body = (x.over_max > 0
+  const first = x.over_max > 0          // built before the group lines, so its Plan line is first
       ? row('This stock', 'over ' + _planUsd(x.over_max), tight === 'own', own, _hoverAttr(['You hold ' + _planUsd(x.over_max) + " more than this stock's maximum"]))
       : row('This stock', x.stock == null ? 'no limit' : (x.stock <= tol ? 'at max' : _planUsd(x.stock) + ' left'), tight === 'own', own,
-        _hoverAttr([x.stock == null ? 'No per-stock limit' : _planUsd(x.stock) + ' to its own maximum']))) + groups;
-  return _roomGrid(body);
+        _hoverAttr([x.stock == null ? 'No per-stock limit' : _planUsd(x.stock) + ' to its own maximum']));
+  const groups = levels.slice().sort((a, b) => rank(a) - rank(b))
+    .map(l => row(_levelName(l), _roomWords(_remaining(l), l.kind === 'cash', tol), l === tight, (l === levels[0] ? co : '') + (l.kind === 'sector' ? _gateChipHtml(x, true) : ''), _hoverAttr([_levelTip(l)]))).join('');
+  return { room: _roomGrid(first + groups), plan: _planStack(plans) };
 }
 // 2026-12-03, user: an account with no active plan shows this stock's own Min / Max (drv_account_size) and says "no plan".
 // Cash and the class / sector limits are not checked, so there is no Buy / Sell instruction here.
 function _noPlanHtml(a, value) {
-  const note = '<span style="color:#64748b;font-size:10px;">no plan</span>';
+  const note = '<span style="color:#64748b;font-size:9.5px;">no plan</span>';
   const label = t => `<span style="color:#9ca3af;">${t}</span>`;
-  if (!a || !(a.max > 0)) return _roomGrid(label('This stock') + '<span></span>' + note);
+  if (!a || !(a.max > 0)) return { room: _roomGrid(label('This stock') + '<span></span>'), plan: _planStack([note]) };
   const tol = Math.min(500, 0.005 * (value || 0)) || 500;
   const left = a.max - (a.held || 0);
   const words = left < -tol ? 'over ' + _planUsd(-left) : (left <= tol ? 'at max' : _planUsd(left) + ' left');
   const tip = _hoverAttr(['This account has no active plan', 'You hold ' + _planUsd(a.held || 0) + '; the room is up to this stock\'s own maximum only', 'Cash and stock-type / sector limits are not checked']);
-  return _roomGrid(label('This stock') + `<span style="color:${left < -tol ? '#b91c1c' : '#1f2937'};">${escapeHtml(words)}</span>` + note, tip);
+  return { room: _roomGrid(label('This stock') + `<span style="color:${left < -tol ? '#b91c1c' : '#1f2937'};">${escapeHtml(words)}</span>`, tip), plan: _planStack([note]) };
 }
 // The short name of a stock's tightest group limit.
 function _groupName(b) {
@@ -4621,7 +4628,7 @@ function _acctCellHtml(r, kind) {
   const acct = r._ctxAcct || state.acctRoom.short;     // the row's own account, else the picked one
   const dash = '<span style="color:#9ca3af">-</span>';
   if (!acct) {       // a New adds row with no account picked: only Planned $ has something to say (every account's lines)
-    if (kind !== 'apl') return dash;
+    if (kind !== 'pln') return dash;
     const ls = (state.planAll && state.planAll[r.tos_symbol]) || [];
     if (!ls.length) {
       const inA = (state.planIn || {})[r.tos_symbol] || [];
@@ -4631,16 +4638,17 @@ function _acctCellHtml(r, kind) {
   }
   const d = (state.acctRoomAll || {})[acct];
   if (!d) return dash;
-  if (d.state === 'none') return kind === 'apl' ? _noPlanHtml((r.account_sizes || []).find(a => a.name === acct), d.value) : dash;
+  const part = o => (kind === 'pln' ? o.plan : o.room);
+  if (d.state === 'none') return part(_noPlanHtml((r.account_sizes || []).find(a => a.name === acct), d.value));
   const x = (d.rows || {})[r.tos_symbol];
   if (!x) return dash;
-  if (kind === 'apl') {
+  if (kind === 'apl' || kind === 'pln') {
     const sym = escapeHtml(r.tos_symbol);
     const done = (v, word) => v > 0 ? ' <span style="color:#9ca3af;font-size:9px" title="Marked Done today for ' + _planUsd(v) + ' (' + word + '); it clears when the positions file shows it">done ' + _planUsd(v) + '</span>' : '';
     const doneTxt = done(x.done_buy, 'bought') + done(x.done_sell, 'sold');
     const undo = acct === state.acctRoom.short && (x.done_buy > 0 || x.done_sell > 0) ? ' <a href="#" data-planundo="' + sym + '" style="font-size:9px;color:#9ca3af" title="Remove today\'s Done amounts for this stock">undo</a>' : '';
     const hold = x.planned > 0 && finalCall(r).side !== 'buy' ? ['needs a Buy call'] : [];      // the plan buys only once the Final Call says buy
-    return _roomPlanHtml(x, doneTxt ? doneTxt + undo : '', d.value, hold);
+    return part(_roomPlanHtml(x, doneTxt ? doneTxt + undo : '', d.value, hold));
   }
   return dash;
 }
@@ -5641,7 +5649,7 @@ function _alignAnchorBoxes(tb) {
 // 2026-12-03, user: Sources narrowed to 60% of its natural width; the room it frees is shared by the first five columns and
 // RR..RSI, in proportion to their widths. Measured on screen, because the natural width depends on the longest reason shown;
 // a cut-off reason is still in the hover popup. (Room / Plan is as wide as its one-line text.)
-const _WIDEN_COLS = ['bulk', 'h', 'chg', 'sym', 'action', 'rr', 'vlm', 'iv', 'macd', 'macdh', 'rsi'];
+const _WIDEN_COLS = ['bulk', 'h', 'chg', 'action','rr', 'vlm', 'iv', 'macd', 'macdh', 'rsi'];
 function _fitSourcesCol() {
   const grid = document.getElementById('actGrid');
   if (!grid) return;
@@ -6030,7 +6038,8 @@ function _rowEl(r, ctx) {
         ${_sizeLineHtml(r)}
         </div>
       </td>
-      <td data-col="apl" class="num" style="padding:4px 6px; white-space:nowrap;"><div class="hdr-anchor-box">${_acctCellHtml(r, 'apl')}</div></td>
+      <td data-col="apl" class="num" style="padding:4px 3px; white-space:nowrap;"><div class="hdr-anchor-box">${_acctCellHtml(r, 'apl')}</div></td>
+      <td data-col="pln" class="num" style="padding:4px 3px; white-space:nowrap;"><div class="hdr-anchor-box">${_acctCellHtml(r, 'pln')}</div></td>
       <td data-col="macro" style="padding:4px 6px; text-align:center;"><div class="hdr-anchor-box">${macroCellHtml(r)}</div></td>
       <td data-col="pvv" style="padding:4px 6px; text-align:center; white-space:nowrap;">${_pvvCellHtml(r)}</td>
       <td data-col="live" style="padding:4px 6px; text-align:center; white-space:nowrap;">${_liveCellHtml(r)}</td>
