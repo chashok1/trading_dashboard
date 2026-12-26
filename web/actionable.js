@@ -2970,7 +2970,7 @@ function _holdReason(r) {
   if (ca === 'REMOVE' || ca === 'SA') return r.held_today ? 'Sell on hold · price held up' : 'Not held';
   if (['INCREASE', 'ADD', 'BS', 'BM', 'BMN'].includes(ca)) {
     if (!r.held_today && techSell) return 'Technical says sell · not held';
-    if (_atTargetScope(r)) return (ca === 'INCREASE') ? 'At maximum' : 'No Technical signal · at minimum';
+    if (_atTargetScope(r)) return (ca === 'INCREASE') ? 'At maximum' : 'At minimum';
     return 'Waiting for Technical';
   }
   if (!r.held_today) return 'Not held';

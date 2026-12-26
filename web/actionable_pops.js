@@ -289,10 +289,10 @@ function _zeroWhy(a, side) {
   if (side !== 'buy' && side !== 'sell') return 'the call is Hold';
   if (!a) return 'this account has no limits set';
   if (a.computed === false) return 'amounts are not calculated for this date yet';
-  if (a.note === 'at or below minimum') return Number(a.held) < Number(a.min) ? 'holdings are below the minimum' : 'holdings are at the minimum';
+  if (a.note === 'at or below minimum') return Number(a.held) < Number(a.min) ? 'holdings are below the minimum' : 'At minimum';
   if (a.note === 'small amount') return Number(a.max) > 0 ? 'the amount is 5% of the max (' + _amtK(0.05 * a.max) + ') or less' : 'the amount is $500 or less';
-  if (a.note === 'at maximum') return 'holdings are at the maximum';
-  if (a.note === 'already at minimum or more') return 'holdings already meet the minimum';
+  if (a.note === 'at maximum') return 'At maximum';
+  if (a.note === 'already at minimum or more') return 'At minimum';
   if (a.note === 'not held') return 'this account does not hold it';
   if (a.note === 'no unit size') return 'no unit size is set';
   if (side === 'buy' && a.note === 'no amount' && Number(a.min) > 0 && Number(a.held) >= Number(a.min)) return 'holdings are already enough for this call';
