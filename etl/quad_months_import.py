@@ -1,6 +1,6 @@
 """Parse pasted monthly-quad text and upsert it into ref_quad_periods.
 
-Pasted format (tab or space separated, header optional):
+Pasted format (tab, space or comma separated, header optional):
     Month  Qud  Q1  Q2  Q3  Q4
     26-Oct 2    52% 0%  0%  48%
 Percents are stored as whole numbers (52, not 0.52), label like 'Oct-26'.
@@ -40,8 +40,8 @@ def parse(raw: str):
         line = line.strip()
         if not line:
             continue
-        toks = line.replace("%", " ").split()
-        if toks[0].lower() == "month":
+        toks = line.replace("%", " ").replace(",", " ").split()
+        if not toks or toks[0].lower() == "month":
             continue
         if len(toks) != 6:
             errors.append(f"Line {i}: expected 6 columns, got {len(toks)}: {line}")
