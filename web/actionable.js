@@ -6436,6 +6436,13 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     againArmed = false; doneBtnLabel(false);                      // anything changed on the card: ask again
     showCallLine(acct);
     el.innerHTML = positionBarsHtml({ acct, sym, side: sideOf(actSel.value), amt: amtNum(), size: sizeOf(acct), room });
+    // 2026-12-26, user: the Plan column's line ("Can buy $X · not planned", "Buy", "Sell", "On hold") under the bars, before this trade
+    const planRow = el.innerHTML && room && room.state === 'active' ? (room.rows || {})[sym] : null;
+    if (planRow) {
+      const hold = planRow.planned > 0 && finalCall(row).side !== 'buy' ? ['needs a Buy call'] : [];
+      const own = _ownPlanHtml(planRow, Math.min(500, 0.005 * (room.value || 0)) || 500, hold);
+      if (own) el.insertAdjacentHTML('beforeend', '<div style="margin-top:8px;text-align:left;font-size:11px;">' + own + '</div>');
+    }
     if (!acct || room || barsAsked.has(acct)) return;                // this account's plan figures are not loaded yet: fetch once
     barsAsked.add(acct);
     fetchJson('/api/builder/acct-room?account=' + encodeURIComponent(acct) + (state.date ? '&date=' + encodeURIComponent(state.date) : ''))

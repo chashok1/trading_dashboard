@@ -46,7 +46,9 @@ function positionBarsHtml(o) {
   if (!(mx > 0)) under = '<div class="pb-sub">No Min / Max for this stock</div>';
   else if ((mx - mn) / scale < 0.18) under = '<div class="pb-sub">Min ' + usd(mn) + ' · Max ' + usd(mx) + '</div>';
   else under = '<div class="pb-labels">' + (mn > 0 ? lbl(mn, 'Min ' + usd(mn)) : '') + lbl(mx, 'Max ' + usd(mx)) + '</div>';
-  let html = row(unit > 0 ? 'Unit ' + usd(unit) : 'This stock', '<span class="pb-note">' + state + planText + '</span>', stockBar, under, tone);
+  // 2026-12-26, user: the room left to Max, after this trade (as the bar and the sector / class lines count it)
+  const left = mx > 0 && tone !== 'pb-over' ? '<strong>' + usd(Math.max(0, mx - after)) + ' left</strong> · ' : '';
+  let html = row(unit > 0 ? 'Unit ' + usd(unit) : 'This stock', '<span class="pb-note">' + left + state + planText + '</span>', stockBar, under, tone);
 
   // ---- sector and asset class ----
   if (!d) return '<div class="pb">' + html + '<div class="pb-sub">Loading sector and asset class…</div></div>';
