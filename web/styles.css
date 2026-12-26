@@ -4872,6 +4872,8 @@ body.portfolio-page .act-today { margin: 0 8px; }
 /* 2026-11-13, user: ONLY the US Dollar chip gets wider (48px) -- its right edge moves into the gap before S&P. The first column keeps its width
    (the other first-column items still keep their 64px margin), so S&P, VIX, the sectors and every other chip stay exactly where they are. */
 .ts-tgrid > .mw-usd { margin-right: 25px; }   /* 2026-11-13: first-column gap raised 64 -> 88px; this stays 24px smaller so the USD chip keeps its width */
+/* 2026-12-26: Held / Sct / FX sit in the first column; they use the spacer after it so they do not widen the column (and stretch the USD chip). */
+.ts-tgrid > .ts-pair { margin-right: 0; gap: 4px; }
 
 /* 2026-11-24 Positives panel: green version of the Risk Dial's weight-chip row (rest reuses .rd-* classes) */
 .rd-gauge-row.sev-pos .rd-rail { background: var(--ok); }

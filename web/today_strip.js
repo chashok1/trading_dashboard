@@ -121,9 +121,9 @@
     var o = {};
     var h = d.holdings;
     if (h && h.n) {
-      var htip = tipRows('Held: breadth of the positions you hold', [['Up today', String(h.up), 'ts-ut'], ['Down today', String(h.down), 'ts-dt']],
+      var htip = tipRows('Held: breadth of the positions you hold', [['Up today', String(h.up), 'ts-ut'], ['Down today', String(h.down), 'ts-dt'], ['Share up', h.pct + '%']],
         'Counts the positions you hold across all accounts. Under 50% means fewer than half are up.');
-      o.holdings = chip('Held', '', '', (h.pct >= 50 ? ' ts-u' : ' ts-d') + ' ts-w5', htip, null, udHtml(h.up, h.down) + ' <span class="ts-hp ' + (h.pct >= 50 ? 'ts-ut' : 'ts-dt') + '">' + h.pct + '%</span>');
+      o.holdings = chip('Held', '', '', (h.pct >= 50 ? ' ts-u' : ' ts-d') + ' ts-w5', htip, null, udHtml(h.up, h.down));   // 2026-12-26, user: no % on the chip (it is in the hover)
     }
     var secs = d.sectors.slice().sort(function (a, b) { return b.pct - a.pct; });
     if (secs.length) {
@@ -159,12 +159,12 @@
     //   Held  VIX  VXN  RVX     VXD  GVZ  OVX  MOVE
     var no = '<span></span>';
     var row1 = [d.usd ? usdChip(d.usd) : no, pc('S&P 500'), pc('Nasdaq'), pc('Russell'), pc('DJIA'), pc('Gold'), pc('Oil'), pc('2Y'), pc('10Y'), pc('BTC')];
-    var row2 = [eq.holdings ? '<span class="ts-pair">' + eq.holdings + '</span>' : no, pc('VIX'), pc('VXN'), pc('RVX'), pc('VXD'), pc('GVZ'), pc('OVX'), pc('MOVE'), pc('30Y'), pc('HY bonds')];
+    var row2 = [(eq.holdings || eq.sector || eq.fx) ? '<span class="ts-pair">' + (eq.holdings || '') + (eq.sector || '') + (eq.fx || '') + '</span>' : no, pc('VIX'), pc('VXN'), pc('RVX'), pc('VXD'), pc('GVZ'), pc('OVX'), pc('MOVE'), pc('30Y'), pc('HY bonds')];
     while (row1.length < 12) row1.push(no);
     while (row2.length < 12) row2.push(no);
-    // Line 3 shares the grid: Sct + FX in column 1, the sectors and style chips start in column 2, so the first sector chip (Enrg) lines up with S&P / VIX above.
+    // Line 3 shares the grid: Copper in column 1, the sectors and style chips start in column 2, so the first sector chip (Enrg) lines up with S&P / VIX above.
     var sl = sectorLine(d);
-    var row3 = '<span class="ts-pair">' + sl.pair + '</span><span class="ts-chips ts-sectors ts-srest">' + sl.secs + pc('Copper') + '<span class="ts-br" hidden></span>' + sl.factors + '</span>';   // sectors, Copper (placed under Oil / OVX by alignStyles), then styles (2026-11-13, user: the Book chip moved to the Outlook changes card, after "+N more")
+    var row3 = '<span class="ts-pair">' + pc('Copper') + '</span><span class="ts-chips ts-sectors ts-srest">' + sl.secs + '<span class="ts-br" hidden></span>' + sl.factors + '</span>';   // 2026-12-26: Held, Sct, FX on line 2 and Copper on line 3; then sectors, then styles (2026-11-13, user: the Book chip moved to the Outlook changes card, after "+N more")
     return '<div class="ts-trow ts-tgrid">' + row1.join('') + row2.join('') + row3 + '</div>';
   }
 
@@ -186,12 +186,11 @@
     var secs = d.sectors.slice().sort(function (a, b) { return b.pct - a.pct; });
     var th = {}; d.themes.forEach(function (t) { th[t.theme] = t; });
     var factors = ['Defensives', 'Cyclicals', 'Momentum', 'Small caps', 'Large caps'].map(function (n) { return th[n] ? themeChip(th[n], 'ts-w2') : ''; }).join('');
-    var pair = (eq.sector || '') + (eq.fx || '');
     var restSecs = secs.map(function (x) {
       var so = (x.outlook || '').toLowerCase();   // left edge = Hedgeye outlook (same as the price chips); the fill and the move colour follow today's move
       return chip(SHORT_SECTOR[x.name] || x.name, '', fpct(x.pct), cls(x.pct) + ' ts-w3' + (so.indexOf('bull') >= 0 ? ' ts-ol-bull' : so.indexOf('bear') >= 0 ? ' ts-ol-bear' : ' ts-ol-neu'), tipRows(x.name, [['Today', fpct(x.pct), x.pct >= 0 ? 'ts-ut' : 'ts-dt']], 'Click to open the Sectors panel.'), JUMP.sector, '', x.sym, x.name + ' sector ETF');
     }).join('');
-    return { pair: pair, secs: restSecs, factors: factors };   // the style (factor) chips start under the 2Y / MOVE column
+    return { secs: restSecs, factors: factors };   // the style (factor) chips start under the 2Y / MOVE column
   }
 
   function themeChip(t, w) {
@@ -256,14 +255,6 @@
     if (!grid) return;   // the compact Actionable / Portfolio layout has no grid
     var find = function (root, nm) { return Array.prototype.filter.call(root.querySelectorAll('.ts-chip, .oc-chip2'), function (c) { var n = c.querySelector('.ts-nm, b'); return n && n.textContent === nm; })[0]; };
     var move = find(grid, 'MOVE'), def = find(grid.querySelector('.ts-srest') || grid, 'Def'), br = grid.querySelector('.ts-br');
-    // 2026-12-16, user: Copper sits on line 3 under Oil / OVX, same width. If the sector chips already run past that spot, it follows them.
-    var ovx = find(grid, 'OVX'), cu = find(grid.querySelector('.ts-srest') || grid, 'Copper');
-    if (ovx && cu) {
-      var o = ovx.getBoundingClientRect();
-      cu.style.marginLeft = ''; cu.style.width = o.width + 'px';
-      var cx = o.left - cu.getBoundingClientRect().left;
-      if (cx > 0.5) cu.style.marginLeft = cx + 'px';
-    }
     // 2026-12-18, user: the style group (Def ... Lrg) sits at the right: the last chip (Lrg) ends exactly under the right edge of the
     // BTC / HYG chips above, so Copper no longer runs into the styles. If the styles do not fit on Copper's line they drop to their own line first.
     var lrg = find(grid.querySelector('.ts-srest') || grid, 'Lrg'), edge = find(grid, 'BTC') || find(grid, 'HYG');
