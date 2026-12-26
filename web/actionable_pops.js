@@ -1511,7 +1511,8 @@ function _sectorEtfFor(row) {
 // needing a spacer placeholder.
 function _actpopSectorEtfHtml(row) {
   const etf = _sectorEtfFor(row);
-  if (!etf) return '';
+  // 2026-12-25, user: the bars stay put from one stock to the next -- fixed widths, and an empty space when there is no ETF
+  if (!etf) return '<div class="actpop-sector-etf" style="width:101px;"></div>';
   const pos = etf.rr_pos != null ? Math.max(0, Math.min(100, Number(etf.rr_pos) * 100)) : null;
   const pct = etf.pct_change != null ? Number(etf.pct_change) : null;
   const pctTxt = pct != null ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : '&mdash;';
@@ -1525,8 +1526,8 @@ function _actpopSectorEtfHtml(row) {
       + `<div class="actpop-rr-tick" style="bottom:${pos}%;"></div>`
       + `<div class="actpop-rr-tag" style="bottom:${pos}%;background:#f1f5f9;color:#475569;">${Math.round(pos)}%</div></div></div>`
     : '';
-  return `<div class="actpop-sector-etf" style="font-size:9px;color:#64748b;display:flex;justify-content:flex-end;align-items:center;gap:6px;">`
-    + `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap;">`
+  return `<div class="actpop-sector-etf" style="width:101px;font-size:9px;color:#64748b;display:flex;justify-content:flex-start;align-items:center;gap:6px;">`
+    + `<div style="width:60px;flex:0 0 60px;display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap;">`
     + `<span class="actpop-lbl" style="color:${_symOutlookColor({ rr_outlook: etf.outlook })};">Sector ETF</span>`
     // 2026-12-25, user: the ticker takes its outlook colour, the same three colours as the grid's Symbol column
     + `<b style="color:${_symOutlookColor({ rr_outlook: etf.outlook })};" title="Sector ETF outlook">${escapeHtml(etf.symbol || '')}</b>`
@@ -1713,7 +1714,7 @@ function _actpopRrBarHtml(row) {
   }
   return `<div class="actpop-rr actpop-rr-v"><div class="actpop-rrv-row">
     <div class="actpop-rrv" style="margin-right:92px;">
-      <div class="actpop-rrv-lbls"><span>TRR ${trr != null ? trr.toFixed(2) : '&mdash;'}</span>${_rrSrcTag(row)}<span>LRR ${lrr != null ? lrr.toFixed(2) : '&mdash;'}</span></div>
+      <div class="actpop-rrv-lbls" style="width:66px;"><span>TRR${trr != null ? trr.toFixed(2) : '&mdash;'}</span>${_rrSrcTag(row)}<span>LRR ${lrr != null ? lrr.toFixed(2) : '&mdash;'}</span></div>
       <div class="actpop-rr-track actpop-rrv-track">
         <div class="actpop-rr-fill" style="height:${clamped}%;"></div>
         <div class="actpop-rr-tick" style="bottom:${clamped}%;"></div>
@@ -2959,7 +2960,7 @@ function _buildActionPopHtmlV2(row) {
     + `<span style="margin-left:10px;display:inline-flex;align-items:center;">${_pillHdr}</span>`
     // 2026-10-22, user: symbol always shown; company name bigger, in the outlook colour (falls back to the display name when it differs from the symbol)
     + ((row.company_name || (row.rr_name && row.rr_name !== sym))
-        ? `<span style="margin-left:10px;font-size:15px;font-weight:600;color:${_symOutlookColor(row)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(row.company_name || row.rr_name)}">${escapeHtml(row.company_name || row.rr_name)}</span>` : '')
+        ? `<span style="margin-left:10px;font-size:11px;font-weight:400;color:${_symOutlookColor(row)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(row.company_name || row.rr_name)}">${escapeHtml(row.company_name || row.rr_name)}</span>` : '')
     + `</div><div style="display:flex;align-items:center;gap:10px;">`
     + earnLine   // 2026-12-24, user: earnings date on the top row, before Yahoo
     // 2026-11-05, user: link to Yahoo's quote page, where its "What's happening with X" AI summary is shown
@@ -2975,7 +2976,8 @@ function _buildActionPopHtmlV2(row) {
     // (.actpop-px-group and .actpop-ctrl-c have the same top and height, contents centered)
     + `<div class="actpop-px-group">${pxTxt}${ownLine}${_at ? `<div class="actpop-own actpop-acct-line" style="display:flex;align-items:center;gap:6px;">${_at}</div>` : ''}</div>`   // 2026-10-23, user: "Bought 10/22" tag and "sell $6K" on ONE line
     + `</div>`
-    + `<div class="actpop-ctrl-row" style="gap:10px;justify-content:flex-end;">`
+    // 2026-12-25, user: fixed height, pinned to the top -- a short row (no Trade/Trend bar, e.g. ANT) was centred lower, over the line below
+    + `<div class="actpop-ctrl-row" style="gap:10px;justify-content:flex-end;align-self:flex-start;height:140px;">`
     // 2026-10-02 (user): every control group except the vertical bar is centered on the
     // price / shares / earnings lines (.actpop-ctrl-c), not the whole header.
     // %CHG and Supp/Opp stay at the left, next to the symbol block; the rest are pushed to the
