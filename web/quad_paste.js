@@ -91,8 +91,14 @@
   $('qpHist').addEventListener('click', async e => {
     const v = e.target.dataset.view, u = e.target.dataset.undo;
     if (v) {
+      // 2026-12-26, user: the changes open right under the entry clicked (click again to close).
+      const tr = e.target.closest('tr'), open = tr.nextElementSibling;
+      if (open && open.classList.contains('qp-changes')) { open.remove(); return; }
       const d = await get(API + '/history/' + v);
-      $('qpDetail').innerHTML = '<b>Import #' + d.id + '</b> (showing what it changed; bold = value it changed, was = before)' + table(d.rows, true);
+      $('qpHist').querySelectorAll('.qp-changes').forEach(x => x.remove());
+      tr.insertAdjacentHTML('afterend', '<tr class="qp-changes"><td colspan="5" style="padding:6px 0 10px"><div style="margin-bottom:4px">What import #' + d.id +
+        ' changed (bold = new value, was = before)</div>' + table(d.rows, true) + '</td></tr>');
+      tr.nextElementSibling.scrollIntoView({ block: 'nearest' });
     } else if (u) {
       if (!confirm('Undo import #' + u + '? The months it changed go back to their earlier values.')) return;
       const r = await post(API + '/history/' + u + '/undo');
