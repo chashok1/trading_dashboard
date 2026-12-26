@@ -35,6 +35,11 @@
       var head = '<div style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:var(--ok); margin-bottom:4px; padding-right:16px;" ' +
         'title="Points of the signs that are on. 0 none, 1-2 weak, 3-4 fair, 5 or more strong. A rough guide, not a forecast. It does not change the Risk Dial.">' +
         'Good signs &middot; ' + j.points + ' ' + (j.points === 1 ? 'point' : 'points') + ' (' + esc(j.level) + ')</div>';
+      // the short form shown under the Risk Dial's CLEAR/CAUTION word
+      var word = String(j.level || '').replace(/^./, function (c) { return c.toUpperCase(); });
+      window.positivesSummary = { text: 'Positive Signs: ' + word, title: 'Good signs: ' + j.points + (j.points === 1 ? ' point' : ' points') };
+      var note = document.getElementById('rdPosNote');
+      if (note) { note.textContent = window.positivesSummary.text; note.title = window.positivesSummary.title; }
       body.innerHTML = head +
         '<div class="rd-gauge-list">' + rows + '</div>' +
         '<div class="rd-bottom-row"><span class="rd-quiet-toggle" onclick="document.getElementById(\'posQuietList\').classList.toggle(\'open\')">' +
