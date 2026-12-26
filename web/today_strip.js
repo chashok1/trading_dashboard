@@ -216,17 +216,15 @@
     if (!panel || !body) return;
     if (!v) { panel.style.display = 'none'; return; }
     var bn = function (x) { return (x / 1e9).toFixed(2) + 'B'; };
-    // 2026-12-26, user: two rows only -- "VOLUME / date" is the first column, the four comparisons sit beside it.
-    var cols = [['vs Day', 'prior'], ['1M', 'm1'], ['3M', 'm3'], ['1Y', 'y1']];
-    var heads = cols.map(function (p) { return '<span style="font-size:9px; color:#888;">' + p[0] + '</span>'; }).join('');
+    // 2026-12-26, user: everything on one line -- "VLM date", then each comparison as label + value.
+    var cols = [['Day', 'prior'], ['1M', 'm1'], ['3M', 'm3'], ['1Y', 'y1']];
     var vals = cols.map(function (p) {
       var c = v.chg[p[1]], r = c == null ? null : Math.round(c);
-      return '<b class="' + (r > 0 ? 'ts-ut' : r < 0 ? 'ts-dt' : '') + '" style="font-size:12px;">' + (r == null ? '--' : sgn(r) + Math.abs(r) + '%') + '</b>';
+      return '<span><span style="font-size:9px; color:#888;">' + p[0] + '</span> <b class="' + (r > 0 ? 'ts-ut' : r < 0 ? 'ts-dt' : '') + '" style="font-size:11px;">' + (r == null ? '--' : sgn(r) + Math.abs(r) + '%') + '</b></span>';
     }).join('');
-    var tip = 'NYSE ' + bn(v.nyse) + ' + Nasdaq ' + bn(v.nasdaq) + ' = ' + bn(v.total) + ' shares (Yahoo; off-exchange OTC trading is not included)';
-    body.innerHTML = '<div title="' + esc(tip) + '" style="display:grid; grid-template-columns:auto repeat(4, 1fr); gap:1px 6px; align-items:baseline; text-align:right; padding-right:16px;">' +
-      '<span style="text-align:left; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:#534ab7;">Mkt Volume</span>' + heads +
-      '<span style="text-align:left; font-size:10px; color:#534ab7;">' + v.date.slice(5).replace('-', '/') + '</span>' + vals + '</div>';
+    var tip = 'Market volume against the prior day and the 1M / 3M / 1Y averages. NYSE ' + bn(v.nyse) + ' + Nasdaq ' + bn(v.nasdaq) + ' = ' + bn(v.total) + ' shares (Yahoo; off-exchange OTC trading is not included)';
+    body.innerHTML = '<div title="' + esc(tip) + '" style="display:flex; justify-content:space-between; align-items:baseline; gap:4px; white-space:nowrap; padding-right:16px; font-size:11px; line-height:13px;">' +
+      '<span style="font-size:10px; color:#534ab7;"><b style="text-transform:uppercase; letter-spacing:0.4px;">VLM</b> ' + v.date.slice(5).replace('-', '/') + '</span>' + vals + '</div>';
     panel.style.display = 'block';
   }
 
