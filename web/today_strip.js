@@ -114,8 +114,8 @@
   // The Equity chips: Held (breadth of the positions you hold) and Sector breadth (how many of the sector ETFs are up, with 11 small bars).
   // "2▲ 9▼": the up count in green, the down count in red.
   function udHtml(up, dn) {
-    // Only the dominant side is coloured (more up = green up count, more down = red down count); the other side, and a tie, stay black.
-    return '<span class="ts-ud"><b class="' + (up > dn ? 'ts-ut' : '') + '">' + up + '▲</b> <b class="' + (dn > up ? 'ts-dt' : '') + '">' + dn + '▼</b></span>';
+    // 2026-12-26, user: up is always green and down always red; a zero stays black.
+    return '<span class="ts-ud"><b class="' + (up > 0 ? 'ts-ut' : '') + '">' + up + '▲</b> <b class="' + (dn > 0 ? 'ts-dt' : '') + '">' + dn + '▼</b></span>';
   }
   function equityChips(d) {
     var o = {};
@@ -131,14 +131,6 @@
       var mini = '<span class="ts-mini">' + secs.map(function (x) { return '<i class="' + (x.pct > 0 ? '' : 'off') + '"></i>'; }).join('') + '</span>';
       var stip = tipRows('All ' + secs.length + ' sectors', secs.map(function (x) { return [x.name, fpct(x.pct), x.pct >= 0 ? 'ts-ut' : 'ts-dt']; }), 'Click to open the Sectors panel.');
       o.sector = chip('Sct', '', '', (su * 2 >= secs.length ? ' ts-u' : ' ts-d') + ' ts-w4', stip, JUMP.sector, udHtml(su, secs.length - su) + mini);
-    }
-    // Stocks: S&P, Nasdaq and Russell today (3 bars), same look as Sct; green when at least half are up.
-    var idx = ['S&P 500', 'Nasdaq', 'Russell'].map(function (n) { return (d.cross || []).filter(function (c) { return c.name === n && c.pct != null; })[0]; }).filter(Boolean);
-    if (idx.length) {
-      var iu = idx.filter(function (x) { return x.pct > 0; }).length;
-      var imini = '<span class="ts-mini">' + idx.map(function (x) { return '<i class="' + (x.pct > 0 ? '' : 'off') + '"></i>'; }).join('') + '</span>';
-      var itip = tipRows('Stocks: main indexes', idx.map(function (x) { return [SHORT[x.name] || x.name, fpct(x.pct), x.pct >= 0 ? 'ts-ut' : 'ts-dt']; }), 'S&P 500, Nasdaq and Russell. A bar is lit when the index is up today.');
-      o.stocks = chip('Mkts', '', '', (iu * 2 >= idx.length ? ' ts-u' : ' ts-d') + ' ts-w4', itip, JUMP.cross, udHtml(iu, idx.length - iu) + imini);
     }
     // FX breadth: currencies vs the US dollar. Lit bar = that currency is up vs USD. Green when at least half are up (dollar weak), red otherwise (dollar strong).
     var fx = d.fx || [];
@@ -167,7 +159,7 @@
     //   Held  VIX  VXN  RVX     VXD  GVZ  OVX  MOVE
     var no = '<span></span>';
     var row1 = [d.usd ? usdChip(d.usd) : no, pc('S&P 500'), pc('Nasdaq'), pc('Russell'), pc('DJIA'), pc('Gold'), pc('Oil'), pc('2Y'), pc('10Y'), pc('BTC')];
-    var row2 = [((eq.stocks || '') + (eq.holdings || '')) ? '<span class="ts-pair">' + (eq.stocks || '') + (eq.holdings || '') + '</span>' : no, pc('VIX'), pc('VXN'), pc('RVX'), pc('VXD'), pc('GVZ'), pc('OVX'), pc('MOVE'), pc('30Y'), pc('HY bonds')];
+    var row2 = [eq.holdings ? '<span class="ts-pair">' + eq.holdings + '</span>' : no, pc('VIX'), pc('VXN'), pc('RVX'), pc('VXD'), pc('GVZ'), pc('OVX'), pc('MOVE'), pc('30Y'), pc('HY bonds')];
     while (row1.length < 12) row1.push(no);
     while (row2.length < 12) row2.push(no);
     // Line 3 shares the grid: Sct + FX in column 1, the sectors and style chips start in column 2, so the first sector chip (Enrg) lines up with S&P / VIX above.
