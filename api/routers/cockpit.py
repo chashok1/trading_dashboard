@@ -3457,6 +3457,27 @@ def get_today_strip(date: Optional[str] = Query(None)):
 _FLIP_MIN_INVERTED_DAYS = 3
 _OVERSOLD_NOTE_DAYS = 5      # 2026-12-05, user: "Last oversold <date>" shows for one week
 _FLIP_RECENT_DAYS = 10
+# 2026-12-26, user: points per good sign (display only). Set from each sign's past 20-day S&P result against a normal
+# period (docs/positives_logic.md); the two with no usable history are judgement. A sign not listed scores 0.
+_POSITIVE_POINTS = {"market_oversold": 3, "fear_draining": 2, "nov_down_december": 2, "vol_flip": 2, "vix_calmer": 1,
+                    "gamma_flows_up": 1, "spx_bottom_range": 1,
+                    "nasdaq_oversold": 1, "russell_oversold": 1, "dow_oversold": 1}
+_INDEX_OVERSOLD = ("nasdaq_oversold", "russell_oversold", "dow_oversold")
+
+
+def _score_positives(items):
+    """Adds "points" to each row and returns (total, level). The three index "oversold" rows count as one group: 1 point
+    together, nothing when the S&P row is already on."""
+    group_used = any(i["on"] and i["key"] == "market_oversold" for i in items)
+    total = 0
+    for it in items:
+        pts = _POSITIVE_POINTS.get(it["key"], 0)
+        if it["key"] in _INDEX_OVERSOLD and it["on"]:
+            pts, group_used = (0 if group_used else pts), True
+        it["points"] = pts
+        total += pts if it["on"] else 0
+    level = "none" if total == 0 else "weak" if total <= 2 else "fair" if total <= 4 else "strong"
+    return total, level
 
 
 def _positives_live(d):
@@ -3676,7 +3697,8 @@ def get_positives(date: Optional[str] = Query(None)):
         vix_rows = s.execute(text("SELECT obs_date, close FROM hist_quote_daily WHERE source='yfinance' AND symbol='^VIX' "
                                   "AND obs_date >= '1989-01-01' AND obs_date <= :c ORDER BY obs_date"), {"c": cap}).all()
     if len(spx_rows) < 300:
-        return {"as_of": d.isoformat(), "items": items}
+        total, level = _score_positives(items)
+        return {"as_of": d.isoformat(), "items": items, "points": total, "level": level}
     spx = pd.Series([float(r[1]) for r in spx_rows], index=pd.to_datetime([r[0] for r in spx_rows]))
     fwd20 = spx.shift(-20) / spx - 1
     RECENT = _FLIP_RECENT_DAYS
@@ -3842,7 +3864,8 @@ def get_positives(date: Optional[str] = Query(None)):
     for it in items:
         if not it.get("history"):
             it.pop("history", None)
-    return {"as_of": spx.index[-1].date().isoformat(), "items": items}
+    total, level = _score_positives(items)
+    return {"as_of": spx.index[-1].date().isoformat(), "items": items, "points": total, "level": level}
 
 
 @router.get("/api/cockpit/market-window")

@@ -14,21 +14,28 @@
     try {
       var r = await fetch('/api/cockpit/positives' + (date ? '?date=' + encodeURIComponent(date) : ''));
       var j = await r.json();
-      var items = j.items || [];
+      // 2026-12-26, user: most points first (equal points keep their usual order)
+      var items = (j.items || []).slice().sort(function (a, b) { return (b.points || 0) - (a.points || 0); });
       var on = items.filter(function (it) { return it.on; });
       var off = items.filter(function (it) { return !it.on; });
-      var tip = function (it) { return [it.text, it.history].filter(Boolean).join('\n'); };
+      var tip = function (it) {
+        var p = it.points ? it.points + (it.points > 1 ? ' points' : ' point') : 'No points (information only)';
+        return [it.text, it.history, p].filter(Boolean).join('\n');
+      };
       var rows = on.map(function (it) {
         // 2026-11-25, user: "oversold" rows are a warning (stocks often fall further first), never the green tick.
         var warn = /oversold$/.test(it.key);
         return '<div class="rd-gauge-row ' + (warn ? 'sev-warn' : 'sev-pos') + '" title="' + esc(tip(it)) + '">' +
-          '<span class="rd-rail"></span><span class="rd-wt">' + (warn ? '&#9888;' : '&#10004;') + '</span>' +
-          '<span class="rd-gauge-text"><strong>' + esc(it.title) + '</strong> — <span class="rd-desc">' + esc(it.text) + '</span></span></div>';
+          '<span class="rd-rail"></span><span class="rd-wt"' + (it.points ? '' : ' style="background:transparent; color:var(--ok); border:1px dashed var(--ok);"') + '>' + it.points + '</span>' +
+          '<span class="rd-gauge-text"><strong>' + (warn ? '&#9888; ' : '') + esc(it.title) + '</strong> — <span class="rd-desc">' + esc(it.text) + '</span></span></div>';
       }).join('');
       var quiet = off.map(function (it) {
         return '<span class="rd-q-item" title="' + esc(tip(it)) + '">' + '<strong>' + esc(it.title) + ':</strong> ' + esc(it.text) + '</span>';
       }).join('');
-      body.innerHTML =
+      var head = '<div style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:var(--ok); margin-bottom:4px; padding-right:16px;" ' +
+        'title="Points of the signs that are on. 0 none, 1-2 weak, 3-4 fair, 5 or more strong. A rough guide, not a forecast. It does not change the Risk Dial.">' +
+        'Good signs &middot; ' + j.points + ' ' + (j.points === 1 ? 'point' : 'points') + ' (' + esc(j.level) + ')</div>';
+      body.innerHTML = head +
         '<div class="rd-gauge-list">' + rows + '</div>' +
         '<div class="rd-bottom-row"><span class="rd-quiet-toggle" onclick="document.getElementById(\'posQuietList\').classList.toggle(\'open\')">' +
         'Positives not active (' + off.length + ')</span></div>' +
