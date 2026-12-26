@@ -123,14 +123,14 @@
     if (h && h.n) {
       var htip = tipRows('Held: breadth of the positions you hold', [['Up today', String(h.up), 'ts-ut'], ['Down today', String(h.down), 'ts-dt'], ['Share up', h.pct + '%']],
         'Counts the positions you hold across all accounts. Under 50% means fewer than half are up.');
-      o.holdings = chip('Held', '', '', (h.pct >= 50 ? ' ts-u' : ' ts-d') + ' ts-w5', htip, null, udHtml(h.up, h.down));   // 2026-12-26, user: no % on the chip (it is in the hover)
+      o.holdings = chip('My', '', '', (h.pct >= 50 ? ' ts-u' : ' ts-d') + ' ts-w5', htip, null, udHtml(h.up, h.down));   // 2026-12-26, user: no % on the chip (it is in the hover)
     }
     var secs = d.sectors.slice().sort(function (a, b) { return b.pct - a.pct; });
     if (secs.length) {
       var su = secs.filter(function (x) { return x.pct > 0; }).length;
       var mini = '<span class="ts-mini">' + secs.map(function (x) { return '<i class="' + (x.pct > 0 ? '' : 'off') + '"></i>'; }).join('') + '</span>';
       var stip = tipRows('All ' + secs.length + ' sectors', secs.map(function (x) { return [x.name, fpct(x.pct), x.pct >= 0 ? 'ts-ut' : 'ts-dt']; }), 'Click to open the Sectors panel.');
-      o.sector = chip('Sct', '', '', (su * 2 >= secs.length ? ' ts-u' : ' ts-d') + ' ts-w4', stip, JUMP.sector, udHtml(su, secs.length - su) + mini);
+      o.sector = chip('Sc', '', '', (su * 2 >= secs.length ? ' ts-u' : ' ts-d') + ' ts-w4', stip, JUMP.sector, udHtml(su, secs.length - su) + mini);
     }
     // FX breadth: currencies vs the US dollar. Lit bar = that currency is up vs USD. Green when at least half are up (dollar weak), red otherwise (dollar strong).
     var fx = d.fx || [];
