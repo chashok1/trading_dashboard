@@ -98,7 +98,7 @@
     return '<span class="ts-vz ' + z.zone + '" title="' + esc(g + ' ' + z.last + ' is ' + (z.zone === 'elevated' ? 'Elevated' : 'in Chop') + ' (not investable)') + '">⚠ ' + short + '</span>';
   }
   // One price chip (VIX-pill look). Used by both lines below.
-  var SHORT = { 'DJIA': 'DJI', 'S&P 500': 'S&P', 'HY bonds': 'HYG', 'Nasdaq': 'Nq', 'Russell': 'Rus' };   // short chip names; lookups still use the full names
+  var SHORT = { 'Copper': 'Cu', 'DJIA': 'DJI', 'S&P 500': 'S&P', 'HY bonds': 'HYG', 'Nasdaq': 'Nq', 'Russell': 'Rus' };   // short chip names; lookups still use the full names
   function priceChip(c) {
       var nm = (SHORT[c.name] || c.name) + (c.fut ? ' fut' : '');   // before 9:30: the futures price
       var mv = c.bp != null ? fbp(c.bp) : (c.pct != null ? fpct(c.pct) : '');
@@ -162,9 +162,10 @@
     var row2 = [(eq.holdings || eq.sector || eq.fx) ? '<span class="ts-pair">' + (eq.holdings || '') + (eq.sector || '') + (eq.fx || '') + '</span>' : no, pc('VIX'), pc('VXN'), pc('RVX'), pc('VXD'), pc('GVZ'), pc('OVX'), pc('MOVE'), pc('30Y'), pc('HY bonds')];
     while (row1.length < 12) row1.push(no);
     while (row2.length < 12) row2.push(no);
-    // Line 3 shares the grid: Copper in column 1, the sectors and style chips start in column 2, so the first sector chip (Enrg) lines up with S&P / VIX above.
+    // Line 3 is one row across the whole grid; 2026-12-26, user: styles follow straight after the last sector, no gap.
     var sl = sectorLine(d);
-    var row3 = '<span class="ts-pair">' + pc('Copper') + '</span><span class="ts-chips ts-sectors ts-srest">' + sl.secs + '<span class="ts-br" hidden></span>' + sl.factors + '</span>';   // 2026-12-26: Held, Sct, FX on line 2 and Copper on line 3; then sectors, then styles (2026-11-13, user: the Book chip moved to the Outlook changes card, after "+N more")
+    // 2026-12-26, user: line 3 = Copper, EWY, YEN, sectors, styles. It spans the whole grid, so these chips never widen column 1 (which would stretch the USD chip).
+    var row3 = '<span class="ts-chips ts-sectors ts-srest" style="grid-column:1 / -1; margin-right:0;">' + pc('Copper') + pc('EWY') + pc('YEN') + '<span style="flex:0 0 10px;"></span>' + sl.secs + sl.factors + '</span>';
     return '<div class="ts-trow ts-tgrid">' + row1.join('') + row2.join('') + row3 + '</div>';
   }
 
@@ -190,7 +191,7 @@
       var so = (x.outlook || '').toLowerCase();   // left edge = Hedgeye outlook (same as the price chips); the fill and the move colour follow today's move
       return chip(SHORT_SECTOR[x.name] || x.name, '', fpct(x.pct), cls(x.pct) + ' ts-w3' + (so.indexOf('bull') >= 0 ? ' ts-ol-bull' : so.indexOf('bear') >= 0 ? ' ts-ol-bear' : ' ts-ol-neu'), tipRows(x.name, [['Today', fpct(x.pct), x.pct >= 0 ? 'ts-ut' : 'ts-dt']], 'Click to open the Sectors panel.'), JUMP.sector, '', x.sym, x.name + ' sector ETF');
     }).join('');
-    return { secs: restSecs, factors: factors };   // the style (factor) chips start under the 2Y / MOVE column
+    return { secs: restSecs, factors: factors };
   }
 
   function themeChip(t, w) {
@@ -244,37 +245,6 @@
       '</div>';
     volumePanel(d.volume);
     if (window.mwRender) window.mwRender();   // the Book chip lives inside this panel, so redraw it after every render
-    alignStyles(host); watchAlign(host);
-  }
-
-  // 2026-11-13, user: the first style chip (Def) on line 3 starts exactly under the left edge of the MOVE chip on line 2, whatever the
-  // chip widths do. Measured from the real positions (not guessed), so it follows window resizes, font loads and chips that change width.
-  // Def gets a left margin equal to the gap; if the sector chips already run past MOVE's left edge, Def drops to its own line first.
-  function alignStyles(host) {
-    var grid = host.querySelector('.ts-tgrid');
-    if (!grid) return;   // the compact Actionable / Portfolio layout has no grid
-    var find = function (root, nm) { return Array.prototype.filter.call(root.querySelectorAll('.ts-chip, .oc-chip2'), function (c) { var n = c.querySelector('.ts-nm, b'); return n && n.textContent === nm; })[0]; };
-    var move = find(grid, 'MOVE'), def = find(grid.querySelector('.ts-srest') || grid, 'Def'), br = grid.querySelector('.ts-br');
-    // 2026-12-18, user: the style group (Def ... Lrg) sits at the right: the last chip (Lrg) ends exactly under the right edge of the
-    // BTC / HYG chips above, so Copper no longer runs into the styles. If the styles do not fit on Copper's line they drop to their own line first.
-    var lrg = find(grid.querySelector('.ts-srest') || grid, 'Lrg'), edge = find(grid, 'BTC') || find(grid, 'HYG');
-    if (!def || !lrg || !edge) return;
-    def.style.marginLeft = ''; if (br) br.hidden = true;
-    if (br && Math.abs(def.getBoundingClientRect().top - lrg.getBoundingClientRect().top) > 4) br.hidden = false;   // the styles already wrap: start them on their own line
-    var dx = edge.getBoundingClientRect().right - lrg.getBoundingClientRect().right;
-    if (dx < -0.5 && br) { br.hidden = false; dx = edge.getBoundingClientRect().right - lrg.getBoundingClientRect().right; }
-    if (dx > 0.5) def.style.marginLeft = dx + 'px';
-  }
-  var _alignRO = null, _alignHost = null;
-  function watchAlign(host) {
-    if (!window.ResizeObserver) return;
-    if (!_alignRO) _alignRO = new ResizeObserver(function () { if (_alignHost) alignStyles(_alignHost); });
-    _alignRO.disconnect(); _alignHost = host;
-    var grid = host.querySelector('.ts-tgrid');
-    if (!grid) return;
-    _alignRO.observe(grid);
-    Array.prototype.forEach.call(grid.children, function (c) { _alignRO.observe(c); });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (_alignHost) alignStyles(_alignHost); });
   }
 
   async function load() {
