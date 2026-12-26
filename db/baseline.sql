@@ -9993,3 +9993,15 @@ UPDATE ref_risk_gauge SET weight = 1 WHERE gauge_key = 'jpy_carry_unwind';
 -- 2026-12-24, user: S&P at bottom of range moved to the good-signs box
 UPDATE ref_risk_gauge SET is_active = FALSE, notes = 'Moved to the good-signs box (2026-12-24)' WHERE gauge_key = 'spx_bottom_range';
 UPDATE ref_risk_gauge SET how_helps = 'The market may be changing. Recheck your plan. It is a warning only and takes no points.' WHERE gauge_key = 'usd_spx_decorrelation';
+
+-- 2026-12-26, user: on-screen reminders (docs/reminders_logic.md)
+CREATE TABLE IF NOT EXISTS ref_reminder (
+    id SERIAL PRIMARY KEY, code TEXT UNIQUE, message TEXT NOT NULL, period TEXT NOT NULL,
+    every INT NOT NULL DEFAULT 1, weekdays TEXT, month_day INT, nth INT,
+    start_date DATE NOT NULL DEFAULT CURRENT_DATE, shift TEXT NOT NULL DEFAULT 'same',
+    link_page TEXT, check_table TEXT, active BOOLEAN NOT NULL DEFAULT TRUE,
+    deleted BOOLEAN NOT NULL DEFAULT FALSE, last_done DATE, snooze_until DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+INSERT INTO ref_reminder (code, message, period, every, link_page, check_table)
+VALUES ('quad_values', 'Update quad values', 'after_done', 7, '/ref', 'ref_quad_periods')
+ON CONFLICT (code) DO NOTHING;

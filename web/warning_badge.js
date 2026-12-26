@@ -312,6 +312,11 @@
     setInterval(poll, POLL_MS);
   }
 
+  // 2026-12-26, user: on-screen reminders ride along here, so every page with the top bar gets them.
+  const rm = document.createElement('script');
+  rm.src = '/static/reminders.js?v=20261226a';
+  document.head.appendChild(rm);
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

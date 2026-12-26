@@ -279,6 +279,7 @@ If truncated, **don't re-Edit** — append the missing tail via bash heredoc. Sm
 | Default screen date = anchor (capped dates list) | `db/baseline.sql` `v_available_dates`; `api/_helpers.py::_resolve_date`; `/api/actionable/dates` |
 | "Data behind market close" warning + date highlight | `/api/anchor-status`; `api/_helpers.py::expected_market_close_date`; `web/warning_badge.js` (`.date-stale`) |
 | File Monitor logic | `docs/file_monitor_logic.md` |
+| On-screen reminders (bar under the top bar + bell; periods, snooze, self-clearing from a table) | `docs/reminders_logic.md`; `etl/reminders.py`; `api/routers/reminders.py`; `web/reminders.js` |
 | Background jobs, Jobs screen `/jobs`, Dashboard jobs panel (add new jobs to the catalogue) | `docs/jobs_logic.md`; `etl/jobs_catalog.py`, `etl/job_log.py`, `api/routers/jobs.py`, `web/jobs.*` |
 | Unified ingest log (file + email) | `v_ingest_log` (db/baseline.sql); API `/api/ingest-log` |
 | Feed catalog (one feed, file + email recognizers) | `v_feed_catalog` + `feed_code` on ref_load_files/ref_hedgeye_email_type (db/baseline.sql; seed db/seeds_feed_code.sql) |

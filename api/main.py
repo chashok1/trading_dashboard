@@ -32,7 +32,7 @@ except Exception:
     raise
 
 _routers: dict = {}
-for _name in ("dash", "health", "macro", "macro_areas", "marketbar", "monitor", "pages", "ref", "rules", "trace", "correlations", "hedgeye", "cockpit", "universe", "builder", "jobs"):
+for _name in ("dash", "health", "macro", "macro_areas", "marketbar", "monitor", "pages", "ref", "rules", "trace", "correlations", "hedgeye", "cockpit", "universe", "builder", "jobs", "reminders"):
     try:
         import importlib
         _routers[_name] = importlib.import_module(f"api.routers.{_name}")
@@ -57,6 +57,7 @@ cockpit      = _routers["cockpit"]
 universe     = _routers["universe"]
 builder      = _routers["builder"]
 jobs         = _routers["jobs"]
+reminders    = _routers["reminders"]
 
 
 app = FastAPI(
@@ -182,6 +183,7 @@ app.include_router(hedgeye.router)
 app.include_router(cockpit.router)
 app.include_router(universe.router)
 app.include_router(builder.router)
+app.include_router(reminders.router)
 
 # Pages router MUST be included LAST so its explicit page routes
 # (and its trailing /static mount registered below) take precedence

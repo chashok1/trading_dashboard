@@ -251,6 +251,8 @@ def import_quad_months(body: dict):
         log_id = None
         if body.get("apply"):
             log_id = qm.apply(s, diffs, body.get("text", ""))
+            from etl.reminders import mark_table_checked
+            mark_table_checked(s, "ref_quad_periods")   # an unchanged paste still counts for the reminder
             s.commit()
     return {"ok": True, "errors": [], "applied": bool(body.get("apply")), "log_id": log_id,
             "rows": [_qm_view(d) for d in diffs]}
