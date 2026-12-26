@@ -1265,7 +1265,7 @@ function _legendHtml() {
       ${row('UNPROVEN SELL', 'TASK_141: when ref_settings.unproven_sell_mode=\'suppress\' (default \'annotate\', usually OFF), a LOW CONF-only sell can no longer win the row — suppressed_reason shows "UNPROVEN SELL" and the drilldown still shows the suppressed action')}
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">STOP pill / chip</div>
       <div style="color:#475569;">A held position that just crossed below its Trade line ("TD STM") or its Trend
-        line ("TN SA") — prior 3 days above the line, today below it — red left edge + ▼TD/▼TN pill next to ACTION.
+        line ("TN SA") — prior 3 days above the line, today below it — red left edge on the row.
         An effective ADD/INCREASE on a breached row is downgraded to HOLD (suppressed_reason = "STOP BREACHED") —
         breach never auto-forces a sell. Click the STOP chip to filter to these rows.</div>
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Order of the table</div>
@@ -3240,18 +3240,7 @@ function _finalCallHtml(row) {
   if (ltConflict) hedgeyeStyle += 'box-shadow:0 0 0 3px ' + (ltAvoid ? '#b45309' : '#7c3aed') + ';';
   var lowConfSub = isLowConf
     ? '<div style="font-size:8px;font-weight:700;color:#b45309;letter-spacing:0.3px;text-align:center;margin-top:3px;" title="Sell evidence comes only from unproven rules or sources with no measured edge (SSS/RR/ETF) — cross-check before acting">LOW CONF</div>' : '';
-  // TASK_119: STOP pill — held position that just crossed below its Trade
-  // or Trend line (prior 3 days above, today below). 2026-08-12: text
-  // "STOP" swapped for a down-cross icon (▼, the same glyph this file
-  // already uses for a bearish stance elsewhere) + which line broke, e.g.
-  // "▼TD" / "▼TN" — more compact than a word, and shows which line at a
-  // glance.
-  var _stopWhy = 'just crossed below its ' + (row.stop_signal === 'TN SA' ? 'Trend' : 'Trade')
-    + ' line (prior 3 days above, today below)';
-  var _stopIconTxt = '▼' + (row.stop_signal === 'TN SA' ? 'TN' : 'TD');
-  var stopPill = row.stop_breached
-    ? ` <span class="stop-pill" title="${escapeHtml(row.stop_signal || 'STOP')} — held, ${_stopWhy}; an effective ADD/INCREASE here is downgraded to HOLD">${_stopIconTxt}</span>`
-    : '';
+  // 2026-12-25, user: the ▼TD / ▼TN pill is off the grid (the call already takes the break into account; the red row edge stays)
   var earningsDays = _earningsWarning(row);
   var earningsPill = earningsDays != null
     ? ' <span class="earnings-warn-pill" title="Earnings in ' + earningsDays + 'd — calendar risk, separate from technical/rules signals">📅' + earningsDays + 'd</span>'
@@ -3312,8 +3301,8 @@ function _finalCallHtml(row) {
   // can't touch a CSS margin. .pills-line's own CSS zeroes it on
   // whichever pill ends up first (see web/actionable.html), so a lone
   // pill is never shifted while 2nd/3rd pills keep their separation.
-  var pillsLine = (stopPill || earningsPill || signalPill || overMaxPill || sizingPill)
-    ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + (stopPill + earningsPill + signalPill + overMaxPill + sizingPill).trim() + '</div>'
+  var pillsLine = (earningsPill || signalPill || overMaxPill || sizingPill)
+    ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + (earningsPill + signalPill + overMaxPill + sizingPill).trim() + '</div>'
     : '';
   return badgeLine + pillsLine + subIcon;
 }
@@ -6039,16 +6028,6 @@ function _rowEl(r, ctx) {
         <div class="amt-act">${_sizePopAttrs(r) ? _gridActHtml(r).replace(/ title="[^"]*"/g, '') : _gridActHtml(r)}</div>
         <div style="font-size:11px; color:#475569;" ${r.held_accounts && !_noneHere ? `title="${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).title : 'Held in: ' + _heldAccountsDisplay(r.held_accounts))}"` : ''}>${posStr || (r.held_accounts && !_noneHere ? '<span style="color:#cbd5e1;">—</span>' : '<span style="color:#94a3b8;white-space:nowrap;">Not held</span>')}${r.held_accounts && !r._ctxAcct ? `<div style="font-size:8px;line-height:1.2;color:#94a3b8;white-space:normal;">${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).line : _heldAccountsDisplay(r.held_accounts))}</div>` : ''}</div>
         ${_sizeLineHtml(r)}
-        ${r.stop_signal ? (
-          // 2026-08-12: color by the SIGN of stop_signal itself (TD STM/TN SA
-          // = sell = red, TD BM/TD BMN = buy = green), not r.stop_breached --
-          // stop_breached also requires held_today=True, so a sell signal on
-          // a NOT-held symbol (stop_breached=false) was wrongly rendering
-          // green here.
-          (r.stop_signal === 'TD STM' || r.stop_signal === 'TN SA')
-            ? `<div style="font-size:9px;color:#dc2626;font-weight:700;white-space:nowrap;" title="Price just crossed below its ${r.stop_signal === 'TN SA' ? 'Trend' : 'Trade'} line (prior 3 days above, today below)">${escapeHtml(r.stop_signal)}</div>`
-            : `<div style="font-size:9px;color:#16a34a;white-space:nowrap;" title="Price just crossed above its Trade line (prior 3 days below, today above)${r.stop_signal === 'TD BM' ? ', and is also above its Trend line today' : ' (still at/below its Trend line today)'}">${escapeHtml(r.stop_signal)}</div>`
-        ) : ''}
         </div>
       </td>
       <td data-col="apl" class="num" style="padding:4px 6px; white-space:nowrap;"><div class="hdr-anchor-box">${_acctCellHtml(r, 'apl')}</div></td>

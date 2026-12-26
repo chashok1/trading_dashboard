@@ -1528,7 +1528,8 @@ function _actpopSectorEtfHtml(row) {
   return `<div class="actpop-sector-etf" style="font-size:9px;color:#64748b;display:flex;justify-content:flex-end;align-items:center;gap:6px;">`
     + `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap;">`
     + `<span class="actpop-lbl">Sector ETF</span>`
-    + `<b>${escapeHtml(etf.symbol || '')}</b>`
+    // 2026-12-25, user: the ticker takes its outlook colour, the same three colours as the grid's Symbol column
+    + `<b style="color:${_symOutlookColor({ rr_outlook: etf.outlook })};" title="Sector ETF outlook">${escapeHtml(etf.symbol || '')}</b>`
     + `<b style="color:${outlookCss};" title="Sector ETF outlook">${escapeHtml(outlookTxt)}</b>`
     + `<span style="color:${pctColor};">${pctTxt}</span>`
     + `</div>${bar}</div>`;
