@@ -600,8 +600,28 @@
     /* 2026-12-25, user: the % buttons and the other % box on one line */
     .watch-pop .wp-chip { padding: 3px 7px; font-size: 11px; }
     .watch-pop .wp-row input#wpPct { width: 58px; font-size: 11px; padding: 3px 5px; }
-    .watch-pop .wp-row input#wpActAmt { width: 70px; height: 22px; box-sizing: border-box; font-size: 11px; padding: 2px 5px; }
+    .watch-pop .wp-row input#wpActAmt { width: 70px; height: 24px; box-sizing: border-box; font-size: 11px; padding: 2px 5px; }
     .watch-pop #wpSum { min-height: 3em; }
+    /* 2026-12-25, user: one height for every control in a row, one label column for From / Ends */
+    .watch-pop .wp-row .wp-seg, .watch-pop .wp-row .wp-chip, .watch-pop .wp-row input[type="number"], .watch-pop .wp-row input[type="date"] {
+      height: 24px; box-sizing: border-box; margin: 0; line-height: 1; }
+    .watch-pop .wp-row .wp-lbl { flex: 0 0 34px; font-size: 11px; color: #64748b; }
+    .watch-pop .wp-end #wpEndHint { flex: 0 0 calc(100% - 38px); margin-left: 38px; }
+    /* 2026-12-25, user: the date box drawn like the other controls, same height */
+    #watchPop input#wpEnd, #watchPop select#wpCall { height: 24px; box-sizing: border-box; padding: 0 8px; font: inherit; font-size: 12px; line-height: 22px;
+      color: #334155; background: #fff; border: 1px solid #cbd5e1; border-radius: 14px; }
+    /* 2026-12-25, user: the same space between all lines */
+    #watchPop > *, #watchPop .wp-more > * { margin-top: 0; margin-bottom: 6px; }
+    #watchPop .wp-row { row-gap: 6px; }
+    #watchPop > :last-child, #watchPop .wp-more > :last-child { margin-bottom: 0; }
+    /* 2026-12-25, user: what opens under 'More ways to trigger' is indented beneath it */
+    #watchPop .wp-more > :not(summary), #watchPop > .wp-row { margin-left: 14px; }
+    /* the choices under each sub-heading of 'More ways' sit one step further in */
+    #watchPop .wp-more > .wp-trig, #watchPop .wp-more > .wp-pctrow { margin-left: 28px; }
+    /* never taller than the window: scrolls inside instead. The button sits in the middle. */
+    #watchPop { max-height: calc(100vh - 16px); overflow-y: auto; overflow-x: hidden; box-sizing: border-box; }
+    #watchPop .wp-actions { justify-content: center; }
+    #watchPop .wp-go { display: inline-flex; align-items: center; justify-content: center; text-align: center; }
     .watch-pop .wp-seg:hover, .watch-pop .wp-chip:hover { background: #f1f5f9; }
     .watch-pop .wp-seg.wp-on, .watch-pop .wp-chip.wp-on { background: #0369a1; border-color: #0369a1; color: #fff; }
     .watch-pop .wp-from, .watch-pop .wp-to { font-size: 11px; color: #64748b; margin-left: 4px; }
@@ -1919,7 +1939,7 @@
   <script src="/static/done_glance.js?v=20261225g"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
   <script src="/static/watch_alerts.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261225j"></script>
+  <script src="/static/actionable.js?v=20261225u"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261223b" defer></script>

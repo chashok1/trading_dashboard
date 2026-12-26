@@ -8342,6 +8342,9 @@ function closeWatchPop() {
 }
 
 function _positionWatchPop(pop, anchorEl) {
+  // 2026-12-25, user: placed as if 'More ways to trigger' were open, so opening it does not move the popup
+  const more = pop.querySelector('#wpMore'), wasOpen = !!(more && more.open);
+  if (more) more.open = true;
   const rect = anchorEl.getBoundingClientRect();
   let top = rect.bottom + 4;
   if (top + pop.offsetHeight > window.innerHeight - 8) {
@@ -8353,6 +8356,7 @@ function _positionWatchPop(pop, anchorEl) {
   }
   pop.style.top = top + 'px';
   pop.style.left = left + 'px';
+  if (more) more.open = wasOpen;
 }
 
 // active: the ACTIVE ref_watch row (or null). row: the grid's own row data
@@ -8391,6 +8395,8 @@ function _watchPopHtml(sym, active, row) {
   // 2026-12-18, user: "redesign, user friendly -- I should figure it out from what I see". Two plain steps (when / then), a live
   // sentence that says what will happen, and everything else under "More ways".
   const px = row && row.last_price != null ? Number(row.last_price) : null;
+  // 2026-12-25, user: say which way each line can be crossed from the price now (same test as derive_watch._crossed)
+  const way = v => (px == null || v == null ? '' : px >= Number(v) ? ': falls below' : ': rises above');
   const seg = (grp, val, label, on) => `<button type="button" class="wp-seg${on ? ' wp-on' : ''}" data-grp="${grp}" data-val="${val}">${label}</button>`;
   return `
     <div class="wp-title">🔔 ${escapeHtml(sym)} — Watch${px ? ' <span class="wp-now">now ' + fmt(px) + '</span>' : ''}</div>
@@ -8398,26 +8404,26 @@ function _watchPopHtml(sym, active, row) {
     <div class="wp-row">${seg('dir', 'DOWN', '↓ Drops', true)}${seg('dir', 'UP', '↑ Rises', false)}${seg('dir', 'DAY', '↓ Every down day', false)}</div>
     <div class="wp-step">2. By how much <span class="wp-from" id="wpByLbl"></span><span class="wp-to" id="wpPctTo"></span></div>
     <div class="wp-row" id="wpPctRow">${[0, 1, 2, 3, 5, 10].map(n => '<button type="button" class="wp-chip" data-pct="' + n + '">' + n + '%</button>').join('')}<input type="number" id="wpPct" step="0.5" min="0" placeholder="other %"></div>
-    <div class="wp-row" id="wpFromRow"><span class="wp-from">From</span>${seg('start', 'NOW', 'Current price', true)}${seg('start', 'CLOSE', "Today's close", false)}</div>
+    <div class="wp-row" id="wpFromRow"><span class="wp-lbl">From</span>${seg('start', 'NOW', 'Current price', true)}${seg('start', 'CLOSE', "Today's close", false)}</div>
     <input type="hidden" id="wpStart" value="NOW">
-    <div class="wp-step">2. Then tell me to…</div>
+    <div class="wp-step">3. Then tell me to…</div>
     <div class="wp-row">${seg('act', '', 'Just remind me', true)}${seg('act', 'BUY', 'Buy', false)}${seg('act', 'SELL', 'Sell', false)}<input type="number" id="wpActAmt" step="100" min="0" placeholder="$ amount" style="visibility:hidden;"></div>
-    <div class="wp-row wp-end">Ends <input type="date" id="wpEnd" value="${_wpToday(row)}" style="width:128px;"><span class="wp-from" id="wpEndHint"></span></div>
+    <div class="wp-row wp-end"><span class="wp-lbl">Ends</span><input type="date" id="wpEnd" value="${_wpToday(row)}" style="width:128px;"><span class="wp-from" id="wpEndHint"></span></div>
     <input type="hidden" id="wpPctDir" value="DOWN"><input type="hidden" id="wpAction" value="">
-    <div class="wp-sum" id="wpSum"></div>
-    <div class="wp-acct" id="wpAcctNote"></div>
     <details class="wp-more" id="wpMore"><summary>More ways to trigger</summary>
-      <div class="wp-more-lbl">When the price crosses one of these lines (either way):</div>
-      <label class="wp-trig"><input type="checkbox" id="wpLrr"> LRR <span class="wp-trig-val">(${fmt(row && row.lrr)})</span></label>
-      <label class="wp-trig"><input type="checkbox" id="wpTrr"> TRR <span class="wp-trig-val">(${fmt(row && row.trr)})</span></label>
-      <label class="wp-trig"><input type="checkbox" id="wpTrade"> Trade line <span class="wp-trig-val">(${fmt(row && row.trade_line_value)})</span></label>
-      <label class="wp-trig"><input type="checkbox" id="wpTrend"> Trend line <span class="wp-trig-val">(${fmt(row && row.trend_line_value)})</span></label>
+      <div class="wp-more-lbl">When the price crosses:</div>
+      <label class="wp-trig"><input type="checkbox" id="wpLrr"> LRR <span class="wp-trig-val">(${fmt(row && row.lrr)})${way(row && row.lrr)}</span></label>
+      <label class="wp-trig"><input type="checkbox" id="wpTrr"> TRR <span class="wp-trig-val">(${fmt(row && row.trr)})${way(row && row.trr)}</span></label>
+      <label class="wp-trig"><input type="checkbox" id="wpTrade"> Trade line <span class="wp-trig-val">(${fmt(row && row.trade_line_value)})${way(row && row.trade_line_value)}</span></label>
+      <label class="wp-trig"><input type="checkbox" id="wpTrend"> Trend line <span class="wp-trig-val">(${fmt(row && row.trend_line_value)})${way(row && row.trend_line_value)}</span></label>
       <div class="wp-more-lbl">Or when it crosses an exact price:</div>
       <div class="wp-pctrow">$ <input type="number" id="wpPrice" step="0.01" min="0" placeholder="price"></div>
       <div class="wp-more-lbl" title="With the choices above, both must be true.">Or when the Final Call turns (now: ${escapeHtml((row && row.final_action) || '—')}):</div>
-      <div class="wp-pctrow"><select id="wpCall" style="flex:0 0 auto;margin-bottom:0;padding:3px 4px;"><option value="">(off)</option><option value="BUY">Buy</option><option value="SELL">Sell</option></select></div>
+      <div class="wp-pctrow"><select id="wpCall" style="flex:0 0 auto;margin-bottom:0;"><option value="">(off)</option><option value="BUY">Buy</option><option value="SELL">Sell</option></select></div>
     </details>
     <textarea id="wpNote" placeholder="note (optional)…"></textarea>
+    <div class="wp-sum" id="wpSum"></div>
+    <div class="wp-acct" id="wpAcctNote"></div>
     <div class="wp-actions">
       <button class="btn wp-go" id="wpAddBtn">Start watching</button>
     </div>
@@ -8430,6 +8436,7 @@ function _wireWatchPop(sym) {
     const row = (state.allRows || []).find(r => r.tos_symbol === sym), px = row && row.last_price != null ? Number(row.last_price) : null;
     const acctW = _roomAccountShort() || '';
     $w('wpAcctNote').textContent = 'This watch ends by itself if ' + (acctW ? acctW : 'any account') + ' buys or sells ' + sym + ', or you add it to the planner.';
+    let pctTouched = false;                                             // 2026-12-25, user: 0% is picked unless you choose
     const refresh = () => {
       const day = $w('wpPctDir').value === 'DAY';                     // 2026-12-23: repeats every down day; works on its own
       // 2026-12-25, user: nothing hides or jumps on a pick -- what does not apply to every down day is greyed out
@@ -8437,14 +8444,32 @@ function _wireWatchPop(sym) {
       $w('wpFromRow').querySelectorAll('button').forEach(x => { x.disabled = day; });
       if (day) $w('wpMore').open = false;
       $w('wpByLbl').textContent = day ? 'down that day (0% = any drop)' : '';
-      $w('wpEndHint').textContent = $w('wpEnd').value ? '' : 'blank = stops if it leaves your Hedgeye and My lists';
+      // 2026-12-25, user: only the lines the chosen button can cross -- Drops those under the price now, Rises those over it
+      const up = $w('wpPctDir').value === 'UP';
+      [['wpLrr', 'lrr'], ['wpTrr', 'trr'], ['wpTrade', 'trade_line_value'], ['wpTrend', 'trend_line_value']].forEach(([id, f]) => {
+        const v = row && row[f], box = $w(id);
+        box.disabled = day || px == null || v == null || (px >= Number(v)) === up;
+        if (box.disabled) box.checked = false;
+        box.closest('label').style.opacity = box.disabled ? '.4' : '';
+      });
+      $w('wpPrice').placeholder = px == null ? 'price' : (up ? 'over ' : 'under ') + px.toFixed(2);
+      $w('wpEndHint').textContent = 'blank = stops if it leaves your Hedgeye and My lists';   // 2026-12-25, user: always shown
+      // a ticked line / price / call turns the default off: with 0% it would fire on any move first
+      if (!pctTouched) $w('wpPct').value = !day && (['wpLrr', 'wpTrr', 'wpTrade', 'wpTrend'].some(i => $w(i).checked) || $w('wpPrice').value || $w('wpCall').value) ? '' : '0';
       const dir = $w('wpPctDir').value, act = $w('wpAction').value, hasPct = $w('wpPct').value !== '', pct = Number($w('wpPct').value) || 0, amt = Number($w('wpActAmt').value) || 0;
       $w('wpActAmt').style.visibility = act ? '' : 'hidden';   // 2026-12-25, user: nothing moves on a pick
       const target = px && hasPct ? px * (1 + (dir === 'DOWN' ? -1 : 1) * pct / 100) : null;
       $w('wpPctTo').textContent = target && !day ? '→ ' + '$' + target.toFixed(2) : '';
       document.querySelectorAll('.wp-chip').forEach(c => c.classList.toggle('wp-on', hasPct && Number(c.dataset.pct) === pct));
-      const other = ['wpLrr', 'wpTrr', 'wpTrade', 'wpTrend'].some(i => $w(i).checked) || $w('wpPrice').value || $w('wpCall').value;
-      const when = hasPct ? `${sym} ${dir === 'DOWN' ? 'goes below' : 'goes above'} where it is now${pct ? ' by ' + pct + '%' : ''}${target && pct ? ' (to $' + target.toFixed(2) + ')' : ''}` : (other ? `${sym} hits one of the "more ways" you ticked` : '');
+      // 2026-12-25, user: name the triggers. The %, the lines and the price are any-of; the Final Call must hold as well
+      const cross = [['wpLrr', 'LRR', 'lrr'], ['wpTrr', 'TRR', 'trr'], ['wpTrade', 'the Trade line', 'trade_line_value'], ['wpTrend', 'the Trend line', 'trend_line_value']]
+        .filter(([id]) => $w(id).checked).map(([, name, f]) => `${name} ($${Number(row[f]).toFixed(2)})`);
+      if ($w('wpPrice').value) cross.push('$' + Number($w('wpPrice').value).toFixed(2));
+      const parts = [];
+      if (hasPct) parts.push(`${dir === 'DOWN' ? 'goes below' : 'goes above'} where it is now by ${pct}%${target ? ' (to $' + target.toFixed(2) + ')' : ''}`);
+      if (cross.length) parts.push((dir === 'DOWN' ? 'falls below ' : 'rises above ') + cross.join(' or '));
+      const call = $w('wpCall').value ? `the Final Call turns ${$w('wpCall').value === 'BUY' ? 'Buy' : 'Sell'}` : '';
+      const when = parts.length ? `${sym} ${parts.join(', or ')}${call ? ', and ' + call : ''}` : (call ? `${sym}: ${call}` : '');
       const then = act ? `${act === 'BUY' ? 'Buy' : 'Sell'}${amt ? ' $' + amt.toLocaleString() : ''}` : 'remind me';
       const from = $w('wpStart').value === 'CLOSE' ? " (from today's closing price)" : '';
       if (day) { $w('wpSum').innerHTML = `<b>On every day</b> ${escapeHtml(sym)} is ${pct ? 'down ' + pct + '% or more from' : 'below'} the previous close, from the next trading day <b>→</b> ${escapeHtml(then)}${$w('wpEnd').value ? ' <span style="color:#64748b">· until ' + escapeHtml($w('wpEnd').value) + '</span>' : ''}`; return; }
@@ -8457,7 +8482,8 @@ function _wireWatchPop(sym) {
       if (b.dataset.grp === 'start') $w('wpEnd').value = b.dataset.val === 'NOW' ? _wpToday(row) : '';      // current price: ends today; today's close: no end date
       refresh();
     }));
-    document.querySelectorAll('.wp-chip').forEach(b => b.addEventListener('click', () => { $w('wpPct').value = b.dataset.pct; refresh(); }));
+    document.querySelectorAll('.wp-chip').forEach(b => b.addEventListener('click', () => { $w('wpPct').value = b.dataset.pct; pctTouched = true; refresh(); }));
+    $w('wpPct').addEventListener('input', () => { pctTouched = true; });
     ['wpEnd', 'wpPct', 'wpActAmt', 'wpPrice', 'wpLrr', 'wpTrr', 'wpTrade', 'wpTrend', 'wpCall'].forEach(i => { $w(i).addEventListener('input', refresh); $w(i).addEventListener('change', refresh); });
     refresh();
   }
@@ -8467,6 +8493,11 @@ function _wireWatchPop(sym) {
     const pct = document.getElementById('wpPct').value;
     const price = document.getElementById('wpPrice').value;
     const day = document.getElementById('wpPctDir').value === 'DAY';
+    const now = Number(((state.allRows || []).find(r => r.tos_symbol === sym) || {}).last_price), up = document.getElementById('wpPctDir').value === 'UP';
+    if (!day && price && now && (Number(price) > now) !== up) {
+      statusEl.textContent = 'Price must be ' + (up ? 'over ' : 'under ') + now.toFixed(2) + ' for ' + (up ? 'Rises' : 'Drops');
+      return;
+    }
     try {
       await fetchJson('/api/actionable/watch', {
         method: 'POST',
@@ -8474,7 +8505,7 @@ function _wireWatchPop(sym) {
           tos_symbol: sym,
           note: document.getElementById('wpNote').value || null,
           trigger_pct: pct !== '' ? Number(pct) : null,
-          trigger_pct_dir: pct !== '' ? document.getElementById('wpPctDir').value : null,
+          trigger_pct_dir: day ? null : document.getElementById('wpPctDir').value,
           trigger_lrr: document.getElementById('wpLrr').checked,
           trigger_trr: document.getElementById('wpTrr').checked,
           trigger_trade: document.getElementById('wpTrade').checked,

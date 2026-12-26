@@ -32,17 +32,21 @@ from etl.market_date import MARKET_OPEN, _now_et, is_trading_day
 log = logging.getLogger(__name__)
 
 
-def _crossed(baseline_price, baseline_level, now_price, now_level) -> bool:
+def _crossed(baseline_price, baseline_level, now_price, now_level, direction=None) -> bool:
     """True if now_price sits on the OPPOSITE side of now_level from where
     baseline_price sat relative to baseline_level -- a genuine crossing,
     not just "currently past the level" (which would fire immediately for
     a level the price was already beyond when the watch was created).
     Missing data on either side (baseline never captured, or the level
-    isn't published for this symbol) can't be evaluated -- returns False."""
+    isn't published for this symbol) can't be evaluated -- returns False.
+    direction (2026-12-25, user: the Drops / Rises button): 'DOWN' = only a fall below counts, 'UP' = only a rise above,
+    None = either way."""
     if baseline_price is None or baseline_level is None or now_price is None or now_level is None:
         return False
     was_above = baseline_price >= baseline_level
     now_above = now_price >= now_level
+    if direction == "DOWN" and now_above or direction == "UP" and not now_above:
+        return False
     return was_above != now_above
 
 
@@ -259,16 +263,16 @@ def check_watches() -> int:
                 elif r["trigger_pct_dir"] == "DOWN" and (pct < 0 if t == 0 else pct <= -t):
                     reason = f"{pct:.1f}% from ${float(r['baseline_price']):.2f}"
             if last is not None:
-                if reason is None and r["trigger_lrr"] and _crossed(r["baseline_price"], r["baseline_lrr"], last, r["lrr"]):
+                if reason is None and r["trigger_lrr"] and _crossed(r["baseline_price"], r["baseline_lrr"], last, r["lrr"], r["trigger_pct_dir"]):
                     reason = f"crossed LRR (${float(r['lrr']):.2f})"
-                if reason is None and r["trigger_trr"] and _crossed(r["baseline_price"], r["baseline_trr"], last, r["trr"]):
+                if reason is None and r["trigger_trr"] and _crossed(r["baseline_price"], r["baseline_trr"], last, r["trr"], r["trigger_pct_dir"]):
                     reason = f"crossed TRR (${float(r['trr']):.2f})"
-                if reason is None and r["trigger_trade"] and _crossed(r["baseline_price"], r["baseline_trade"], last, r["a_trade_value"]):
+                if reason is None and r["trigger_trade"] and _crossed(r["baseline_price"], r["baseline_trade"], last, r["a_trade_value"], r["trigger_pct_dir"]):
                     reason = f"crossed Trade line (${float(r['a_trade_value']):.2f})"
-                if reason is None and r["trigger_trend"] and _crossed(r["baseline_price"], r["baseline_trend"], last, r["a_trend_value"]):
+                if reason is None and r["trigger_trend"] and _crossed(r["baseline_price"], r["baseline_trend"], last, r["a_trend_value"], r["trigger_pct_dir"]):
                     reason = f"crossed Trend line (${float(r['a_trend_value']):.2f})"
                 if reason is None and r["trigger_price"] is not None and _crossed(
-                    r["baseline_price"], float(r["trigger_price"]), last, float(r["trigger_price"])
+                    r["baseline_price"], float(r["trigger_price"]), last, float(r["trigger_price"]), r["trigger_pct_dir"]
                 ):
                     reason = f"crossed ${float(r['trigger_price']):.2f}"
             call_reason = None

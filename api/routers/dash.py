@@ -3238,6 +3238,10 @@ def post_watch(payload: dict):
         trigger_pct_dir = str(payload.get("trigger_pct_dir") or "").upper().strip()
         if trigger_pct_dir not in ("UP", "DOWN"):
             raise HTTPException(400, "trigger_pct_dir must be 'UP' or 'DOWN' when trigger_pct is set")
+    elif any(triggers[f] for f in ("trigger_lrr", "trigger_trr", "trigger_trade", "trigger_trend", "trigger_price")):
+        # 2026-12-25, user: line / price crossings follow the Drops / Rises button too (none sent = either way)
+        d = str(payload.get("trigger_pct_dir") or "").upper().strip()
+        trigger_pct_dir = d if d in ("UP", "DOWN") else None
     # 2026-11-18, user: alert when the Final Call turns Buy or Sell (any buy-side / sell-side call); with other triggers both must hold
     trigger_call = str(payload.get("trigger_call") or "").upper().strip() or None
     if trigger_call not in (None, "BUY", "SELL"):

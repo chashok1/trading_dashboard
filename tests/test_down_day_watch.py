@@ -33,3 +33,10 @@ def test_no_answer_without_a_price_for_today(monkeypatch):
     assert _state(monkeypatch, now=time(8, 0)) is None                  # before the open
     assert _state(monkeypatch, chg=None) is None
     assert _state(monkeypatch, trading=False) is None
+
+
+def test_crossing_follows_direction():
+    fell, rose = (110, 100, 90, 100), (90, 100, 110, 100)
+    assert derive_watch._crossed(*fell, "DOWN") and not derive_watch._crossed(*fell, "UP")
+    assert derive_watch._crossed(*rose, "UP") and not derive_watch._crossed(*rose, "DOWN")
+    assert derive_watch._crossed(*fell) and derive_watch._crossed(*rose)
