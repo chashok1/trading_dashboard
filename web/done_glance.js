@@ -25,7 +25,7 @@ const _GL_ICON = {
 const _GL_KINDS = [                               // [what the text starts or ends with, icon, colour]
   [/^(RSI|MACD)/, 'wave', 'mom'],                 // momentum
   [/^(Below|Lower high)|3-month low$/, 'down', 'price'],
-  [/^(Higher low|Crossed above|Strong)|3-month high$/, 'up', 'price'],
+  [/^(Higher low|Crossed above|Strong|Dip)|3-month high$/, 'up', 'price'],
   [/volume$|^Heavy-selling/, 'bars', 'vol'],
   [/^(IV|HV)/, 'swing', 'swing'],                 // how much it swings
   [/^Earnings/, 'diamond', 'earn'],
@@ -64,9 +64,6 @@ function doneGlance(row, side) {
     const below = [[20, row.avg_20], [50, row.avg_50], [200, row.avg_200]]
       .filter(([, avg]) => px != null && _glNum(avg) != null && px < _glNum(avg)).map(([days]) => days);
     if (below.length) watch.push('Below ' + below.join(' / ') + '-day');
-    // the PVV panel's Week line: price up while the week's volume is 10% or more under the 20 days before
-    const wk = (row.pvv_detail || {}).d5 || {};
-    if (wk.p_roc != null && wk.v_avg_roc != null && wk.p_roc >= 0.005 && wk.v_avg_roc <= -0.10) watch.push('Up on fading volume');
     const rvol = _glNum(row.rvol);
     if (rvol != null && rvol >= _glSetting('vlmRvolAvoidThreshold', 1.5) && Number(row.pct_change) > 0) watch.push('Up on very heavy volume');
     // 2026-12-25, user: IV spike (left out after a sharp price drop, vs_stress: those tended to bounce) and IV discount
@@ -77,6 +74,9 @@ function doneGlance(row, side) {
     if (row.vs_hv_spiked) watch.push('HV spike' + (row.vs_hv_spike_ago != null ? ' ' + row.vs_hv_spike_ago + 'd' : ''));
   }
   if (!selling) {
+    // the PVV panel's Week line: price up while the week's volume is 10% or more under the 20 days before
+    const wk = (row.pvv_detail || {}).d5 || {};
+    if (wk.p_roc != null && wk.v_avg_roc != null && wk.p_roc >= 0.005 && wk.v_avg_roc <= -0.10) watch.push('Up on fading volume');
     // 2026-12-25, user: the opposite of 'Up on very heavy volume', on buys and holds
     const vol = _glNum(row.rvol);
     if (vol != null && vol >= _glSetting('vlmRvolAvoidThreshold', 1.5) && Number(row.pct_change) < 0) watch.push('Down on very heavy volume');
@@ -94,6 +94,8 @@ function doneGlance(row, side) {
 
   // 2026-12-25, user: the one line that is good news, so it is not counted in `watch` (actionable_pops.js decides when)
   const good = !selling && typeof _strongStillUp === 'function' && _strongStillUp(row) ? [_STRONG_UP_TEXT] : [];
+  // 2026-12-25, user: the PVV column's BUY_DIP (bullish outlook, price down on lower volume), so the two always agree
+  if (!selling && row.pvv_decision === 'BUY_DIP') good.push('Dip on light volume');
 
   const at3m = typeof _threeMonthNote === 'function' ? _threeMonthNote(row) : '';
   if (at3m) notes.push(at3m);      // grey: a fact, not an argument against the call
@@ -108,8 +110,9 @@ function doneGlanceHtml(row, side) {
   const tip = lines => ' title="' + esc(lines.map(t => '• ' + t).join('\n')) + '"';
   const watchTip = tip(['What argues against the call',
     'Buys and holds, good news: strong and still moving up = above both lines, upper part of the range, bands going up, up today, not overbought, no Technical signal',
-    'Buys: RSI overbought, MACD falling, IV high, below the 20 / 50 / 200-day average, up on fading or very heavy volume, HV spike, lower high 5 days or more, IV spike (not after a sharp price drop), IV 10% or more below HV (little protection)',
-    'Buys and holds: down today on very heavy volume',
+    'Buys and holds, good news: dip on light volume = the PVV column says BUY_DIP',
+    'Buys: RSI overbought, MACD falling, IV high, below the 20 / 50 / 200-day average, up on very heavy volume, HV spike, lower high 5 days or more, IV spike (not after a sharp price drop), IV 10% or more below HV (little protection)',
+    'Buys and holds: up on fading volume, down today on very heavy volume',
     'Buys and holds: heavy-selling day = the last unusually heavy volume day was a sharp price drop',
     'All, grey note: at the 3-month high or low (within 2%, or beyond)',
     'Sells: RSI oversold, MACD rising, IV low, higher low 5 days or more, crossed above Trend today',
