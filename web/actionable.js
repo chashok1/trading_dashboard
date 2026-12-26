@@ -3274,7 +3274,7 @@ function _finalCallHtml(row) {
       ? ' <span class="sell-signal-pill" data-signalpop="' + escapeHtml(row.tos_symbol) + '" data-signalpop-warn="0">▼<span style="font-size:7px;margin-left:1px;">✓</span></span>'
       : ' <span class="buy-signal-pill" data-signalpop="' + escapeHtml(row.tos_symbol) + '" data-signalpop-warn="0">▲<span style="font-size:7px;margin-left:1px;">✓</span></span>';
   }
-  var subIcon = '<div style="font-size:9px;line-height:1.4;text-align:center;margin-top:3px;">' + badgeHtml + '</div>';
+  var subIcon = badgeHtml ? '<div style="font-size:9px;line-height:1.4;text-align:center;margin-top:3px;">' + badgeHtml + '</div>' : '';
   // 2026-08-15: user asked for the action badge on its own centered line,
   // with everything else (stop/earnings/signal pills, confidence text,
   // LOW CONF) moved to line(s) below instead of crowding the same line.
@@ -6025,7 +6025,7 @@ function _rowEl(r, ctx) {
           ${ctx && ctx.planned ? '<div style="font-size:9px;color:#2f6b45;white-space:nowrap;" title="The Builder plan buys this; the account does not own it yet">planned buy</div>' : ''}
         </div>
       </td>
-      <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}</div>${_holdReasonHtml(r)}</td>
+      <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}${_holdReasonHtml(r)}</div></td>
       <td data-col="amt" class="num">
         <div class="hdr-anchor-box"${_sizePopAttrs(r)}>
         <div class="amt-act">${_sizePopAttrs(r) ? _gridActHtml(r).replace(/ title="[^"]*"/g, '') : _gridActHtml(r)}</div>
