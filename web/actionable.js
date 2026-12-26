@@ -4194,14 +4194,14 @@ function _acctHeaderParts(account) {
   const plan = (text, red) => parts.push({ group: 'PLAN', text, red });
   if (!active) plan(h.state === 'draft' ? 'draft only, not active' : 'none');
   else if (h.cash_plan != null) parts.push(_cashBarPart(h));
-  const names = { Equities: 'Stocks', 'Fixed Income': 'Bonds' };
+  const names = { 'Fixed Income': 'Bonds' };
   for (const x of (active && h.assets) || []) parts.push(_bucketBarPart('PLAN', names[x.cls] || x.cls, names[x.cls] || x.cls, x));
   if (h.stale) parts.push({ text: '⚠ Positions out of date', red: true });     // not tied to the plan: first group
   // SECTORS: after the asset bars (2026-11-30, user), one bar per sector limit, over first, then the least room
   const stocks = ((active && h.assets) || []).find(x => x.cls === 'Equities');
   const stocksFree = stocks ? stocks.plan - stocks.held - (stocks.planned || 0) + (stocks.selling || 0) : null;
   const stocksNote = free => (stocksFree == null || stocksFree >= free ? ''
-    : stocksFree < 1000 ? 'But Stocks has nothing free' : 'But Stocks has only ' + _hdrUsd(stocksFree) + ' free');
+    : stocksFree < 1000 ? 'But Equities has nothing free' : 'But Equities has only ' + _hdrUsd(stocksFree) + ' free');
   for (const x of [...((active && h.sectors) || [])].sort((a, b) => (a.plan - a.held) - (b.plan - b.held))) {
     if (x.plan > 0 || x.held > 0 || x.planned > 0) {
       parts.push(_bucketBarPart('SECTORS', x.name, _SECTOR_SHORT[x.name] || x.name, x, stocksNote));
@@ -4621,7 +4621,7 @@ function _noPlanHtml(a, value) {
 }
 // The short name of a stock's tightest group limit.
 function _groupName(b) {
-  const short = { Equities: 'Stocks', 'Fixed Income': 'Bonds', 'Cash to spend': 'Cash', Commodities: 'Commod', 'Foreign Currency': 'FX', 'Digital Assets': 'Crypto' };
+  const short = { 'Fixed Income': 'Bonds', 'Cash to spend': 'Cash', Commodities: 'Commod', 'Foreign Currency': 'FX', 'Digital Assets': 'Crypto' };
   return short[b] || String(b || '').replace(/ favored \(Bull\)/, '') || 'Group';
 }
 function _acctWhy(b) { return b === 'Cash to spend' ? 'no cash' : (b === "The stock's own Max" ? 'own max' : String(b || '').replace(/ favored \(Bull\)/, '') + ' full'); }
