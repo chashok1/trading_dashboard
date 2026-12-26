@@ -3253,8 +3253,9 @@ function _finalCallHtml(row) {
                     : fcDisp.code === 'BS' ? 'background:#1d9e75;'
                     : '';
   if (ltConflict) hedgeyeStyle += 'box-shadow:0 0 0 3px ' + (ltAvoid ? '#b45309' : '#7c3aed') + ';';
-  var lowConfSub = isLowConf
-    ? '<div style="font-size:8px;font-weight:700;color:#b45309;letter-spacing:0.3px;text-align:center;margin-top:3px;" title="Sell evidence comes only from unproven rules or sources with no measured edge (SSS/RR/ETF) — cross-check before acting">LOW CONF</div>' : '';
+  // 2026-12-26, user: LOW CONF sits beside the badge, small; the zero-width holder keeps the badge exactly where it was.
+  var lowConfSide = isLowConf
+    ? '<span style="display:inline-block;position:relative;width:0;vertical-align:middle;"><span style="position:absolute;left:6px;top:-7px;font-size:7px;line-height:7px;font-weight:700;color:#b45309;text-align:left;cursor:help;" title="Sell evidence comes only from unproven rules or sources with no measured edge (SSS/RR/ETF) — cross-check before acting">LOW<br>CONF</span></span>' : '';
   // 2026-12-25, user: the ▼TD / ▼TN pill is off the grid (the call already takes the break into account; the red row edge stays)
   var earningsDays = _earningsWarning(row);
   var earningsPill = earningsDays != null
@@ -3273,7 +3274,7 @@ function _finalCallHtml(row) {
       ? ' <span class="sell-signal-pill" data-signalpop="' + escapeHtml(row.tos_symbol) + '" data-signalpop-warn="0">▼<span style="font-size:7px;margin-left:1px;">✓</span></span>'
       : ' <span class="buy-signal-pill" data-signalpop="' + escapeHtml(row.tos_symbol) + '" data-signalpop-warn="0">▲<span style="font-size:7px;margin-left:1px;">✓</span></span>';
   }
-  var subIcon = '<div style="font-size:9px;line-height:1.4;text-align:center;margin-top:3px;">' + badgeHtml + '</div>' + lowConfSub;
+  var subIcon = '<div style="font-size:9px;line-height:1.4;text-align:center;margin-top:3px;">' + badgeHtml + '</div>';
   // 2026-08-15: user asked for the action badge on its own centered line,
   // with everything else (stop/earnings/signal pills, confidence text,
   // LOW CONF) moved to line(s) below instead of crowding the same line.
@@ -3281,9 +3282,9 @@ function _finalCallHtml(row) {
   // mechanism as PVV/signal popovers) replaces the old plain `title`
   // attribute -- user: "instead of repeating what I see for action (SELL
   // SOME) it should say how it got there." See _buildActionPopHtml().
-  var badgeLine = '<div style="text-align:center;">'
+  var badgeLine = '<div style="text-align:center;white-space:nowrap;">'
     + '<span class="act-badge act-badge-sm ' + colorCls + '" style="' + hedgeyeStyle + ';cursor:help;" '
-    + 'data-actionpop="' + escapeHtml(row.tos_symbol) + '">' + escapeHtml(text) + '</span>'
+    + 'data-actionpop="' + escapeHtml(row.tos_symbol) + '">' + escapeHtml(text) + '</span>' + lowConfSide
     + '</div>';
   // 2026-09-03, user: "Sell Overage ... should be one of the input[s]
   // like Sources, Technicals, Macro ... should not drive the main
