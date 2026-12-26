@@ -3669,27 +3669,6 @@ async function showMacroPop(el, r) {
 
 
 
-function initGridSymClick() {
-  const body = $('actBody');
-  if (!body) return;
-  body.addEventListener('click', (e) => {
-    if (e.target.closest('.lt-quick-btn') || e.target.closest('.watch-quick-btn')) return;
-    const cell = e.target.closest('[data-sym-cell]');
-    if (!cell) return;
-    const sym = cell.dataset.symCell;
-    const r   = state.rows.find(row => row.tos_symbol === sym);
-    const disp = actionDisplay(r?.consolidated_action || '');
-    const code = actionText(disp);
-    const cls  = (disp.colorCls || 'act-neutral') + '-tint';
-    openChartModal(sym, {
-      description: r?.description,
-      price:       r?.last_price,
-      pctChange:   r?.pct_change,
-      badgeHtml:   code ? `<span class="act-badge ${cls}">${escapeHtml(code)}</span>` : '',
-    });
-  });
-}
-
 // _initSidePanels() (per-panel collapse/expand wiring for #actSidePanel
 // .sp-hdr headers) REMOVED (2026-09-01, user request: "remove the side
 // panel from actionable screen altogether") -- #actSidePanel no longer
@@ -6032,7 +6011,7 @@ function _rowEl(r, ctx) {
              unaffected by this row's own gap). -->
         ${_chgCandleControlsHtml(r, 0)}
       </td>
-      <td data-col="sym" data-sym-cell="${escapeHtml(r.tos_symbol)}" style="padding:6px 4px; cursor:pointer; text-align:center;" title="${r.rr_name && r.rr_name !== r.tos_symbol ? escapeHtml(r.tos_symbol) + ' · ' : ''}Click for chart">
+      <td data-col="sym" data-sym-cell="${escapeHtml(r.tos_symbol)}" style="padding:6px 4px; text-align:center;" title="${r.rr_name && r.rr_name !== r.tos_symbol ? escapeHtml(r.tos_symbol) : ''}">
         <div class="hdr-anchor-box">
           <div class="sym-line"><strong class="tv-sym-link" data-notespop="${escapeHtml(r.tos_symbol)}" style="font-size:11px;color:${_symOutlookColor(r)};" title="Hover for comments">${escapeHtml(r.rr_name || r.tos_symbol || '')}</strong>${_listBadgesHtml(r)}</div>
           ${r._watchlisted && r._isNew
@@ -8895,7 +8874,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   // initSorting must run before loadDates/renderGrid so th.dataset.label is
   // captured from the clean header text (before sort indicators are injected).
   initSorting();
-  initGridSymClick();
   initConvictionQuickBtn();
   initLtBulk();
   initWatchQuickBtn();
