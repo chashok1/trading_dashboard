@@ -918,7 +918,8 @@ function _signalReasons(row, side) {
   let _wc = row && row.why_card;
   if (typeof _wc === 'string') { try { _wc = JSON.parse(_wc); } catch (_) { _wc = null; } }
   const _tech = _wc && Array.isArray(_wc.steps) ? _wc.steps.find(x => x.key === 'technical') : null;
-  for (const l of ((_tech && _tech.lines) || [])) if (l.warn) out.warn.unshift(l.text);
+  // 2026-12-25, user: not on a sell (a falling band does not argue against it), and not a line the call did not use
+  if (!isSell) for (const l of ((_tech && _tech.lines) || [])) if (l.warn && !/not used:/.test(l.text)) out.warn.unshift(l.text);
   // 2026-11-30, user: information-only sell notes (why_card.notes); same side rule as "SSS weight fell". Never scored.
   for (const n of ((_wc && _wc.notes) || [])) (isSell ? out.buy : out.warn).unshift('Note: ' + n);
   return out;

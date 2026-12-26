@@ -266,7 +266,11 @@ def _mark_unused(stages: list, sell1: bool, s1, d: Optional[dict] = None) -> Non
         return
     for st in stages[1:]:
         st["unused"] = True
-        st["text"] = (st.get("text") or "") + f" [not used: Step 1 (\"{_rname(s1, d)}\") already decided the sell]"
+        if st.get("name") == "Bollinger bands" and st.get("warn"):      # 2026-12-25, user: short, and no longer a warning
+            st.pop("warn")
+            st["text"] = "Bands are falling (not used: Step 1 already sold)"
+            continue
+        st["text"] =(st.get("text") or "") + f" [not used: Step 1 (\"{_rname(s1, d)}\") already decided the sell]"
 
 
 def _action_flag_txt(flag: Optional[str], d: Optional[dict] = None) -> str:
