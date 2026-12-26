@@ -163,12 +163,17 @@ def start_pending_watches(s) -> int:
     return n
 
 
-def down_day_state(added_day, price_day, today, now_time, net_chng) -> Optional[bool]:
+def down_day_state(added_day, price_day, today, now_time, net_chng, pct_change=None, min_pct=None) -> Optional[bool]:
     """Is today a down day for a buy-back note? True / False; None = no usable price for today (leave the note as it is).
-    Starts the first trading day AFTER the note was made."""
+    Starts the first trading day AFTER the note was made. min_pct (2026-12-25, user): only a drop of at least that
+    much on the day counts; empty or 0 = any drop."""
     if price_day != today or today <= added_day or now_time < MARKET_OPEN or not is_trading_day(today) or net_chng is None:
         return None
-    return float(net_chng) < 0
+    if float(net_chng) >= 0:
+        return False
+    if not min_pct:
+        return True
+    return None if pct_change is None else float(pct_change) <= -float(min_pct)
 
 
 def check_down_day(s) -> int:
@@ -176,7 +181,7 @@ def check_down_day(s) -> int:
     today's price: it clears if the stock turns up again. Returns how many newly fired today."""
     now = _now_et()
     rows = s.execute(text("""
-        SELECT w.id, w.added_at, w.triggered_at, w.action, w.action_amount,
+        SELECT w.id, w.added_at, w.triggered_at, w.action, w.action_amount, w.trigger_pct,
                q.net_chng, q.pct_change, q.export_date
         FROM ref_watch w
         LEFT JOIN LATERAL (
@@ -187,7 +192,8 @@ def check_down_day(s) -> int:
     """)).mappings().all()
     n = 0
     for r in rows:
-        down = down_day_state(r["added_at"].date(), r["export_date"], now.date(), now.time(), r["net_chng"])
+        down = down_day_state(r["added_at"].date(), r["export_date"], now.date(), now.time(), r["net_chng"],
+                              r["pct_change"], r["trigger_pct"])
         if down is None:
             continue
         if not down:

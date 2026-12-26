@@ -18,6 +18,15 @@ def test_down_and_up_days(monkeypatch):
     assert _state(monkeypatch, chg=0) is False
 
 
+def test_minimum_drop(monkeypatch):
+    monkeypatch.setattr(derive_watch, "is_trading_day", lambda d: True)
+    state = lambda pct: derive_watch.down_day_state(MADE, NEXT, NEXT, time(11, 0), -1.0, pct, 2)
+    assert state(-2.5) is True
+    assert state(-2.0) is True
+    assert state(-1.0) is False
+    assert state(None) is None
+
+
 def test_no_answer_without_a_price_for_today(monkeypatch):
     assert _state(monkeypatch, today=MADE, price_day=MADE) is None      # same day as the trim
     assert _state(monkeypatch, price_day=MADE) is None                  # yesterday's price

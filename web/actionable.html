@@ -597,8 +597,13 @@
     .watch-pop .wp-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
     .watch-pop .wp-row input[type="number"] { width: 78px; margin-bottom: 0; }
     .watch-pop .wp-seg, .watch-pop .wp-chip { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 14px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+    /* 2026-12-25, user: the % buttons and the other % box on one line */
+    .watch-pop .wp-chip { padding: 3px 7px; font-size: 11px; }
+    .watch-pop .wp-row input#wpPct { width: 58px; font-size: 11px; padding: 3px 5px; }
+    .watch-pop .wp-row input#wpActAmt { width: 70px; height: 22px; box-sizing: border-box; font-size: 11px; padding: 2px 5px; }
+    .watch-pop #wpSum { min-height: 3em; }
     .watch-pop .wp-seg:hover, .watch-pop .wp-chip:hover { background: #f1f5f9; }
-    .watch-pop .wp-seg.wp-on, .watch-pop .wp-chip.wp-on { background: #0369a1; border-color: #0369a1; color: #fff; font-weight: 700; }
+    .watch-pop .wp-seg.wp-on, .watch-pop .wp-chip.wp-on { background: #0369a1; border-color: #0369a1; color: #fff; }
     .watch-pop .wp-from, .watch-pop .wp-to { font-size: 11px; color: #64748b; margin-left: 4px; }
     .watch-pop .wp-sum { margin: 8px 0; padding: 7px 9px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 6px; font-size: 12px; line-height: 1.4; }
     .watch-pop .wp-more { margin-bottom: 6px; font-size: 11px; }
@@ -1699,7 +1704,7 @@
   <div id="multiSymPop" class="source-pop" style="display:none; pointer-events:auto;"></div>
   <div id="ltBulkPop" class="source-pop conviction-pop" style="display:none; pointer-events:auto; width:300px; position:fixed; z-index:60;"></div>
   <div id="convictionPop" class="source-pop conviction-pop" style="display:none; pointer-events:auto; width:260px;"></div>
-  <div id="watchPop" class="source-pop watch-pop" style="display:none; pointer-events:auto; width:250px;"></div>
+  <div id="watchPop" class="source-pop watch-pop" style="display:none; pointer-events:auto; width:340px;"></div>
   <div id="myPop" class="source-pop my-pop" style="display:none; pointer-events:auto; width:220px;"></div>
 
   </main>
@@ -1914,7 +1919,7 @@
   <script src="/static/done_glance.js?v=20261225g"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
   <script src="/static/watch_alerts.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261225d"></script>
+  <script src="/static/actionable.js?v=20261225j"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261223b" defer></script>
