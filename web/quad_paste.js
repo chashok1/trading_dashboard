@@ -14,7 +14,7 @@
   dlg.style.cssText = 'width:min(820px,95vw);border:1px solid var(--border);border-radius:8px;padding:16px;background:var(--card-bg);color:var(--text-1)';
   dlg.innerHTML =
     '<h3 style="margin:0 0 6px">Monthly quad values</h3>' +
-    '<div style="color:var(--text-2);font-size:13px;margin-bottom:8px">Paste columns Month, Qud, Q1, Q2, Q3, Q4 (e.g. <code>26-Oct 2 52% 0% 0% 48%</code>). Existing months are overwritten; other months stay.</div>' +
+    '<div style="color:var(--text-2);font-size:13px;margin-bottom:8px">Paste columns Month, Qud, Q1, Q2, Q3, Q4 (e.g. <code>26-Oct 2 52% 0% 0% 48%</code>). Separate the columns with commas, tabs or spaces (cells copied from Excel work too). Existing months are overwritten; other months stay.</div>' +
     '<textarea id="qpText" rows="9" style="width:100%;font-family:monospace;box-sizing:border-box"></textarea>' +
     '<div id="qpOut" style="margin:8px 0;font-size:13px;max-height:260px;overflow:auto"></div>' +
     '<div style="display:flex;gap:8px;justify-content:flex-end">' +
