@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from etl.db import session_scope
 from etl.cashflows import load_flows
 from etl.derive_macro import _classify_style, _STANCE
+from etl.ex_dividend import notes_for as ex_dividend_notes
 from etl.range_signs import signs_for
 
 from api.models import (
@@ -1508,10 +1509,19 @@ def get_actionable(
         logging.getLogger("dash").warning("signs line not built: %s", _exc)
         _signs = {}
 
+    # 2026-12-26, user: ex-dividend warning on held / watched rows (etl/ex_dividend.py). Display only.
+    try:
+        with session_scope() as _xs:
+            _exdiv = ex_dividend_notes(_xs, d, rows)
+    except Exception as _exc:
+        logging.getLogger("dash").warning("ex-dividend warning not built: %s", _exc)
+        _exdiv = {}
+
     out = []
     for r in rows:
         d_ = dict(r)
         d_["signs"] = _signs.get(d_.get("tos_symbol"))
+        d_["ex_div"] = _exdiv.get(d_.get("tos_symbol"))
         d_["is_cash_like"] = d_.get("tos_symbol") in _cash_like
         _an = _sss_analyst.get(d_.get("tos_symbol"))
         d_["sss_analyst"] = _an[0] if _an else None

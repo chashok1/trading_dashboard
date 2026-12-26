@@ -1944,14 +1944,13 @@ function _isPrefSymbol(r) {
   return !!(r.tos_symbol && state.prefBuys && state.prefBuys.has(r.tos_symbol.toUpperCase()));
 }
 // 2026-12-20: small marks beside the symbol: ★ Preferred buy (a Hedgeye list is bullish on it), 📌 pinned (your own list).
-function _listBadgesHtml(r, beside) {   // beside: next to the symbol on the Done / Focus card; else under it in the grid
+function _listBadgesHtml(r, card) {   // 2026-12-26, user: beside the symbol everywhere; card = the larger Done / Focus card size
   const pref = _isPrefSymbol(r), mine = _isMySymbol(r);
   if (!pref && !mine) return '';
-  const tag = beside ? 'span' : 'div';
-  return '<' + tag + ' style="' + (beside ? 'font-size:11px;margin-left:5px;vertical-align:middle;' : 'font-size:10px;') + 'line-height:1.1;white-space:nowrap;">'
+  return '<span style="' + (card ? 'font-size:11px;margin-left:5px;' : 'font-size:9px;margin-left:2px;') + 'vertical-align:middle;line-height:1.1;white-space:nowrap;">'
     + (pref ? '<span title="Preferred buy: on your starred list (a Hedgeye list is bullish on it)" style="color:#b7791f;">&#9733;</span>' : '')
     + (mine ? '<span title="Pinned: on your own My list (stays until you remove it)">&#128204;</span>' : '')
-    + '</' + tag + '>';
+    + '</span>';
 }
 // A buy that passes the shared tests but not the stricter ones (used by the sort priority).
 function _isTradeModeDiffBuy(r) {
@@ -3091,6 +3090,20 @@ function _earningsWarning(row) {
   return null;
 }
 
+// 2026-12-26, user: the price drops by about the dividend on the ex-dividend date -- say so (etl/ex_dividend.py). Display only.
+function _exDivPill(row) {
+  const x = row.ex_div;
+  if (!x) return '';
+  const md = x.ex_date.slice(5).replace('-', '/');
+  const when = x.days > 0 ? 'in ' + x.days + 'd (' + md + ')' : x.days === 0 ? 'today' : 'was ' + md;
+  const tip = ['Ex-dividend date ' + when + (x.estimated ? ', estimated from past dates' : '')];
+  if (x.amount != null) tip.push('About $' + Number(x.amount).toFixed(2) + ' a share' + (x.pct != null ? ' (' + x.pct + '% of the price)' : '') + (x.estimated || x.days > 0 ? ', may change' : ''));
+  tip.push('A price drop of about this much on that day is the dividend, not a loss');
+  tip.push('Paid to you as cash if you held it before that date');
+  tip.push('Information only: the call does not change');
+  return ' <span class="exdiv-pill" title="' + escapeHtml(tip.map(t => '\u2022 ' + t).join('\n')) + '">Ex-div ' + md + (x.estimated ? '?' : '') + '</span>';
+}
+
 function _inHeadwindArea(r) {
   const fl = r && r.driver_flags;
   if (!fl || !fl.length) return false;
@@ -3162,7 +3175,8 @@ function _finalCallHtml(row) {
     var _pvvNone = _pvvAgreementIcon(row, fc.side).trim();
     // 2026-10-21, user: the Action popup must open even when there is no action -- the dash is the hover/click target.
     return '<span style="color:#cbd5e1;cursor:help;display:inline-block;padding:2px 12px;" data-actionpop="' + escapeHtml(row.tos_symbol) + '">—</span>'
-      + (_pvvNone ? ' ' + _pvvNone : '');
+      + (_pvvNone ? ' ' + _pvvNone : '')
+      + (row.ex_div ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + _exDivPill(row).trim() + '</div>' : '');
   }
   var text = fc.label || actionText(fc);  // plain-English label (e.g. "SELL ALL")
   // TASK_118: low_confidence — sell evidence comes only from rules with a
@@ -3283,6 +3297,7 @@ function _finalCallHtml(row) {
       + escapeHtml(_overMaxLabel(row)) + '</span>'
     : '';
   var sizingPill = _sizingStagePill(row);
+  var exDivPill = _exDivPill(row);
   // 2026-09-02, user: "supporting signals and caution signals are not
   // centered when they are by themselves in that line" -- each of
   // stopPill/earningsPill/signalPill carries its own leading space (a
@@ -3302,8 +3317,8 @@ function _finalCallHtml(row) {
   // can't touch a CSS margin. .pills-line's own CSS zeroes it on
   // whichever pill ends up first (see web/actionable.html), so a lone
   // pill is never shifted while 2nd/3rd pills keep their separation.
-  var pillsLine = (earningsPill || signalPill || overMaxPill || sizingPill)
-    ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + (earningsPill + signalPill + overMaxPill + sizingPill).trim() + '</div>'
+  var pillsLine = (earningsPill || exDivPill || signalPill || overMaxPill || sizingPill)
+    ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + (earningsPill + exDivPill + signalPill + overMaxPill + sizingPill).trim() + '</div>'
     : '';
   return badgeLine + pillsLine + subIcon;
 }
@@ -6019,11 +6034,10 @@ function _rowEl(r, ctx) {
       </td>
       <td data-col="sym" data-sym-cell="${escapeHtml(r.tos_symbol)}" style="padding:6px 4px; cursor:pointer; text-align:center;" title="${r.rr_name && r.rr_name !== r.tos_symbol ? escapeHtml(r.tos_symbol) + ' · ' : ''}Click for chart">
         <div class="hdr-anchor-box">
-          <strong class="tv-sym-link" data-notespop="${escapeHtml(r.tos_symbol)}" style="font-size:11px;color:${_symOutlookColor(r)};" title="Hover for comments">${escapeHtml(r.rr_name || r.tos_symbol || '')}</strong>
+          <div class="sym-line"><strong class="tv-sym-link" data-notespop="${escapeHtml(r.tos_symbol)}" style="font-size:11px;color:${_symOutlookColor(r)};" title="Hover for comments">${escapeHtml(r.rr_name || r.tos_symbol || '')}</strong>${_listBadgesHtml(r)}</div>
           ${r._watchlisted && r._isNew
             ? '<span class="new-pill" title="Winning source data just landed for this date — Technical isn\'t entry-ripe yet, so it waits here rather than promoting to Tier 1">NEW</span>'
             : ''}
-          ${_listBadgesHtml(r)}
           ${hitRateBadge ? '<div style="margin-top:1px;">' + hitRateBadge + '</div>' : ''}
           ${_actionTagHtml(r)}
           ${warnHtml}${idleHtml}

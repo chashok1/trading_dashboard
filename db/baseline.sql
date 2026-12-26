@@ -10005,3 +10005,13 @@ CREATE TABLE IF NOT EXISTS ref_reminder (
 INSERT INTO ref_reminder (code, message, period, every, link_page, check_table)
 VALUES ('quad_values', 'Update quad values', 'after_done', 7, '/ref', 'ref_quad_periods')
 ON CONFLICT (code) DO NOTHING;
+
+-- 2026-12-26: ex-dividend dates from Yahoo for held / watched symbols (etl/ex_dividend.py). Display-only warning.
+-- amount is NULL for an announced date whose amount Yahoo has not published yet.
+CREATE TABLE IF NOT EXISTS hist_ex_dividend (
+    tos_symbol TEXT NOT NULL,
+    ex_date    DATE NOT NULL,
+    amount     NUMERIC,
+    loaded_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (tos_symbol, ex_date)
+);

@@ -55,6 +55,9 @@ INFO = {
     "risk_feeds": _i(
         ["Checks hourly that the VIX closes are current and fetches any missing.", "Refreshes the dates of economic releases once a day."],
         "Yahoo Finance and FRED.", "Risk Dial, calendar panel.", "The Risk Dial may use an older VIX reading.", _SCHED),
+    "ex_dividends": _i(
+        ["Saves ex-dividend dates from Yahoo for the symbols you hold or watch."],
+        "Yahoo Finance.", "Ex-div warning on the Actionable screen.", "A new dividend date may be missing or only estimated.", _SCHED),
     "perf_base": _i(
         ["Saves the last close before the current month, quarter and year."],
         "Yahoo Finance.", "MTD, QTD and YTD columns on the market rail.", "Those columns measure from an old start.", _SCHED),

@@ -168,6 +168,11 @@
        (2026-08-01): calendar-driven risk (earnings in <=3d), a different
        kind of caution than technical/rules signals, so it gets its own
        distinct pill rather than being folded into the ⚠ reasons list. */
+    .exdiv-pill {
+      display: inline-block; margin-left: 4px; padding: 0 3px; border-radius: 3px; cursor: help; white-space: nowrap;
+      font-size: 9px; font-weight: 700; color: #1d4ed8; background: #dbeafe; border: 1px solid #93c5fd;
+    }
+    .pills-line > .exdiv-pill:first-child { margin-left: 0; }
     .earnings-warn-pill {
       display: inline-block;
       margin-left: 4px;
@@ -435,7 +440,7 @@
        ~0.1-1px on every sampled row. */
     .hdr-anchor-box { display: flex; flex-direction: column; justify-content: flex-start;
       align-items: center; min-height: 47px; }
-    #actGrid td[data-col="sym"] .hdr-anchor-box > strong { display: inline-block; margin-top: 2.36px; }
+    #actGrid td[data-col="sym"] .hdr-anchor-box > .sym-line { margin-top: 2.36px; white-space: nowrap; }
     #actGrid td[data-col="action"] .hdr-anchor-box > div:first-child { margin-top: 1.5px; }
     #actGrid td[data-col="amt"] .amt-act { margin-top: 1.5px; }
     .act-grid th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
@@ -1940,7 +1945,7 @@
   <script src="/static/done_glance.js?v=20261225g"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
   <script src="/static/watch_alerts.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261226f"></script>
+  <script src="/static/actionable.js?v=20261226w"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261226u" defer></script>

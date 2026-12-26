@@ -1224,6 +1224,24 @@ def maybe_run_market_volume_fetch() -> None:
     log.info("scheduler: market volume pull: %s", result)
 
 
+_ex_div_done: date | None = None
+
+
+def maybe_run_ex_dividend_fetch() -> None:
+    """2026-12-26: ex-dividend dates for held / watched symbols (etl/ex_dividend.py), once each trading day from 8 AM ET."""
+    global _ex_div_done
+    now_et = _yahoo_fetch_et_now()
+    today = now_et.date()
+    if _ex_div_done == today or now_et.hour < 8 or not is_trading_day(today):
+        return
+    _ex_div_done = today   # mark first: no retry storm on failure
+    from etl.ex_dividend import fetch_ex_dividends
+    with job_run("ex_dividends") as run:
+        result = fetch_ex_dividends()
+        run.result(result)
+    log.info("scheduler: ex-dividend pull: %s", result)
+
+
 def maybe_run_perf_base_fetch() -> None:
     """2026-10-15: monthly Yahoo pull of period-start closes (etl/fetch_perf_base.py)
     behind the Macro Rail MTD/QTD/YTD columns. Once per calendar month (state file),
@@ -1720,6 +1738,14 @@ def main() -> int:
                 except Exception:
                     try:
                         log.exception("maybe_run_market_volume_fetch failed (continuing)")
+                    except Exception:
+                        pass
+            if tick % 60 == 0:
+                try:
+                    maybe_run_ex_dividend_fetch()
+                except Exception:
+                    try:
+                        log.exception("maybe_run_ex_dividend_fetch failed (continuing)")
                     except Exception:
                         pass
             if tick % 60 == 0:
