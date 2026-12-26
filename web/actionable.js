@@ -4482,10 +4482,9 @@ function _remaining(l) { return l.kind === 'cash' ? l.plan : l.plan - l.held; }
 function _chainLevels(x) {
   const all = (x && x.levels) || [];
   const find = kind => all.find(l => l.kind === kind);
-  const cash = find('cash'), cls = find('cls'), sector = find('sector');
+  const cls = find('cls'), sector = find('sector');
   const out = [];
-  const top = cash && (!cls || cash.room < cls.room) ? cash : cls;       // room = after the other planned buys
-  if (top) out.push(top);
+  if (cls) out.push(cls);       // 2026-12-26, user: no Cash line; Plan says "low cash" when cash limits the buy
   if (sector) out.push(sector);
   const shown = out.length ? Math.min(...out.map(l => l.room)) : Infinity;
   const other = all.filter(l => !['cash', 'cls', 'sector'].includes(l.kind) && l.room < shown).sort((a, b) => a.room - b.room)[0];
@@ -4509,7 +4508,8 @@ function _tightLine(x) {
   if (_canBuy(x) == null) return null;
   if (x.planned > 0 && !_planOver(x)) return 'plan';
   if (x.stock != null && (x.bucket == null || x.stock <= x.bucket)) return 'own';
-  const levels = _chainLevels(x);
+  const cash = (x.levels || []).find(l => l.kind === 'cash');       // not a Room line, but it can still be what limits the buy
+  const levels = _chainLevels(x).concat(cash ? [cash] : []);        // cash last: a tie goes to the line on screen
   return levels.length ? levels.reduce((m, l) => (l.room < m.room ? l : m)) : null;
 }
 function _hoverAttr(lines) { return escapeHtml(lines.map(t => '• ' + t).join('\n')); }
@@ -4564,7 +4564,8 @@ function _ownPlanHtmlBase(x, tol) {
   if (limit) tip.push('Limited by ' + limit);
   tip.push('The Final Call is separate');
   const head = none ? main('No buy', bad ? '#b45309' : '#64748b') : main((planned ? 'Buy ' : 'Can buy ') + _planUsd(buy), bad ? '#b45309' : '#15803d');
-  return wrap(head + side(note, bad || x.not_in_plan ? '#b45309' : (x.in_plan ? '#2563eb' : '')), tip);
+  const lowCash = tight && tight.kind === 'cash' ? side('low cash', '#b45309') : '';
+  return wrap(head + lowCash + side(note,bad || x.not_in_plan ? '#b45309' : (x.in_plan ? '#2563eb' : '')), tip);
 }
 // 2026-12-14, user: labels line up down the rows -- every row uses the same fixed label and room widths, from the left
 // (long group names are shortened in _groupName to fit). Centring each row's own grid made the labels wander.

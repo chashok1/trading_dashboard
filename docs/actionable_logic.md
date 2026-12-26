@@ -1057,7 +1057,8 @@ uses the same order):
   - The CALLS group (sell calls, stocks over max) was removed 2026-11-30. A planned buy of a stock the account does not
   own is one of that account's buys once the Final Call is a buy (2026-12-16); until then it waits with that account's holds ("planned buy", "On hold" line); a planned name with no row shows as a "No call" line.
 - **Room** and **Plan** (two columns since 2026-12-26: Room = label + amount left, Plan = the instruction, Done marks and
-  wait reason, line for line; sorting and the Buy / Sell filter are on Plan). Before that, **Room / Plan** (one column since 2026-12-03, replacing the Buy $ / Plan Buy column; `_roomPlanHtml` / `_ownPlanHtml`, data
+  wait reason, line for line; sorting and the Buy / Sell filter are on Plan). Since 2026-12-26 Room has **no Cash line**
+  (it always shows the asset class); when cash is what limits the buy, Plan adds "low cash". Before that, **Room / Plan** (one column since 2026-12-03, replacing the Buy $ / Plan Buy column; `_roomPlanHtml` / `_ownPlanHtml`, data
   `levels` and `max` from `plan_check.room_for`). One line per level -- asset class (cash instead when it leaves less), sector,
   this stock; another limit only when tightest. The top lines show only the room ("$X left" / "no cash" / "full" / "over $X";
   planned totals in the hover) plus "<class> over $X" on the top line when the class is over target. Nothing wraps
