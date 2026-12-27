@@ -3161,7 +3161,7 @@ tr.indicator-soon, tr.indicator-soon td { background: #eab308; color: #1e293b; f
    fills naturally). */
 /* 2026-10-17 -- 60d / months / Qtr / Next as small quad boxes (same look as the big #quadCardsPanel .qc cards), right under them. */
 #quadSmallPanel { padding: 4px; }
-#regimeLineBody .regime-line { display: flex; flex-wrap: wrap; gap: 4px; }
+#regimeLineBody .regime-line { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 4px; }   /* 3 per row so label, Quad, % and check all show */
 .regime-line .sq { flex: 1 1 0; min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 4px; cursor: help; white-space: nowrap;
   border: 1px solid var(--border); border-left: 3px solid var(--text-3, #9ca3af); border-radius: 4px; padding: 1px 5px; background: var(--card-bg); }
 .regime-line .sq-lbl { font-size: 9px; color: #374151; }
@@ -3993,7 +3993,7 @@ table.fs-table tr.fs-clickable:hover td { background: var(--act-sell-bg); }
 .av-hr { border: 0; border-top: 1px solid var(--border, #e5e5e2); margin: 8px 0; }
 
 /* Dashboard: three Quad cards (US Quarterly / US Monthly / Global) below MKT SIT */
-#quadCardsPanel { display: flex; gap: 6px; padding: 4px; }
+#quadCardsPanel { display: flex; gap: 3px 6px; padding: 2px 4px 4px; }
 #quadCardsPanel .qc { flex: 1; min-width: 0; border: 1px solid var(--border); border-left: 4px solid var(--text-3, #9ca3af); border-radius: 4px; padding: 3px 8px; background: var(--card-bg); }
 #quadCardsPanel .qc-lbl { font-size: 10px; color: var(--text-3, #6b7280); }
 #quadCardsPanel .qc-val { font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -4457,6 +4457,8 @@ body[data-rf-dir="dn"] :is(#macroRailsWrap,#marketReadSectorsBand,#psEtfBand,#ca
 /* 2026-10-19 -- Quad market check: "Market reads" card under the three declared Quad cards (four small bars) + factor popover. */
 #quadCardsPanel { flex-wrap: wrap; }
 #quadCardsPanel .qc-ck { margin-left: 5px; font-size: 11px; font-weight: 700; }
+#regimeLineBody .sq .qc-ck { margin-left: 2px; font-size: 9px; }
+#regimeLineBody .qc-ck.yes { color: #0f9d58; } #regimeLineBody .qc-ck.no { color: #ff1a1a; }
 #quadCardsPanel .qc-ck.yes { color: #0f9d58; } #quadCardsPanel .qc-ck.no { color: #ff1a1a; font-size: 12px; }   /* bright red (2026-11-11) */
 .qm { flex: 0 0 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px 4px; background: var(--card-bg); cursor: pointer; }
 .qm:hover { background: var(--bg-2, #f6f7fb); }
@@ -4615,7 +4617,7 @@ body[data-rf-dir="dn"] :is(#macroRailsWrap,#marketReadSectorsBand,#psEtfBand,#ca
 .oc-lead .oc-grp[title="Book"], .oc-line, .oc-more { grid-column: 3; }
 .oc-card .oc-body::after { grid-column: 3; }
 /* 2026-11-09, user-directed: the 60d / month / quarter chips sit on their own row at the top of the Quad panel (macro_week.js moves them in). */
-#quadCardsPanel > #regimeLineBody { flex: 0 0 100%; min-width: 0; margin: 6px 0; }   /* 2026-11-09: space above and below the chips row */
+#quadCardsPanel > #regimeLineBody { flex: 0 0 100%; min-width: 0; margin: 0; padding-right: 14px; box-sizing: border-box; }   /* chips stop short of the collapse button; no extra space above / below */
 /* 2026-11-09, user-directed: space above and below the MKT SIT content, INSIDE the panel box (padding, not margin). */
 #heMktSituationPanel { padding-top: 8px; padding-bottom: 8px; }
 /* 2026-11-09, user-directed: "Sec Breadth" link + its stock-list popup (Sectors panel, Rotate in). */

@@ -338,3 +338,4 @@ Quad 4 both get killed and bond yields break TRADE and TREND; commodities do not
 - Month and quarter Quads move to the next period when 5 / 10 calendar days or fewer are left (`quad_month_lead_days`, `quad_qtr_lead_days`), counted from the data date. One rule: `api/_helpers.py::quad_switch_period`.
 - Used by: Quad cards and their check / cross, Market Read theme conflicts, the Risk Dial lists sentence. The 60-day blend is unchanged.
 - If the next period has no Quad entered, the current one stays (card shows `*`, hover says so).
+- The small 60d / month / quarter chips above the cards carry the same check / cross against the market read (`web/macro_week.js::markRegimeChips`).

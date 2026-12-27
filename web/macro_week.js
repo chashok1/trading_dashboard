@@ -371,6 +371,19 @@
     }).catch(function () {});
   }
 
+  // Check / cross on the small 60d / month / quarter chips above the cards (app.js draws them and calls this; either may load first).
+  var marketQuads = [];
+  window.markRegimeChips = function () {
+    document.querySelectorAll('#regimeLineBody .sq[data-pop-quad]').forEach(function (el) {
+      var old = el.querySelector('.qc-ck');
+      if (old) old.remove();
+      var n = Number(el.getAttribute('data-pop-quad'));
+      if (!n || !marketQuads.length) return;
+      var ok = marketQuads.indexOf(n) !== -1;
+      el.insertAdjacentHTML('beforeend', '<span class="qc-ck ' + (ok ? 'yes' : 'no') + '" title="' + (ok ? 'The market read fits this Quad' : 'The market read does not fit this Quad') + '">' + (ok ? '\u2713' : '\u2717') + '</span>');
+    });
+  };
+
   // Three Quad cards on the left column (index.html #quadCardsPanel), below MKT SIT.
   function renderQuadCards(data) {
     var el = document.getElementById('quadCardsPanel');
@@ -407,6 +420,8 @@
       var oldBox = document.getElementById('quadSmallPanel');
       if (oldBox) oldBox.style.display = 'none';
     }
+    marketQuads = (data.quad_check && data.quad_check.market_quads) || [];
+    window.markRegimeChips();
     el.hidden = false;
     var qm = document.getElementById('qmBlock');
     if (qm) qm.addEventListener('click', toggleQuadPop);

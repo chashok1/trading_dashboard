@@ -1267,6 +1267,7 @@ async function loadRegimeBand() {
     regimeLineBody.innerHTML = `<div class="regime-line" data-quadbandpop="1">
       ${winLabel}${months}${qtrEntry}
     </div>`;
+    if (window.markRegimeChips) window.markRegimeChips();
     const line = regimeLineBody.querySelector('.regime-line');
     if (line) {
       // Each box shows Bull/Bear factors for ITS OWN quad.
