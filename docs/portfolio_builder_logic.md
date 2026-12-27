@@ -199,3 +199,9 @@ A pick with a blank Target (no buy-one-of letter) is sized from the stock's amou
 
 - `ref_settings.mmf_symbols` (Builder "Cash symbols" box; default `MMF_DEFAULT`) count as Cash; not pickable.
 - Plan `cash_split` [{sym or CASH, mode usd|pct, val}]: $ lines first, % lines share the rest, unallocated stays actual cash. Display only.
+
+## Streamlined stock plan (2026-12-20)
+- **Plan = asset class % (fixed) + only the stocks you add**; the rest of Equities is flexible and Actionable decides within the budget. Held stocks are NOT added to the picks on open any more (`AUTO_ADD_HELD_ON_OPEN = false` in `web/builder.js`); "Add all" / Roll up still add them when pressed.
+- A pick with a blank Target shows **Min $X** (its `rule_min`, what the blank-Target rule buys up to) instead of "no amount".
+- The **One of** (buy-one-of) column is hidden (CSS, column 9 of `.bld-symt`); the engine still understands groups but no saved plan has one. The **Left to set / Over target** line no longer shows for Equities (other classes keep it).
+- **Lists**: ★ Preferred (`user_pref_buy`, drops itself when no Hedgeye list is bullish) and 📌 pinned (`user_my_stock`, permanent) are lists only: they never add to the plan. Actionable shows ★ / 📌 beside the symbol; its **My** button = the 📌 list (it used to read the old `ref_my_stocks` tracking list, frozen since the 2026-05-13 workbook load, which still feeds download tiers / earnings panel), and the new **★ Preferred** button filters to the ★ list.
