@@ -1280,6 +1280,7 @@ function _legendHtml() {
       ${row('Any', 'No filter')}
       ${row('Multi', '2+ sources agree on this row')}
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Other markers</div>
+      <div style="margin:0 0 4px;"><a href="/static/icon_help.html" target="_blank" rel="noopener" style="color:#2563eb;font-weight:600;">Row icons: what each one means &#8599;</a></div>
       ${row('IDY', 'Quote is intraday — fresher than the EOD anchor, within market hours')}
       ${row('RVOL', 'Relative volume dot vs 10d avg — hollow=below, gray=~avg, amber/green=above; caret=vs yesterday')}
       ${row('IV', 'IVP (blue) · HV (slate) · IV (dark) glyph; background shade = IV/HV discount')}
