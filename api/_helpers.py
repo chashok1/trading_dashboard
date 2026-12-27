@@ -488,6 +488,27 @@ def _apply_filter_rule(session, table, table_name: str, rule: dict, d):
 _QUAD_STANCE_MAP = {"Bullish": 1, "Neutral": 0, "Bearish": -1}
 
 
+def quad_switch_period(session, d: date, ptype: str) -> dict:
+    """Which month / quarter the Quad checks look at for data date d. Near the end of a period they switch to the next one
+    (calendar days left <= quad_month_lead_days, 5 / quad_qtr_lead_days, 10). Stays on the current one, with next_missing,
+    when the next period has no Quad entered. ptype: 'monthly' | 'quarterly'. The 60-day blend does not use this."""
+    month = ptype == "monthly"
+    lead = int(_get_ref_setting("quad_month_lead_days" if month else "quad_qtr_lead_days", "5" if month else "10"))
+    size = 1 if month else 3
+    first = (d.month - 1) // size * size + 1
+    nxt = date(d.year + (first + size > 12), (first + size - 1) % 12 + 1, 1)
+    year, num, missing = d.year, (d.month - 1) // size + 1, False
+    if (nxt - d).days - 1 <= lead:
+        n_year, n_num = nxt.year, (nxt.month - 1) // size + 1
+        cols = "COALESCE(quad1_pct, quad2_pct, quad3_pct, quad4_pct) IS NOT NULL" if month else "quad IS NOT NULL"
+        if session.execute(text(f"SELECT 1 FROM ref_quad_periods WHERE period_type=:t AND year=:y AND period_num=:n AND {cols}"),
+                           {"t": ptype, "y": n_year, "n": n_num}).first():
+            year, num = n_year, n_num
+        else:
+            missing = True
+    return {"year": year, "num": num, "next_missing": missing}
+
+
 def compute_quad_monthly_stance(session, as_of_date: date) -> dict:
     """Returns {(category, sub_category): 'BULLISH'|'BEARISH'|'NEUTRAL'} for
     every row in ref_quad_outlook, using the SAME monthly-weighted-quad
@@ -496,10 +517,11 @@ def compute_quad_monthly_stance(session, as_of_date: date) -> dict:
     Bearish stance). A row with no active monthly period, or whose weighted
     score nets to exactly 0, is 'NEUTRAL'. Never returns a hard-coded quad —
     every call re-reads ref_quad_periods for as_of_date's own month."""
+    per = quad_switch_period(session, as_of_date, "monthly")
     mo = session.execute(text(
         "SELECT quad1_pct, quad2_pct, quad3_pct, quad4_pct FROM ref_quad_periods "
         "WHERE period_type='monthly' AND year=:y AND period_num=:m"
-    ), {"y": as_of_date.year, "m": as_of_date.month}).mappings().first()
+    ), {"y": per["year"], "m": per["num"]}).mappings().first()
     if not mo:
         return {}
     pcts = [float(mo[f"quad{i+1}_pct"] or 0) / 100.0 for i in range(4)]

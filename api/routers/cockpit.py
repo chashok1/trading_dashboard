@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 
+import calendar
 import json
 from datetime import timedelta
 import re
@@ -22,7 +23,7 @@ import logging
 from fastapi import APIRouter, Body, HTTPException, Query
 from sqlalchemy import text
 
-from api._helpers import _resolve_date, _get_ref_setting
+from api._helpers import _resolve_date, _get_ref_setting, quad_switch_period
 from api._symbol_names import short_name
 from etl.db import session_scope
 
@@ -377,7 +378,8 @@ def get_risk_dial(date: Optional[str] = Query(None)):
         help_by_key = {r[0]: (r[1], r[2]) for r in s.execute(text("SELECT gauge_key, help, how_helps FROM ref_risk_gauge")).all()}
         for g in fired + amber + quiet:
             g["help"], g["how_helps"] = help_by_key.get(g["key"], (None, None))
-            g["label"] = _name_quad(g.get("label"), g.get("detail"))
+            g["label"] = _name_month_quad(s, d, g["key"], _name_quad(g.get("label"), g.get("detail")))
+            g["detail"] = _name_month_quad(s, d, g["key"], g.get("detail"))
 
         for g in fired:
             g["exposure"] = _gauge_exposure(s, d, g["key"], total_value)
@@ -488,6 +490,15 @@ def _name_quad(label: str, detail) -> str:
     return label.replace("the Quad", "the 60-day Quad " + m.group(1)) if m and label else label
 
 
+def _name_month_quad(s, d, key: str, txt):
+    """The lists-vs-playbook gauge uses one month's Quad (quad_switch_period), not the 60-day one -- say which."""
+    q = _mr_current_quad_label(s, d) if key == "lists_quad_conflict" and txt else None
+    if not q:
+        return txt
+    name = f"{calendar.month_name[quad_switch_period(s, d, 'monthly')['num']]}'s {q} playbook"
+    return txt.replace("with Quad playbook", "with " + name).replace("with the Quad playbook", "with " + name)
+
+
 def _gauge_info(s, d, gauge_key: str) -> dict:
     """2026-11-09: what the gauge popup shows at the top -- Fired / Not fired (that day), the plain description, the
     'Fires when' / 'Why it matters' bullets and the 'How it helps you' line. Works for every gauge, fired or quiet."""
@@ -498,10 +509,10 @@ def _gauge_info(s, d, gauge_key: str) -> dict:
     cur = next((g for g in gauges if g.get("key") == gauge_key), None)
     lines = [ln for ln in str(row["help"] or "").split("\n") if ln.strip()]
     return {
-        "label": _name_quad(row["label"], (cur or {}).get("detail")),
+        "label": _name_month_quad(s, d, gauge_key, _name_quad(row["label"], (cur or {}).get("detail"))),
         "weight": float(row["weight"]) if row["weight"] is not None else None,
         "fired": (cur or {}).get("fired"),          # True / False / None (not evaluated that day)
-        "detail": (cur or {}).get("detail"),
+        "detail": _name_month_quad(s, d, gauge_key, (cur or {}).get("detail")),
         "amber": (cur or {}).get("amber"),            # 2026-11-21: the "elevated, not worsening" note, when that state applies
         "description": next((ln for ln in lines if not ln.startswith("- ")), None),
         "bullets": [ln[2:] for ln in lines if ln.startswith("- ")],
@@ -2354,15 +2365,16 @@ _MR_GROUPS = [
 
 
 def _mr_current_quad_label(session, d) -> Optional[str]:
-    """Effective current-month quad label (argmax of ref_quad_periods'
+    """Effective quad label of the month the checks look at (quad_switch_period; argmax of ref_quad_periods'
     quad1..4_pct), same resolution get_quad_band_factors uses -- for the
     headline's 'Quad model' pill only. quad_says per theme (the column
     that actually drives quad_conflict) comes from
     api/_helpers.py::compute_quad_monthly_stance, never this label alone."""
+    per = quad_switch_period(session, d, "monthly")
     row = session.execute(text(
         "SELECT quad1_pct, quad2_pct, quad3_pct, quad4_pct FROM ref_quad_periods "
         "WHERE period_type='monthly' AND year=:y AND period_num=:m"
-    ), {"y": d.year, "m": d.month}).mappings().first()
+    ), {"y": per["year"], "m": per["num"]}).mappings().first()
     if not row:
         return None
     pcts = [float(row[f"quad{i+1}_pct"] or 0) for i in range(4)]
@@ -2843,9 +2855,10 @@ def _mw_quad_chips(session, d) -> dict:
     row at or before the current quarter (flagged stale) -- the user keeps
     those by hand in /ref and may lag a quarter."""
     qn = (d.month - 1) // 3 + 1
+    mp, qp = quad_switch_period(session, d, "monthly"), quad_switch_period(session, d, "quarterly")
     q = session.execute(text(
         "SELECT quad FROM ref_quad_periods WHERE period_type='quarterly' "
-        "AND year=:y AND period_num=:n"), {"y": d.year, "n": qn}).scalar()
+        "AND year=:y AND period_num=:n"), {"y": qp["year"], "n": qp["num"]}).scalar()
     g = session.execute(text(
         "SELECT quad, year, period_num FROM ref_quad_periods "
         "WHERE period_type='global' AND quad IS NOT NULL "
@@ -2855,6 +2868,9 @@ def _mw_quad_chips(session, d) -> dict:
     return {
         "monthly": _mr_current_quad_label(session, d),
         "quarterly": q,
+        "month_label": f"{calendar.month_abbr[mp['num']]}-{mp['year'] % 100:02d}",
+        "qtr_label": f"{qp['num']}Q{qp['year'] % 100:02d}E",
+        "month_next_missing": mp["next_missing"], "qtr_next_missing": qp["next_missing"],
         "global": g["quad"] if g else None,
         "global_stale": bool(g and not (g["year"] == d.year and g["period_num"] == qn)),
         "global_label": f"Q{g['period_num']} {g['year']}" if g else None,

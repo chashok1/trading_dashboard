@@ -80,7 +80,7 @@ warnings separate good from bad periods less well than before; the hold rules ca
 | Futures or market down (`futures_down`) | 0 | any of the three is down 1% or more (price no older than 6 hours). |
 | Gold vol elevated (`gold_vol_elevated`) | 0 | The gold volatility index (GVZ) is above 32. |
 | Growth signals breaking the Quad (`quad_growth_break`) | 0 | The Quad is 1 or 2 and the market growth meter is at or below -20 for 2 days. |
-| Lists disagree with Quad playbook (`lists_quad_conflict`) | 0 | 4 or more themes conflict with the Quad playbook. |
+| Lists disagree with Quad playbook (`lists_quad_conflict`) | 0 | 4 or more themes conflict with the Quad playbook. On screen it names the calendar month's Quad ("this month's Quad N playbook"). |
 | Market no longer supports the Quad (`quad_transition`) | 0 | The Quad market check shows transition risk of 60 or more for 2 dates in a row (growth or inflation has turned against the Quad). |
 | Month-end window (`month_end_window`) | 0 | today is one of the last 4 trading days of the month (setting rd_month_end_days). |
 | Monthly options expiration (`opex_monthly`) | 0 | the 3rd Friday of a non-quarter month (Thursday if Friday is a holiday) is within 3 days (setting rd_opex_monthly_days). |

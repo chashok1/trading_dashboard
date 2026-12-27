@@ -382,22 +382,25 @@
     var mon = isNaN(d) ? '' : M[d.getMonth()] + '-' + yy(d.getFullYear());
     var gm = /Q(\d)\s+(\d{4})/.exec(q.global_label || '');
     var gq = gm ? gm[1] + 'Q' + yy(gm[2]) + 'E' : qtr;
+    // The server switches to the next month / quarter near the end of a period (api quad_switch_period).
+    var qNote = q.qtr_next_missing ? 'Next quarter not entered' : '', mNote = q.month_next_missing ? 'Next month not entered' : '';
+    mon = q.month_label || mon; qtr = q.qtr_label || qtr;
     var ag = (data.quad_check && data.quad_check.agree) || {};
     function mark(k) {   // does the market's own read fit this declared Quad?
       var v = ag[k];
       return v == null ? '' : '<span class="qc-ck ' + (v ? 'yes' : 'no') + '" title="' + esc(v ? 'The market read fits this Quad' : 'The market read does not fit this Quad') + '">' + (v ? '\u2713' : '\u2717') + '</span>';
     }
-    function card(label, quad, period, key) {
+    function card(label, quad, period, key, note) {
       var n = /(\d)/.exec(quad || '');
-      return '<div class="qc' + (n ? ' q' + n[1] : '') + '"><div class="qc-lbl">' + label + '</div>' +
-        '<div class="qc-val">' + (n ? 'Quad ' + n[1] + ' ' + period : '--') + mark(key) + '</div></div>';
+      return '<div class="qc' + (n ? ' q' + n[1] : '') + '"' + (note ? ' title="' + esc(note) + '"' : '') + '><div class="qc-lbl">' + label + '</div>' +
+        '<div class="qc-val">' + (n ? 'Quad ' + n[1] + ' ' + period : '--') + (note ? '*' : '') + mark(key) + '</div></div>';
     }
     // 2026-11-09, user-directed: the 60d / month / quarter chips (#regimeLineBody, filled by app.js::loadRegimeBand) sit at the TOP of
     // this panel, above the three cards. Detach them before the innerHTML below rebuilds the cards, then put them back first;
     // their old box (#quadSmallPanel) is hidden once they have moved.
     var chipsEl = document.getElementById('regimeLineBody');
     if (chipsEl && chipsEl.parentNode) chipsEl.parentNode.removeChild(chipsEl);
-    el.innerHTML = card('US Quarterly', q.quarterly, qtr, 'quarterly') + card('US Monthly', q.monthly, mon, 'monthly') +
+    el.innerHTML = card('US Quarterly', q.quarterly, qtr, 'quarterly', qNote) + card('US Monthly', q.monthly, mon, 'monthly', mNote) +
       card('Global', q.global, gq, '')   /* no check/cross: the market read is built from US prices, so it does not apply to the Global Quad */ + marketBlock(data);
     if (chipsEl) {
       el.insertBefore(chipsEl, el.firstChild);
