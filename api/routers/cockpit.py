@@ -14,6 +14,7 @@ import math
 
 import json
 from datetime import timedelta
+import re
 from typing import Optional
 
 import logging
@@ -376,6 +377,7 @@ def get_risk_dial(date: Optional[str] = Query(None)):
         help_by_key = {r[0]: (r[1], r[2]) for r in s.execute(text("SELECT gauge_key, help, how_helps FROM ref_risk_gauge")).all()}
         for g in fired + amber + quiet:
             g["help"], g["how_helps"] = help_by_key.get(g["key"], (None, None))
+            g["label"] = _name_quad(g.get("label"), g.get("detail"))
 
         for g in fired:
             g["exposure"] = _gauge_exposure(s, d, g["key"], total_value)
@@ -480,6 +482,12 @@ def get_risk_dial(date: Optional[str] = Query(None)):
 # rows. No new derive logic -- pure reads over what already exists daily.
 # ---------------------------------------------------------------------------
 
+def _name_quad(label: str, detail) -> str:
+    """'... the Quad' -> '... the 60-day Quad 3', taking the number from the gauge's own detail line."""
+    m = re.search(r"\bQuad ([1-4])\b", detail or "")
+    return label.replace("the Quad", "the 60-day Quad " + m.group(1)) if m and label else label
+
+
 def _gauge_info(s, d, gauge_key: str) -> dict:
     """2026-11-09: what the gauge popup shows at the top -- Fired / Not fired (that day), the plain description, the
     'Fires when' / 'Why it matters' bullets and the 'How it helps you' line. Works for every gauge, fired or quiet."""
@@ -490,7 +498,7 @@ def _gauge_info(s, d, gauge_key: str) -> dict:
     cur = next((g for g in gauges if g.get("key") == gauge_key), None)
     lines = [ln for ln in str(row["help"] or "").split("\n") if ln.strip()]
     return {
-        "label": row["label"],
+        "label": _name_quad(row["label"], (cur or {}).get("detail")),
         "weight": float(row["weight"]) if row["weight"] is not None else None,
         "fired": (cur or {}).get("fired"),          # True / False / None (not evaluated that day)
         "detail": (cur or {}).get("detail"),
@@ -516,7 +524,7 @@ def get_gauge_exposure_detail(gauge_key: str, date: Optional[str] = Query(None))
             "SELECT axis, category FROM ref_gauge_transmission WHERE gauge_key = :k"
         ), {"k": gauge_key}).all()
         if not trans:
-            return {"as_of": d.isoformat(), "gauge_key": gauge_key, "label": gauge_row["label"], "gauge": info,
+            return {"as_of": d.isoformat(), "gauge_key": gauge_key, "label": info["label"], "gauge": info,
                     "dollar": None, "pct": None, "categories": [], "positions": []}
 
         sector_cats = [c for a, c in trans if a == "sector"]
@@ -665,7 +673,7 @@ def get_gauge_exposure_detail(gauge_key: str, date: Optional[str] = Query(None))
         return {
             "as_of": d.isoformat(),
             "gauge_key": gauge_key,
-            "label": gauge_row["label"],
+            "label": info["label"],
             "gauge": info,
             "dollar": round(dollar, 2),
             "pct": round(dollar / total_value * 100.0, 2) if total_value else None,

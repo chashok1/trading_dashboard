@@ -319,7 +319,7 @@ Quad 4 both get killed and bond yields break TRADE and TREND; commodities do not
 - **Reference Quad** = the dashboard's 60-day Quad (`derive_risk_dial._dominant_quad`). **Transition risk** = the larger of the two
   meters' distance from agreeing with it (0-100): under 40 HOLDING, 40-59 WATCH, 60+ TRANSITION. **Leaning toward** = flip every meter
   that is not "with". **Market read** = one Quad when both meters are clear, two when one is unclear. The four **fit** bars (indicative,
-  `quad_check_fit_scale`) give every Quad a share. A new label shows only after `quad_check_confirm_days` (2) derive dates.
+  `quad_check_fit_scale`) give every Quad a share. A new label shows only after `quad_check_confirm_days` (2) derive dates. When the 60-day Quad changes, the confirm and watch counts restart, so an old result is never shown against the new Quad. The Risk Dial names the Quad ("the 60-day Quad N").
 - **Tables:** `drv_quad_factor` (one row per factor per date), `drv_quad_check` (one row per date). Idempotent per `as_of_date`.
   Derive: `etl/derive_quad_check.py`, run in `derive_all` after the EOD-source warning step. Stale inputs post one `meta_warning`
   (screen `dashboard`, code `QUAD_CHECK_STALE`).

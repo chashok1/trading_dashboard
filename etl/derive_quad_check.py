@@ -14,6 +14,7 @@ Every band / weight is a GUESS and lives in ref_quad_factor / ref_settings so it
 from __future__ import annotations
 
 import json
+from itertools import takewhile
 import logging
 import math
 from datetime import date, timedelta
@@ -323,8 +324,10 @@ def _derive_quad_check_impl(session: Session, d: date) -> int:
 
     # history: confirm days (no flicker) and how long it has been on watch
     prior = session.execute(text(
-        "SELECT as_of_date, risk, label_raw, label_shown FROM drv_quad_check WHERE as_of_date < :d ORDER BY as_of_date DESC LIMIT 12"),
+        "SELECT as_of_date, ref_quad, risk, label_raw, label_shown FROM drv_quad_check WHERE as_of_date < :d ORDER BY as_of_date DESC LIMIT 12"),
         {"d": d}).mappings().all()
+    # A result against another Quad says nothing about this one: when the 60-day Quad changes, the confirm and watch counts restart.
+    prior = list(takewhile(lambda r: r["ref_quad"] == ref_quad, prior))
     shown = label_raw
     if confirm > 0 and prior and label_raw not in ("NO_DATA", "NO_REF"):
         prev_shown = prior[0]["label_shown"] or prior[0]["label_raw"]
