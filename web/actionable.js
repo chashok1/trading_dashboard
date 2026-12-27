@@ -1980,17 +1980,15 @@ function _sourceHitRateBadge(r) {
     const opct = osc && osc.win_rate_20d != null && osc.n >= 5 ? Math.round(osc.win_rate_20d * 100) : null;
     const otitle = `${src} says ${_act}, but the final call is ${side === 'sell' ? 'a SELL' : 'a BUY'} (driven by Technical / other sources). `
       + (opct != null ? `${src}'s own record on ${_ownSide}s: ${opct}% hit rate over ${osc.n} signals.` : `No ${_ownSide} track record for ${src}.`);
-    return `<span class="hit-rate-pill" style="background:#fef3c7;color:#b45309;border:1px solid #b45309;" title="${escapeHtml(otitle)}">`
-      + `⚠ ${escapeHtml(src)} ${escapeHtml(_act)}${opct != null ? ' ' + opct + '%' : ''}</span>`;
+    return riOpposite(src + ' says ' + _act + ', the opposite of this call.' + (opct != null ? '\n• ' + src + ' has been right ' + opct + '% of the time' : '') + '\n• ' + otitle);
   }
   const sc = ((state.sourceScorecard || {})[src] || {})[side];
   if (!sc || sc.win_rate_20d == null || sc.n < 5) return '';
   const pct = Math.round(sc.win_rate_20d * 100);
-  const cls = pct < 45 ? 'hit-rate-pill-low' : pct > 55 ? 'hit-rate-pill-high' : 'hit-rate-pill-mid';
   const edgeStr = sc.edge_20d != null ? (sc.edge_20d >= 0 ? '+' : '') + sc.edge_20d.toFixed(2) + '%' : 'n/a';
   const title = `${src} ${side} hit rate: ${pct}% of ${sc.n} historical ${side}s were `
     + `${side === 'buy' ? 'positive' : 'negative'} at 20d (avg edge ${edgeStr}).`;
-  return `<span class="hit-rate-pill ${cls}" title="${escapeHtml(title)}">${pct}%</span>`;
+  return riRing(pct, 'How often this source has been right: ' + pct + '%\n• ' + title);
 }
 
 // Client filters EXCEPT the action chip. Kept separate so the action-chip
@@ -2791,8 +2789,9 @@ function _overMaxTitle(row) {
 function _sizingStagePill(row) {
   const i = _sizingStageInfo(row);
   if (!i) return '';
-  return ' <span class="sizing-pill" title="' + escapeHtml(i.detail)
-    + ' \u2014 informational only, does not change the action above">' + i.label + '</span>';
+  const near = i.label === 'NEAR MAX';
+  return ' ' + riDrawn(near ? 'near' : 'half', (near ? 'Near maximum' : 'Have the minimum') + '\n\u2022 ' + i.detail
+    + '\n\u2022 Information only: the call does not change');
 }
 
 
@@ -2989,7 +2988,9 @@ function _holdReasonHtml(r) {
     r.consolidated_action ? 'Lists: ' + r.consolidated_action + (r.winning_source ? ' (' + r.winning_source + ')' : '') : 'Lists: no signal',
     'Technical: ' + (tech ? (actionDisplay(tech).label || tech) : 'no signal'),
   ].concat(at ? at.lines : [], card && card.result ? [card.result] : []);
-  return `<div class="hold-why" title="${escapeHtml(why + '\n• ' + lines.join('\n• '))}">${escapeHtml(why)}</div>`;
+  const tip = why + '\n• ' + lines.join('\n• ');
+  const icon = why === 'At maximum' ? riDrawn('max', tip) : why === 'At minimum' ? riDrawn('min', tip) : riEmoji('⏳', tip);
+  return '<div class="hold-why">' + icon + '</div>';
 }
 
 function _heldAtTarget(r) { return !!_atTargetScope(r); }
@@ -3101,7 +3102,7 @@ function _exDivPill(row) {
   tip.push('A price drop of about this much on that day is the dividend, not a loss');
   tip.push('Paid to you as cash if you held it before that date');
   tip.push('Information only: the call does not change');
-  return ' <span class="exdiv-pill" title="' + escapeHtml(tip.map(t => '\u2022 ' + t).join('\n')) + '">Ex-div ' + md + (x.estimated ? '?' : '') + '</span>';
+  return ' ' + riEmoji('💸', tip.map(t => '\u2022 ' + t).join('\n'), x.days >= 0 ? x.days + 'd' : '', '#1d4ed8');
 }
 
 function _inHeadwindArea(r) {
@@ -3111,31 +3112,28 @@ function _inHeadwindArea(r) {
 }
 
 
-const _PVV_DOT_COLOR = { green: '#16a34a', red: '#dc2626', yellow: '#d97706' };
-// Colored ring + diagonal from the 1:30 to 7:30 clock position (45deg NE to
-// 225deg SW through center) -- a "no entry" stop-sign glyph, tinted to
-// match the dot it replaces rather than a universal red.
-function _pvvStopIconSvg(color) {
-  return '<svg width="11" height="11" viewBox="0 0 12 12" style="vertical-align:-1px;">'
-       + '<circle cx="6" cy="6" r="5" fill="none" stroke="' + color + '" stroke-width="1.6"/>'
-       + '<line x1="9.5" y1="2.5" x2="2.5" y2="9.5" stroke="' + color + '" stroke-width="1.6"/>'
-       + '</svg>';
-}
-function _pvvAgreementIcon(row, fcSide) {
+// 2026-12-26, user: the price-and-volume mark (dots / crossed circle) is folded into the thumbs. Agreement with the call is a
+// reason for; disagreement or a caution tier is a reason against. HOLD / no-call rows read it as for or against buying.
+// Grid thumbs and their hover list only -- _signalReasons stays as it was (the score and popup checklist count PVV themselves).
+function _pvvReason(row, fcSide) {
   const d = row.pvv_decision;
-  if (!d || d === 'NO_ACTION' || d === 'WATCH') return '';
   const pvvSide = _PVV_BUY_SIDE.includes(d) ? 'buy' : (_PVV_SELL_SIDE.includes(d) ? 'sell' : null);
-  if (!pvvSide) return '';
+  if (!pvvSide) return null;
   const info = _PVV_DECISION_INFO[d];
-  const label = _PVV_LABEL[d] || d;
-  const conflicts = (fcSide === 'buy' || fcSide === 'sell') && pvvSide !== fcSide;
-  const title = `PVV: ${label}` + (info ? ` — ${info.meaning}` : '')
-    + (conflicts ? ' — CONFLICTS with the computed action' : '');
-  const tone = _PVV_CAUTION.includes(d) ? 'yellow' : (pvvSide === 'buy' ? 'green' : 'red');
-  const glyph = conflicts
-    ? _pvvStopIconSvg(_PVV_DOT_COLOR[tone])
-    : (tone === 'yellow' ? '🟡' : (tone === 'green' ? '🟢' : '🔴'));
-  return ` <span title="${escapeHtml(title)}">${glyph}</span>`;
+  const agrees = pvvSide === (fcSide === 'sell' ? 'sell' : 'buy');
+  const text = 'Price and volume: ' + (_PVV_LABEL[d] || d) + (info ? ' — ' + info.meaning : '');
+  return { good: agrees && !_PVV_CAUTION.includes(d), text };
+}
+function _thumbReasons(row, fc) {
+  // a row with no call ("—") showed only the price-and-volume mark, so it gets only that thumb
+  const noCall = !fc.feasible || fc.confidence === 'none';
+  const sig = noCall ? { warn: [], buy: [] } : _signalReasons(row, fc.side);
+  const pvv = _pvvReason(row, fc.side);
+  if (pvv) (pvv.good ? sig.buy : sig.warn).push(pvv.text);
+  return sig;
+}
+function _thumbPillsHtml(row, fc) {
+  return riReasons(_thumbReasons(row, fc));      // one icon per reason: green for the call, red against (web/row_icons.js)
 }
 
 // 2026-12-23, user: three price-against-volume checks, each its own line when volume is at least 10% higher or lower and price
@@ -3172,10 +3170,10 @@ function _fadingVolHtml(row, words) {   // words = the Action popup's own [when,
 function _finalCallHtml(row) {
   var fc = finalCall(row);
   if (!fc.feasible || fc.confidence === 'none') {
-    var _pvvNone = _pvvAgreementIcon(row, fc.side).trim();
+    var _thumbsNone = _thumbPillsHtml(row, fc).trim();
     // 2026-10-21, user: the Action popup must open even when there is no action -- the dash is the hover/click target.
     return '<span style="color:#cbd5e1;cursor:help;display:inline-block;padding:2px 12px;" data-actionpop="' + escapeHtml(row.tos_symbol) + '">—</span>'
-      + (_pvvNone ? ' ' + _pvvNone : '')
+      + (_thumbsNone ? ' ' + _thumbsNone : '')
       + (row.ex_div ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + _exDivPill(row).trim() + '</div>' : '');
   }
   var text = fc.label || actionText(fc);  // plain-English label (e.g. "SELL ALL")
@@ -3198,7 +3196,7 @@ function _finalCallHtml(row) {
   // still drives the underlying decision logic (untouched); fc.gateReason /
   // _highMixedReasonFor() are no longer read by anything but left in place
   // (cheap, still correct) in case a future feature wants them again.
-  // LT-conflict and PVV icons below still use this badge slot.
+  // LT-conflict icon below still uses this badge slot.
   var badgeHtml = '';
   // Color via actions.js token (act-*-fill gives solid fill + white text, matching Portfolio Action column)
   var fcDisp = actionDisplay(fc.code || (fc.side === 'sell' ? 'SA' : fc.side === 'buy' ? 'BS' : 'HOLD'));
@@ -3222,11 +3220,11 @@ function _finalCallHtml(row) {
   var ltConflict = !!row.conviction_hold && !ltPipe && fc.side === (ltAvoid ? 'buy' : 'sell');
   if (!!row.conviction_hold && ltPipe && fc.side === 'buy') {
     // 2026-12-09: a Buy-side Final Call on a Pipeline stock = the one you were waiting for (not a conflict)
-    var ltPlanIc = '<span title="Planned buy (Pipeline note): ' + escapeHtml(row.conviction_note || '') + '">🔜 Planned buy</span>';
+    var ltPlanIc = riEmoji('📝', 'You were waiting to buy this, and the call now says buy.\n• Your note: ' + (row.conviction_note || ''));
     badgeHtml = badgeHtml ? badgeHtml + ' ' + ltPlanIc : ltPlanIc;
   }
   if (ltConflict) {
-    var ltIcon = '<span title="Long-term conviction ' + (ltAvoid ? 'avoid' : 'hold') + ' on file — '
+    var ltIcon = '<span title="Goes against your own ' + (ltAvoid ? 'avoid' : 'long-term hold') + ' note.&#10;Long-term conviction ' + (ltAvoid ? 'avoid' : 'hold') + ' on file — '
       + escapeHtml(row.conviction_note || '') + '\n\nConflicts with this '
       + (ltAvoid ? 'BUY/ADD/INCREASE' : 'SELL/REDUCE') + ' signal.">' + (ltAvoid ? '🚫' : '🔭') + '</span>';
     badgeHtml = badgeHtml ? badgeHtml + ' ' + ltIcon : ltIcon;
@@ -3234,15 +3232,13 @@ function _finalCallHtml(row) {
   // 2026-12-15, user: a new add starts at Buy to Min, but the signal may be stronger -- show it.
   if (row.fc_signal_code === 'BM' && fc.side === 'buy' && String(fc.code || '').toUpperCase() === 'BMN') {   // Buy More only; Buy Some still sorts higher but has no tag
     var _sgLbl = 'Buy More';
-    var _sgIc = '<span class="tech-buy-tag" title="The Final Call signal is ' + _sgLbl + ', but a stock you do not hold starts at the Min. Click the badge for why.">&#9650; ' + _sgLbl + ' &middot; starts at Min</span>';
+    var _sgIc = riStartMin('Strong buy signal, but a first purchase starts at the minimum.\n• The Final Call signal is ' + _sgLbl + '\n• Click the badge for why');
     badgeHtml = badgeHtml ? badgeHtml + ' ' + _sgIc : _sgIc;
   }
-  var pvvIcon = _pvvAgreementIcon(row, fc.side).trim();
-  if (pvvIcon) badgeHtml = badgeHtml ? badgeHtml + ' ' + pvvIcon : pvvIcon;
   // 2026-10-21, user (SNOW): a HOLD whose Technical read is a buy keeps the call but shows a small tag so the buy signal is visible.
   // Display only -- the sources keep the call at HOLD (e.g. a softened SELL ALL).
   if (fc.side === 'neutral' && /^(BS|BM|BMN)$/i.test(String(row.rr_action || ''))) {
-    var _tbIc = '<span class="tech-buy-tag" title="Technical shows a buy here (' + escapeHtml(String(row.rr_action || '')) + '), but the sources keep the call at HOLD. Click the badge for why.">&#9650; Tech buy</span>';
+    var _tbIc = riTechBuy('Technical sees a buy, but your lists say hold.\n• Technical: ' + String(row.rr_action || '') + '\n• Click the badge for why');
     badgeHtml = badgeHtml ? badgeHtml + ' ' + _tbIc : _tbIc;
   }
   // SA (SELL ALL) / BS (BUY SOME) match the HEDGEYE panel's red/green exactly (2026-10-26, user: BM and BS
@@ -3259,21 +3255,10 @@ function _finalCallHtml(row) {
   // 2026-12-25, user: the ▼TD / ▼TN pill is off the grid (the call already takes the break into account; the red row edge stays)
   var earningsDays = _earningsWarning(row);
   var earningsPill = earningsDays != null
-    ? ' <span class="earnings-warn-pill" title="Earnings in ' + earningsDays + 'd — calendar risk, separate from technical/rules signals">📅' + earningsDays + 'd</span>'
+    ? ' ' + riEmoji('📅', 'Earnings in ' + earningsDays + ' days.\n• Calendar risk, separate from technical and rules signals', earningsDays + 'd', '#6d28d9')
     : '';
-  var sig = _signalReasons(row, fc.side);
-  var signalPill = '';
-  // 2026-08-12: rich popover (one reason per line, data-signalpop + #sourcePop)
-  // instead of a plain " · "-joined title attribute.
-  if (sig.warn.length) {
-    signalPill = ' <span class="dontbuy-warn-pill" data-signalpop="' + escapeHtml(row.tos_symbol) + '" data-signalpop-warn="1">⚠</span>';
-  } else if (sig.buy.length) {
-    // 2026-10-03: on a SELL row the supporting signals back the sell, so show a red ▼ (was a
-    // green ▲, which read as a buy signal).
-    signalPill = fc.side === 'sell'
-      ? ' <span class="sell-signal-pill" data-signalpop="' + escapeHtml(row.tos_symbol) + '" data-signalpop-warn="0">▼<span style="font-size:7px;margin-left:1px;">✓</span></span>'
-      : ' <span class="buy-signal-pill" data-signalpop="' + escapeHtml(row.tos_symbol) + '" data-signalpop-warn="0">▲<span style="font-size:7px;margin-left:1px;">✓</span></span>';
-  }
+  // 2026-12-26, user: reasons for / against show as 👍 / 👎 + count; hover lists them (#sourcePop).
+  var signalPill = _thumbPillsHtml(row, fc);
   var subIcon = badgeHtml ? '<div style="font-size:9px;line-height:1.4;text-align:center;margin-top:3px;">' + badgeHtml + '</div>' : '';
   // 2026-08-15: user asked for the action badge on its own centered line,
   // with everything else (stop/earnings/signal pills, confidence text,
@@ -3293,10 +3278,7 @@ function _finalCallHtml(row) {
   // the badge always shows the real consolidated_action/rr_action-driven
   // Final Call now, and over-max is just another informational pill
   // alongside stop/earnings/signal, not a badge override.
-  var overMaxPill = _isOverMaxOverlay(row)
-    ? ' <span class="overmax-pill" title="' + escapeHtml(_overMaxTitle(row)) + '">'
-      + escapeHtml(_overMaxLabel(row)) + '</span>'
-    : '';
+  var overMaxPill = _isOverMaxOverlay(row) ? ' ' + riDrawn('over', _overMaxLabel(row) + '\n' + _overMaxTitle(row)) : '';
   var sizingPill = _sizingStagePill(row);
   var exDivPill = _exDivPill(row);
   // 2026-09-02, user: "supporting signals and caution signals are not
@@ -3844,32 +3826,6 @@ function _volSpikePopRows(r) {
   return h;
 }
 
-// ---- rich Warn/Buy-signal popover (2026-08-12) ------------------------------
-// Replaces the plain title=" · "-joined tooltip on the ACTION cell's ⚠/▲
-// pill (_finalCallHtml's signalPill) with a rich popover, one reason per
-// line — same #sourcePop/_showDataPop mechanism as Vol/IV/Macro/PVV above.
-// `sig` is the same {warn, buy} object _finalCallHtml already computed via
-// _signalReasons(row, fc.side); isWarn picks which list/style to render
-// (a row only ever shows one pill — warn wins over buy on conflict, see
-// _signalReasons' own comment — so the caller already knows which).
-function _buildSignalPopHtml(sym, sig, isWarn, side) {
-  const items = isWarn ? sig.warn : sig.buy;
-  // 2026-10-03: titles/icons say which call the list backs or argues against.
-  const isSell = side === 'sell', isBuy = side === 'buy';
-  const color = isWarn ? '#b45309' : (isSell ? '#b91c1c' : '#15803d');
-  const icon  = isWarn ? '⚠' : (isSell ? '▼' : '▲') + '<span style="font-size:7px;margin-left:1px;">✓</span>';
-  const title = isWarn ? (isSell ? 'Against selling' : isBuy ? 'Against buying' : 'Caution signals')
-                       : (isSell ? 'Supporting this SELL' : isBuy ? 'Supporting this BUY' : 'Supporting signals');
-  let html = `<div class="sp-title">${escapeHtml(sym)} &mdash; ${title}</div>`;
-  html += '<table>';
-  items.forEach(reason => {
-    html += `<tr><td style="padding:2px 5px 2px 0;color:${color};font-weight:700;vertical-align:top;width:14px;">${icon}</td>`
-         + `<td style="padding:2px 0;font-size:10px;color:#374151;line-height:1.4;">${escapeHtml(reason)}</td></tr>`;
-  });
-  html += '</table>';
-  return html;
-}
-
 
 function initSourcePopover() {
   const body = $('actBody');
@@ -3939,16 +3895,6 @@ function initSourcePopover() {
     if (sizeEl) {
       const r = state.rows.find(x => x.tos_symbol === sizeEl.dataset.sizepop);
       if (r) _showDataPop(sizeEl, _buildSizePopHtml(r, sizeEl.dataset.sizeacct, sizeEl.dataset.sizenote));
-      return;
-    }
-    const signalEl = e.target.closest('[data-signalpop]');
-    if (signalEl) {
-      const r = state.rows.find(x => x.tos_symbol === signalEl.dataset.signalpop);
-      if (r) {
-        const isWarn = signalEl.dataset.signalpopWarn === '1';
-        const sig = _signalReasons(r, finalCall(r).side);
-        _showDataPop(signalEl, _buildSignalPopHtml(r.tos_symbol, sig, isWarn, finalCall(r).side));
-      }
       return;
     }
   };
@@ -5861,19 +5807,19 @@ function _rowEl(r, ctx) {
 
     const hitRateBadge = ctx && (ctx.section === 'act' || ctx.section === 'new') && !ctx.other ? _sourceHitRateBadge(r) : '';
     const otherHtml = ctx && ctx.other
-      ? '<div style="font-size:9px;color:#94a3b8;white-space:nowrap;" title="Nobody holds it and it did not pass the New add tests">not a new add</div>'
+      ? '<div>' + riEmoji('✋', 'Not owned, and not a new buy yet.\n• Nobody holds it and it did not pass the New add tests') + '</div>'
       : '';
     const warn = ctx && ctx.warn;
     if (ctx && ctx.account) (r._todayWarn = r._todayWarn || {})[ctx.account] = warn || null;   // read by the Action popup
     const warnHtml = warn
-      ? `<div style="font-size:9px;font-weight:700;color:#b45309;cursor:help;white-space:nowrap;" title="${escapeHtml(
-          '• Today\'s actions' + (warn.listedOn ? ' (' + warn.listedOn + ' list)' : '') + ' says something else\n• ' + warn.text)}">`
-        + `⚠ Today: ${warn.side === 'sell' ? 'sell' : 'buy'}</div>`
+      ? '<div>' + riEmoji(warn.side === 'sell' ? '⏰💰' : '⏰🛒', 'Today\'s actions list says ' + (warn.side === 'sell' ? 'sell' : 'buy') + ', which differs from this row.'
+          + (warn.listedOn ? '\n• ' + warn.listedOn + ' list' : '') + '\n• ' + warn.text) + '</div>'
       : '';
-    const idleHtml = ctx && ctx.section === 'zero'
-      ? `<div style="font-size:9px;color:#64748b;white-space:nowrap;">${escapeHtml(_zeroWhy(
-          (r.account_sizes || []).find(a => a.name === ctx.account), finalCall(r).side))}</div>`
-      : '';
+    let idleHtml = '';
+    if (ctx && ctx.section === 'zero') {
+      const zw = _zeroWhy((r.account_sizes || []).find(a => a.name === ctx.account), finalCall(r).side);
+      idleHtml = '<div>' + riDrawn(zw === 'At minimum' ? 'min' : zw === 'At maximum' ? 'max' : 'zero', zw) + '</div>';
+    }
 
     // TrTnBBRskRng cell: run action through actionDisplay; attach rr-action-cell for hover tooltip
     const rrRaw = r.rr_action || '';
@@ -6016,13 +5962,13 @@ function _rowEl(r, ctx) {
         <div class="hdr-anchor-box">
           <div class="sym-line"><strong class="tv-sym-link" data-notespop="${escapeHtml(r.tos_symbol)}" style="font-size:11px;color:${_symOutlookColor(r)};" title="Hover for comments">${escapeHtml(r.rr_name || r.tos_symbol || '')}</strong>${_listBadgesHtml(r)}</div>
           ${r._watchlisted && r._isNew
-            ? '<span class="new-pill" title="Winning source data just landed for this date — Technical isn\'t entry-ripe yet, so it waits here rather than promoting to Tier 1">NEW</span>'
+            ? riDrawn('newdata', 'On list. Waiting for a good price to buy.\n• The list\'s data just arrived for this date\n• Technical is not ready to buy yet', 17)
             : ''}
           ${hitRateBadge ? '<div style="margin-top:1px;">' + hitRateBadge + '</div>' : ''}
           ${_actionTagHtml(r)}
           ${warnHtml}${idleHtml}
           ${otherHtml}
-          ${ctx && ctx.planned ? '<div style="font-size:9px;color:#2f6b45;white-space:nowrap;" title="The Builder plan buys this; the account does not own it yet">planned buy</div>' : ''}
+          ${ctx && ctx.planned ? '<div>' + riDrawn('plan', 'Your Builder plan buys this.\n• The account does not own it yet') + '</div>' : ''}
         </div>
       </td>
       <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}${_holdReasonHtml(r)}</div></td>
@@ -6159,7 +6105,7 @@ function _cardActedHtml(row, acct) {
   if (elsewhere && ai && ai.doneOnly) return '';      // that Done belongs to another account
   if (acct) row._ctxAcct = acct;
   try {
-    const html = _actionTagHtml(row);
+    const html = _actionTagHtml(row, false, true);
     return html.includes('action-tag-ctx') ? '' : html;      // the grey "Bought <date>" note is already under "last bought"
   } finally { delete row._ctxAcct; }
 }

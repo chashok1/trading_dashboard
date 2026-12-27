@@ -1290,3 +1290,9 @@ Shown in the Watch box (buys and holds) and in the Action popup when `drv_cat_at
 
 ## "At 3-month high / low" note (2026-12-25, rule review)
 Grey note in the Watch box (every call) and in the Action popup: price within 2% of `hist_tw.a_3mn_high` / `a_3mn_low` (latest weekly file), or beyond it. Nothing when both apply (range under 4%). Information only. Code: `web/actionable_pops.js::_threeMonthNote`, `web/done_glance.js`.
+
+## Row icons (2026-12-26)
+- Actionable grid labels are icons with the words on hover (`web/row_icons.js`; approved sample `docs/icon_sample.html`).
+- 👍 / 👎 and the PVV dots are replaced by one icon per reason: green backs the call, red argues against it (`riReasons`; reason text -> icon map `_RI_REASON`). A new reason line needs a row there, else it shows as a note.
+- Words stay: LOW CONF, "over max" on the card / popups, and what you did when it differed from the advice. The Done card and popups keep text (`_actionTagHtml(row, noOver, words)`).
+- Display only: no call or amount changes.

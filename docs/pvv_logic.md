@@ -303,6 +303,12 @@ Sortable by `_pvv_rank` (ascending = most actionable first): `BUY_LRR`(0) <
 `BUY_DIP`(1) < `SELL`(2) < `SELL_WATCH`(3) < `BUY_WATCH`(4) < `REDUCE`(5) <
 `TRIM`(6) < `AVOID`(7) < `WATCH`(8) < `NO_ACTION`(9) < no-row(10).
 
+**2026-12-26: the icon below is gone.** PVV now counts in the Action cell's
+👍 / 👎 (`_pvvReason`, `web/actionable.js`): same side as the call adds to 👍;
+opposite side or a caution tier adds to 👎. HOLD / no-call rows read it as for
+or against buying. The hover list shows a "Price and volume:" line. The text
+below is history.
+
 **ACTION-column icon (2026-08-16, three revisions)**: the existing Final
 Call cell (`_finalCallHtml`, `web/actionable.js`) folds a PVV icon into its
 confidence slot — same mechanism already used for the conviction-hold 🔭/🚫

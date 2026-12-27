@@ -2193,8 +2193,8 @@ function _actpopTugHtml(row, side) {
   const rulePills = neutral ? { support: '', oppose: '', supportCount: 0, opposeCount: 0 } : _actpopRulePillsHtml(row, side);
 
   const oppItems = opposeSignals.map(s => `<div class="actpop-tug-item">${escapeHtml(s)}</div>`).join('');
-  // 2026-10-03: a red ▼ (sell) / green ▲ (buy) before each supporting line shows which call it backs.
-  const _supIc = neutral ? '' : `<span style="color:${side === 'sell' ? '#b91c1c' : '#15803d'};font-weight:700;margin-right:4px;">${side === 'sell' ? '▼' : '▲'}<span style="font-size:7px;margin-left:1px;">✓</span></span>`;
+  // 2026-12-26: a thumbs up before each supporting line, matching the grid.
+  const _supIc = neutral ? '' : '<span style="margin-right:4px;">👍</span>';
   const supItems = supportSignals.map(s => `<div class="actpop-tug-item">${_supIc}${escapeHtml(s)}</div>`).join('');
   if (!oppItems && !supItems && !rulePills.oppose && !rulePills.support) return { conviction: '', html: '' };
 
@@ -2941,7 +2941,7 @@ function _buildActionPopHtmlV2(row) {
   // low confidence. (Hit rate is no longer here -- the sources section shows each source's own.) Over max is shown once (the tag's own over-max note is skipped).
   let symExtras = '';
   const _ai = row._actionInfo;
-  const _at = (_ai && _ai.doneOnly) ? '' : _actionTagHtml(row, true);
+  const _at = (_ai && _ai.doneOnly) ? '' : _actionTagHtml(row, true, true);
   // 2026-10-23, user: the Bought/Sold tag now shares the suggested-trade line (e.g. "Bought 10/22  sell $6K") in the price block.
   if (row.low_confidence && side === 'sell') {
     symExtras += `<div class="actpop-xl" style="color:#b45309;"><b>LOW CONF</b> weak sell evidence, cross-check</div>`;
@@ -3084,7 +3084,7 @@ function _doneDiff(d) {
 // The "vs ..." part takes the advised action's own colour (same as the Action button); the rest stays purple.
 function _doneDiffHtml(diff, rec) { return escapeHtml(diff).replace(/ vs .*$/, m => _actSpan(m, _actColor(rec))); }
 
-function _actionTagHtml(r, noOver) {
+function _actionTagHtml(r, noOver, words) {   // words: cards and popups keep text; the grid shows icons
   const ai = r._actionInfo;
   const nl = String.fromCharCode(10);
   // 2026-12-16, user: Done earlier today, and the call now asks for more (or the opposite) -- the stock is back; say so.
@@ -3111,8 +3111,9 @@ function _actionTagHtml(r, noOver) {
     return `<div class="action-tag" ${ai.doneOnly ? `data-done-undo="${escapeHtml(r.tos_symbol)}"${r._ctxAcct ? ` data-done-acct="${escapeHtml(r._ctxAcct)}"` : ''}` : ''} `
       + `style="margin-top:1px;font-size:9px;font-weight:700;color:#7c3aed;white-space:nowrap;${ai.doneOnly ? 'cursor:pointer;' : ''}" title="${escapeHtml(tip)}">`
       + (diff && ai.doneOnly ? `${_doneDiffHtml(diff, det.rec)}${nowCall} ✎`            // did something else: that replaces the Done date
-         : `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${diff ? ' · ' + _doneDiffHtml(diff, det.rec) : ''}${nowCall}${ai.doneOnly ? ' ✎' : ''}`)
-      + (ai.over && !noOver ? `<br><span style="color:#b45309;">over max ${escapeHtml(ai.over)}</span>` : '')
+         : (words ? `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}` : (diff || nowCall ? '<span style="color:#15803d;">✅' + escapeHtml(fmtMD(ai.date) || '') + '</span>' : riEmoji('✅', tip, fmtMD(ai.date) || '', '#15803d')))
+           + `${diff ? ' · ' + _doneDiffHtml(diff, det.rec) : ''}${nowCall}${words && ai.doneOnly ? ' ✎' : ''}`)
+      + (ai.over && !noOver ? '<br>' + (words ? `<span style="color:#b45309;">over max ${escapeHtml(ai.over)}</span>` : riDrawn('over', 'Over its max: ' + ai.over)) : '')
       + `</div>`;
   }
   const code = (r.final_code || '').toUpperCase();
@@ -3122,7 +3123,7 @@ function _actionTagHtml(r, noOver) {
     const tip = [`• Last bought ${r.last_bought_date}` + (ago > 0 ? ` (${ago} day${ago === 1 ? '' : 's'} ago)` : ''),
                  '• Context only: the signal is unchanged'].join(nl);
     return `<div class="action-tag action-tag-ctx" style="margin-top:1px;font-size:9px;font-weight:600;color:#94a3b8;white-space:nowrap;" title="${escapeHtml(tip)}">`
-      + `Bought ${escapeHtml(fmtMD(r.last_bought_date) || '')}</div>`;
+      + (words ? `Bought ${escapeHtml(fmtMD(r.last_bought_date) || '')}` : riBought(fmtMD(r.last_bought_date) || '', 'You last bought this on ' + (fmtMD(r.last_bought_date) || '') + '.\n' + tip)) + '</div>';
   }
   return '';
 }

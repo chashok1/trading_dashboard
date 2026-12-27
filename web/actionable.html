@@ -190,8 +190,8 @@
     }
 
     /* Buy-supportive signal icon — green mirror of .dontbuy-warn-pill (oversold
-       RSI, strengthening MACD momentum, proven-positive-edge buy rule). Only
-       shows when no warn reasons fired (caution wins on conflict). */
+       RSI, strengthening MACD momentum, proven-positive-edge buy rule).
+       Shows 👍 + count, beside the warning pill when both exist. */
     .buy-signal-pill {
       display: inline-block;
       margin-left: 4px;
@@ -266,6 +266,8 @@
        shared pill classes themselves, which still want that margin in
        every other context they're used. */
     .pills-line > *:first-child { margin-left: 0; }
+    /* 2026-12-26: row icons (web/row_icons.js) */
+    .ri { display: inline-block; vertical-align: middle; margin: 0 2px; cursor: help; white-space: nowrap; line-height: 1.2; }
 
     /* TASK_122: "NEW" pill — Watchlist band only, same shape as .stop-pill,
        blue tint so it never reads as a warning. */
@@ -1940,13 +1942,14 @@
        actionable screen altogether". All four remain loaded on
        web/index.html, which now has every one of those panels. -->
   <script src="/static/technical_graphs.js?v=20261127a"></script>
-  <script src="/static/actionable_pops.js?v=20261226y"></script>
+  <script src="/static/row_icons.js?v=20261227c"></script>
+  <script src="/static/actionable_pops.js?v=20261227g"></script>
   <script src="/static/actionable_layout.js?v=20261217d"></script>
   <script src="/static/position_bars.js?v=20261226a"></script>
   <script src="/static/done_glance.js?v=20261225g"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
   <script src="/static/watch_alerts.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261227b"></script>
+  <script src="/static/actionable.js?v=20261227f"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261226u" defer></script>
