@@ -2795,7 +2795,7 @@ function _sizingStagePill(row) {
   const i = _sizingStageInfo(row);
   if (!i) return '';
   const near = i.label === 'NEAR MAX';
-  return ' ' + riDrawn(near ? 'near' : 'half', (near ? 'Near maximum' : 'Have the minimum') + '\n\u2022 ' + i.detail
+  return ' ' + riDrawn(near ? 'near' : 'half', (near ? 'Near maximum' : 'Has the minimum') + '\n\u2022 ' + i.detail
     + '\n\u2022 Information only: the call does not change');
 }
 
@@ -2986,7 +2986,8 @@ function _holdReason(r) {
 
 function _holdReasonHtml(r) {
   const why = _holdReason(r);
-  if (!why) return '';
+  // 2026-12-28, user: no hourglass -- the badge already says HOLD; only the "hold enough / maximum" icons stay (they explain $0)
+  if (!/hold (enough|the maximum)$/.test(why)) return '';
   let card = r.why_card;
   if (typeof card === 'string') { try { card = JSON.parse(card); } catch (_) { card = null; } }
   const at = _atTargetScope(r);
@@ -2996,10 +2997,16 @@ function _holdReasonHtml(r) {
     'Technical: ' + (tech ? (actionDisplay(tech).label || tech) : 'no signal'),
   ].concat(at ? at.lines : [], card && card.result ? [card.result] : []);
   const tip = why + '\n• ' + lines.join('\n• ');
-  const icon = /hold the maximum$/.test(why) ? riDrawn('max', tip) : /hold enough$/.test(why) ? riDrawn('min', tip) : riEmoji('⏳', tip);
-  return '<div class="hold-why">' + icon + '</div>';
+  const icon = /hold the maximum$/.test(why) ? riDrawn('max', tip) : riDrawn('min', tip);
+  return icon;
 }
-
+// 2026-12-28, user: ONE amount icon, in the Held / Act$ column, before "Act" (or before the holding when there is no Act
+// line). Over the max first, then why the amount is zero (zeroIcon, from the row), then why a HOLD buys nothing, then how
+// full (has the minimum / near max).
+function _amountIconHtml(row, zeroIcon) {
+  if (_isOverMaxOverlay(row)) return riDrawn('over', _overMaxLabel(row) + '\n' + _overMaxTitle(row));
+  return zeroIcon || _holdReasonHtml(row) || _sizingStagePill(row).trim();
+}
 function _heldAtTarget(r) { return !!_atTargetScope(r); }
 // All-accounts buy-suppression that doesn't apply to the picked account: keep the row live.
 function _acctNotAtTarget(r) {
@@ -3177,7 +3184,7 @@ function _finalCallHtml(row) {
     var _thumbsNone = _thumbPillsHtml(row, fc).trim();
     // 2026-10-21, user: the Action popup must open even when there is no action -- the dash is the hover/click target.
     return '<span style="color:#cbd5e1;cursor:help;display:inline-block;padding:2px 12px;" data-actionpop="' + escapeHtml(row.tos_symbol) + '">—</span>'
-      + (_thumbsNone ? ' ' + _thumbsNone : '')
+      + (_thumbsNone ? '<div class="pills-line" style="text-align:center;">' + _thumbsNone + '</div>' : '')   // one line: the cell stacks its children
       + (row.ex_div ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + _exDivPill(row).trim() + '</div>' : '');
   }
   var text = fc.label || actionText(fc);  // plain-English label (e.g. "SELL ALL")
@@ -3282,8 +3289,6 @@ function _finalCallHtml(row) {
   // the badge always shows the real consolidated_action/rr_action-driven
   // Final Call now, and over-max is just another informational pill
   // alongside stop/earnings/signal, not a badge override.
-  var overMaxPill = _isOverMaxOverlay(row) ? ' ' + riDrawn('over', _overMaxLabel(row) + '\n' + _overMaxTitle(row)) : '';
-  var sizingPill = _sizingStagePill(row);
   var exDivPill = _exDivPill(row);
   // 2026-09-02, user: "supporting signals and caution signals are not
   // centered when they are by themselves in that line" -- each of
@@ -3304,8 +3309,8 @@ function _finalCallHtml(row) {
   // can't touch a CSS margin. .pills-line's own CSS zeroes it on
   // whichever pill ends up first (see web/actionable.html), so a lone
   // pill is never shifted while 2nd/3rd pills keep their separation.
-  var pillsLine = (earningsPill || exDivPill || signalPill || overMaxPill || sizingPill)
-    ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + (earningsPill + exDivPill + signalPill + overMaxPill + sizingPill).trim() + '</div>'
+  var pillsLine = (earningsPill || exDivPill || signalPill)
+    ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + (earningsPill + exDivPill + signalPill).trim() + '</div>'
     : '';
   return badgeLine + pillsLine + subIcon;
 }
@@ -3897,6 +3902,8 @@ function initSourcePopover() {
     }
     const sizeEl = e.target.closest('[data-sizepop]');
     if (sizeEl) {
+      // 2026-12-28, user: on an amount icon, show only the icon's own hover, not the size box on top of it
+      if (e.target.closest('[data-ri]')) { hideSourcePop(); return; }
       const r = state.rows.find(x => x.tos_symbol === sizeEl.dataset.sizepop);
       if (r) _showDataPop(sizeEl, _buildSizePopHtml(r, sizeEl.dataset.sizeacct, sizeEl.dataset.sizenote));
       return;
@@ -5822,7 +5829,7 @@ function _rowEl(r, ctx) {
     let idleHtml = '';
     if (ctx && ctx.section === 'zero') {
       const zw = _zeroWhy((r.account_sizes || []).find(a => a.name === ctx.account), finalCall(r).side);
-      idleHtml = '<div>' + riDrawn(/hold (enough|only the minimum)/.test(zw) ? 'min' : /hold the maximum/.test(zw) ? 'max' : 'zero', zw) + '</div>';
+      idleHtml = riDrawn(/hold (enough|only the minimum)/.test(zw) ? 'min' : /hold the maximum/.test(zw) ? 'max' : 'zero', zw);
     }
 
     // TrTnBBRskRng cell: run action through actionDisplay; attach rr-action-cell for hover tooltip
@@ -5905,6 +5912,8 @@ function _rowEl(r, ctx) {
 
     // Final Call cell — reconciled action + confidence badge
     const fcHtml = _finalCallHtml(r);
+    const amtIcon = _amountIconHtml(r, idleHtml);
+    const actHtml = _sizePopAttrs(r) ? _gridActHtml(r).replace(/ title="[^"]*"/g, '') : _gridActHtml(r);
 
     const _tot = _curPos(r);                              // includes today's Done (see _doneAdj)
     let posStr = _tot ? _amtK(_tot) : '';
@@ -5970,16 +5979,16 @@ function _rowEl(r, ctx) {
             : ''}
           ${hitRateBadge ? '<div style="margin-top:1px;">' + hitRateBadge + '</div>' : ''}
           ${_actionTagHtml(r)}
-          ${warnHtml}${idleHtml}
+          ${warnHtml}
           ${otherHtml}
           ${ctx && ctx.planned ? '<div>' + riDrawn('plan', 'Your Builder plan buys this.\n• The account does not own it yet') + '</div>' : ''}
         </div>
       </td>
-      <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}${_holdReasonHtml(r)}</div></td>
+      <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}</div></td>
       <td data-col="amt" class="num">
         <div class="hdr-anchor-box"${_sizePopAttrs(r)}>
-        <div class="amt-act">${_sizePopAttrs(r) ? _gridActHtml(r).replace(/ title="[^"]*"/g, '') : _gridActHtml(r)}</div>
-        <div style="font-size:11px; color:#475569;" ${r.held_accounts && !_noneHere ? `title="${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).title : 'Held in: ' + _heldAccountsDisplay(r.held_accounts))}"` : ''}>${posStr || (r.held_accounts && !_noneHere ? '<span style="color:#cbd5e1;">—</span>' : '<span style="color:#94a3b8;white-space:nowrap;">Not held</span>')}${r.held_accounts && !r._ctxAcct ? `<div style="font-size:8px;line-height:1.2;color:#94a3b8;white-space:normal;">${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).line : _heldAccountsDisplay(r.held_accounts))}</div>` : ''}</div>
+        <div class="amt-act">${actHtml && amtIcon ? amtIcon + ' ' : ''}${actHtml}</div>
+        <div style="font-size:11px; color:#475569;" ${r.held_accounts && !_noneHere ? `title="${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).title : 'Held in: ' + _heldAccountsDisplay(r.held_accounts))}"` : ''}>${!actHtml && amtIcon ? amtIcon + ' ' : ''}${posStr || (r.held_accounts && !_noneHere ? '<span style="color:#cbd5e1;">—</span>' : '<span style="color:#94a3b8;white-space:nowrap;">Not held</span>')}${r.held_accounts && !r._ctxAcct ? `<div style="font-size:8px;line-height:1.2;color:#94a3b8;white-space:normal;">${escapeHtml(_posBreakdown(r) ? _posBreakdown(r).line : _heldAccountsDisplay(r.held_accounts))}</div>` : ''}</div>
         ${_sizeLineHtml(r)}
         </div>
       </td>

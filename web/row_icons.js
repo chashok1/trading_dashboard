@@ -54,7 +54,7 @@ const _riSvg = (body, w, h, box, extra) => '<svg width="' + w + '" height="' + h
 const _riTail = (text, colour) => text ? '<span style="font-size:7px;font-weight:700;vertical-align:middle;color:' + colour + ';">' + _riEsc(text) + '</span>' : '';
 
 function riDrawn(id, tip, size) { return _riSpan(tip, _riSvg(_RI_COLOUR[id], size || 14, size || 14, '0 0 24 24'), '', id); }
-const _RI_EMOJI = { '✋': 'notnew', '⏰💰': 'today', '⏰🛒': 'today', '✅': 'done', '📝': 'wish', '📅': 'earn', '💸': 'div', '⏳': 'why' };
+const _RI_EMOJI = { '✋': 'notnew', '⏰💰': 'today', '⏰🛒': 'today', '✅': 'done', '📝': 'wish', '📅': 'earn', '💸': 'div' };
 function riEmoji(ch, tip, tail, colour) { return _riSpan(tip, '<span style="font-size:13px;vertical-align:middle;">' + ch + '</span>' + _riTail(tail, colour), '', _RI_EMOJI[ch]); }
 function riBought(date, tip) { return _riSpan(tip, _riSvg(_RI_COLOUR.bought, 13, 13, '0 0 24 24', ' style="vertical-align:middle"') + _riTail(date, '#7c3aed'), '', 'bought'); }
 

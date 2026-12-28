@@ -1335,3 +1335,9 @@ Grid hover and Watch box show the note without those words.
 ## 2026-12-28 -- reason order
 Grid and Watch box: against first, then for, each in `_GL_ORDER` (web/done_glance.js), most serious first.
 Short sell notes in the box ("ETF drop 12/10, -3.2%"), the full sentence on hover (`_glNote`).
+
+## 2026-12-28 -- HOLD hourglass removed
+`_holdReasonHtml` shows only the "hold enough" / "hold the maximum" icons; other HOLD reasons are not marked.
+
+## 2026-12-28 -- amount icon in the Held / Act$ column (before "Act", else before the holding)
+One per row (`_amountIconHtml`): over max, else why the amount is zero, else HOLD hold-enough / maximum, else have-min / near-max.
