@@ -90,7 +90,7 @@ function riStartMin(tip) {
 // Items come from reasonItems (web/done_glance.js): one icon per item, its lines in the hover. sup / opp = the colours.
 function riReasons(items, sup, opp) {
   let html = '';
-  for (const good of [true, false]) {
+  for (const good of [false, true]) {     // against first, as in the Watch box
     for (const it of items.filter(x => x.good === good)) {
       const tip = (good ? 'Supporting' : 'Opposing') + '\n' + it.lines.map(l => '\u2022 ' + l).join('\n');
       const body = _riSvg(_RI_MONO[it.id] || _RI_MONO.note, 14, 14, '0 0 24 24', ' fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"');

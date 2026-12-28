@@ -1328,3 +1328,10 @@ row's `source_actions`. Cash-like funds are not marked.
 ## 2026-12-28 -- icon pictures: fact vs colour
 Lines, averages, volume and market have separate up / down pictures; the colour alone says for / against (it flips on a
 sell). Proven-rule-against has its own shield with a cross. Right-click an icon for a link to its help row.
+
+## 2026-12-28 -- sell notes drop the words "Information only"
+Grid hover and Watch box show the note without those words.
+
+## 2026-12-28 -- reason order
+Grid and Watch box: against first, then for, each in `_GL_ORDER` (web/done_glance.js), most serious first.
+Short sell notes in the box ("ETF drop 12/10, -3.2%"), the full sentence on hover (`_glNote`).

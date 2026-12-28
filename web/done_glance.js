@@ -45,6 +45,22 @@ function _weakStillDown(row) {
     && n(row.bb_rng_strk_rule) < 0 && n(row.pct_change) < 0 && rsi > _glSetting('rsiOversold', 30);
 }
 
+// "Removed from Signal Strength 09/24 (91 days ago), price +31.6% since." -> "SSS drop 9/24, +31.6%" (etl/sell_hold.py
+// writes the sentences). A sentence in another shape is left as it is.
+function _glNote(full) {
+  const m = full.match(/^(.*?) (\d\d)\/(\d\d)\b/);
+  if (!m) return full;
+  const name = m[1].replace(/^Removed from Signal Strength$/, 'SSS drop').replace(/^Real-time SELL ALL alert on$/i, 'RT sell').replace(/ sell all$/, ' sell');
+  const move = full.match(/price ([+-][\d.]+%)/);
+  return name + ' ' + Number(m[2]) + '/' + Number(m[3]) + (move ? ', ' + move[1] : '');
+}
+
+// 2026-12-28, user: most serious first, on the grid and in the box (a judgment, not a measured score). 'earn' is the box's
+// Earnings chip; the grid has its own icon for it.
+const _GL_ORDER = ['sellsome', 'trend_down', 'trend_up', 'weight', 'earn', 'provenbad', 'proven', 'heavy_down', 'heavy_up', 'spike', 'run', 'runup',
+                   'weak', 'strong', 'avg_down', 'avg_up', 'band', 'top', 'bottom', 'overbought', 'oversold', 'ivlow', 'again', 'wind_down', 'wind_up', 'note'];
+const _glRank = id => { const i = _GL_ORDER.indexOf(id); return i < 0 ? _GL_ORDER.length : i; };
+
 function reasonItems(row, side) {
   const buying = side === 'buy', selling = side === 'sell';
   const items = [];
@@ -110,10 +126,14 @@ function reasonItems(row, side) {
     if (s.warning_only) mkt('weight', false, 'SSS weight fell', 'SSS weight fell' + (s.snapshot_date ? ' on ' + _glMd(s.snapshot_date) : '') + (s.reason ? ' (' + s.reason + ')' : ''));
     else if (['REMOVE', 'REDUCE'].includes(String(s.action).toUpperCase())) mkt('weight', false, _glCut(s));
   }
-  (wc.notes || []).forEach(n => mkt('note', false, String(n)));
+  // 2026-12-28, user: short in the box ("ETF drop 12/10, -3.2%"), the full sentence on hover, never "Information only"
+  (wc.notes || []).forEach(n => {
+    const full = String(n).replace(/\s*Information only\.?\s*$/i, '');
+    mkt('note', false, _glNote(full), full);
+  });
 
   // the Trade and Trend lines: below either = bad for buying, above both = good; a cross today says so (2026-12-28, user)
-  const lines = [['Trade', 'trade', _glNum(row.a_trade_value)], ['Trend', 'trend', _glNum(row.a_trend_value)]].filter(l => px != null && l[2] > 0);
+  const lines = [['Trend', 'trend', _glNum(row.a_trend_value)], ['Trade', 'trade', _glNum(row.a_trade_value)]].filter(l => px != null && l[2] > 0);
   const crossed = (key, way) => { const s = row.signs && row.signs[key]; return !!s && s.ago === 0 && s.cross === way; };
   for (const [name, key, v] of lines) {
     if (px < v) mkt('trend', false, crossed(key, 'down') ? 'Crossed below ' + name + ' today' : 'Below ' + name + ' line');
@@ -161,7 +181,7 @@ function reasonItems(row, side) {
   }
   // 2026-12-28, user: one picture never means two opposite things -- the picture shows the fact (up / down), the colour for / against
   for (const it of items) if (['trend', 'avg', 'heavy', 'wind'].includes(it.id)) it.id += (selling ? !it.good : it.good) ? '_up' : '_down';
-  return items;
+  return items.sort((a, b) => _glRank(a.id) - _glRank(b.id));
 }
 
 function doneGlanceHtml(row, side) {
@@ -174,16 +194,18 @@ function doneGlanceHtml(row, side) {
     + (lines ? ' title="' + esc(lines.map(t => '• ' + t).join('\n')) + '"' : '')
     + '><i><svg viewBox="0 0 12 12" aria-hidden="true"><path d="' + _GL_ICON[shape] + '"/></svg></i>' + esc(text) + '</em>';
   const all = reasonItems(row, side);
-  const chips = good => all.filter(x => x.good === good)
-    .flatMap(x => x.chips.map(c => chip(c, _GL_SHAPE[x.id] || 'cross', good ? forColour : againstColour, x.lines, x.id)));
-  const against = chips(false);
+  const chipsOf = (x, colour) => x.chips.map(c => chip(c, _GL_SHAPE[x.id] || 'cross', colour, x.lines, x.id));
+  const chips = good => all.filter(x => x.good === good).flatMap(x => chipsOf(x, good ? forColour : againstColour));
+  const bad = all.filter(x => !x.good);
+  const against = bad.filter(x => _glRank(x.id) < _glRank('earn')).flatMap(x => chipsOf(x, againstColour));
   const ed = row.earnings_days == null ? null : Math.round(Number(row.earnings_days));
   if (ed != null && ed >= 0 && ed <= 7) against.push(chip(ed === 0 ? 'Earnings today' : 'Earnings in ' + ed + (ed === 1 ? ' day' : ' days'), 'diamond', againstColour, null, 'earn'));
+  against.push(...bad.filter(x => _glRank(x.id) > _glRank('earn')).flatMap(x => chipsOf(x, againstColour)));
   const at3m = typeof _threeMonthNote === 'function' ? _threeMonthNote(row) : '';       // grey: a fact, not for or against
   // 2026-12-28, user: against first, then for
   const out = against.concat(chips(true), at3m ? [chip(at3m, /high/.test(at3m) ? 'up' : 'down', '')] : []).join('');
   // 2026-12-24, user: no heading or count -- the tags speak for themselves; the box keeps three lines, filled or not
-  const box = '<div class="rap-watch' + (against.length ? ' on' : '') + '" title="For and against the call. Information only: the call does not change."><div class="rap-watch-b">'
+  const box = '<div class="rap-watch' + (against.length ? ' on' : '') + '"><div class="rap-watch-b">'
     + (out || '<span class="rap-gl-none">\u2713 nothing to watch</span>') + '</div></div>';
   return '<div class="rap-glance">' + box + '</div>';
 }
