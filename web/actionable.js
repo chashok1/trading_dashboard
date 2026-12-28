@@ -2946,13 +2946,13 @@ function _atTargetScope(r) {
   if (as) {
     const ca = (r.consolidated_action || '').toUpperCase();
     if (ca === 'ADD' && as.min > 0 && as.held >= as.min && !(String(finalCall(r).code || '').toUpperCase() === 'BM' && as.max > as.held))
-      return {scope: as.name, lines: [`${as.name} holds ${fmtUsd(as.held)}`, `its floor is ${fmtUsd(as.min)} - already established`]};
+      return {scope: as.name, lines: [`${as.name} holds ${fmtUsd(as.held)}`, `its minimum is ${fmtUsd(as.min)}`]};
     if (ca === 'INCREASE' && as.max > 0 && as.held >= as.max)
-      return {scope: as.name, lines: [`${as.name} holds ${fmtUsd(as.held)}`, `its max is ${fmtUsd(as.max)} - at ceiling`]};
+      return {scope: as.name, lines: [`${as.name} holds ${fmtUsd(as.held)}`, `its maximum is ${fmtUsd(as.max)}`]};
     return null;
   }
   if (/^(ALREADY ESTABLISHED|AT CEILING)/.test(r.suppressed_reason || ''))
-    return {scope: 'every account', lines: [r.suppressed_reason, 'judged account by account']};
+    return {scope: 'every account', lines: [/^AT CEILING/.test(r.suppressed_reason) ? 'every account is at its maximum' : 'every account already holds enough', 'judged account by account']};
   return null;
 }
 // 2026-11-30, user: a short reason under every HOLD badge (replaces greying "at target" rows and the small "At target" label).
@@ -2970,7 +2970,9 @@ function _holdReason(r) {
   if (ca === 'REMOVE' || ca === 'SA') return r.held_today ? 'Sell on hold · price held up' : 'Not held';
   if (['INCREASE', 'ADD', 'BS', 'BM', 'BMN'].includes(ca)) {
     if (!r.held_today && techSell) return 'Technical says sell · not held';
-    if (_atTargetScope(r)) return (ca === 'INCREASE') ? 'At maximum' : 'At minimum';
+    if (_atTargetScope(r)) {
+      return 'Nothing to buy: you already hold ' + (ca === 'INCREASE' ? 'the maximum' : 'enough');
+    }
     return 'Waiting for Technical';
   }
   if (!r.held_today) return 'Not held';
@@ -2990,7 +2992,7 @@ function _holdReasonHtml(r) {
     'Technical: ' + (tech ? (actionDisplay(tech).label || tech) : 'no signal'),
   ].concat(at ? at.lines : [], card && card.result ? [card.result] : []);
   const tip = why + '\n• ' + lines.join('\n• ');
-  const icon = why === 'At maximum' ? riDrawn('max', tip) : why === 'At minimum' ? riDrawn('min', tip) : riEmoji('⏳', tip);
+  const icon = /hold the maximum$/.test(why) ? riDrawn('max', tip) : /hold enough$/.test(why) ? riDrawn('min', tip) : riEmoji('⏳', tip);
   return '<div class="hold-why">' + icon + '</div>';
 }
 
@@ -4392,7 +4394,7 @@ function _sizePopAttrs(r) {
   const a = (r.account_sizes || []).find(x => x.name === sn);
   const side = finalCall(r).side;
   const note = (r._amt_noroom && r._amt) || r._amt_acct != null ? 'Plan limit: ' + r._amt_acct_why
-    : ((side === 'buy' || side === 'sell') && !_acctTradeAmt(a, side) ? '$0 now: ' + _zeroWhy(a, side) : '');
+    : ((side === 'buy' || side === 'sell') && !_acctTradeAmt(a, side) ? _zeroLead(_zeroWhy(a, side), '$0 now: ') : '');
   return ` data-sizepop="${escapeHtml(r.tos_symbol)}" data-sizeacct="${escapeHtml(sn)}" data-sizenote="${escapeHtml(note)}"`;
 }
 function _applyAcctColsVisibility() {
@@ -5819,7 +5821,7 @@ function _rowEl(r, ctx) {
     let idleHtml = '';
     if (ctx && ctx.section === 'zero') {
       const zw = _zeroWhy((r.account_sizes || []).find(a => a.name === ctx.account), finalCall(r).side);
-      idleHtml = '<div>' + riDrawn(zw === 'At minimum' ? 'min' : zw === 'At maximum' ? 'max' : 'zero', zw) + '</div>';
+      idleHtml = '<div>' + riDrawn(/hold (enough|only the minimum)/.test(zw) ? 'min' : /hold the maximum/.test(zw) ? 'max' : 'zero', zw) + '</div>';
     }
 
     // TrTnBBRskRng cell: run action through actionDisplay; attach rr-action-cell for hover tooltip

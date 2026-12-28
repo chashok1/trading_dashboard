@@ -283,29 +283,40 @@ function _fmtK(v) { return _amtK(v); }
 var _ACT_COLORS = { SA: '#e5484d', SS: '#e07c1a', STM: '#e07c1a', BM: '#2f9e2f', BS: '#1d9e75', BMN: '#1f7af2', HOLD: '#888' };
 function _actColor(code) { return _ACT_COLORS[String(code || '').toUpperCase()] || _ACT_COLORS.HOLD; }
 function _rowActColor(row) { return _actColor(finalCall(row).code); }
+// 2026-12-28, user: an action WORD in the Action popup takes the standard action colour (SELL SOME orange, not sell red).
+// '' for any other text, which keeps its own style. `tint` adds the pale background and border of a pill.
+const _ACT_WORDS = { 'SELL ALL': 'SA', REMOVE: 'SA', 'SELL SOME': 'SS', REDUCE: 'SS', 'SELL TO MIN': 'STM', 'BUY MORE': 'BM', 'BUY SOME': 'BS', 'BUY TO MIN': 'BMN' };
+function _actWordCss(word, tint) {
+  const code = _ACT_WORDS[String(word || '').trim().toUpperCase()];
+  return code ? 'color:' + _actColor(code) + ';' + (tint ? 'background:' + _actColor(code) + '1f;border-color:' + _actColor(code) + ';' : '') : '';
+}
 function _actSpan(html, color) { return `<span style="color:${color};font-weight:700;">${html}</span>`; }
 // Why one account's suggested amount is 0 (a = its row.account_sizes entry, or null).
 function _zeroWhy(a, side) {
   if (side !== 'buy' && side !== 'sell') return 'the call is Hold';
   if (!a) return 'this account has no limits set';
   if (a.computed === false) return 'amounts are not calculated for this date yet';
-  if (a.note === 'at or below minimum') return Number(a.held) < Number(a.min) ? 'holdings are below the minimum' : 'At minimum';
+  // 2026-12-28, user: say what it means for the Final Call, without the lists ("At minimum" read wrong well above it)
+  const enough = 'Nothing to buy: you already hold enough (' + _amtK(a.held) + ')';
+  if (a.note === 'at or below minimum') return Number(a.held) < Number(a.min) ? 'Nothing to sell: you hold less than the minimum (' + _amtK(a.min) + ')' : 'Nothing to sell: you hold only the minimum (' + _amtK(a.min) + ')';
   if (a.note === 'small amount') return Number(a.max) > 0 ? 'the amount is 5% of the max (' + _amtK(0.05 * a.max) + ') or less' : 'the amount is $500 or less';
-  if (a.note === 'at maximum') return 'At maximum';
-  if (a.note === 'already at minimum or more') return 'At minimum';
+  if (a.note === 'at maximum') return 'Nothing to buy: you already hold the maximum (' + _amtK(a.max) + ')';
+  if (a.note === 'already at minimum or more') return enough;
   if (a.note === 'not held') return 'this account does not hold it';
   if (a.note === 'no unit size') return 'no unit size is set';
-  if (side === 'buy' && a.note === 'no amount' && Number(a.min) > 0 && Number(a.held) >= Number(a.min)) return 'holdings are already enough for this call';
-  return side === 'buy' ? 'no source asks to add it' : 'no suggested trade';
+  if (side === 'buy' && a.note === 'no amount' && Number(a.min) > 0 && Number(a.held) >= Number(a.min)) return enough;
+  return side === 'buy' ? 'no buy amount for this account' : 'no suggested trade';
 }
 function _planLine(sym, side, acctShort) {
   const picked = (typeof _pickedAccountShort === 'function') ? _pickedAccountShort() : '';
   if (side !== 'buy' || !sym || !picked || picked !== acctShort || typeof _planLimitText !== 'function') return '';
   return _planLimitText(sym);
 }
+// "$0: " in front of a reason, except one that already says "Nothing to ...".
+function _zeroLead(why, lead) { return /^Nothing to /.test(why) ? why : lead + why; }
 function _zeroTip(a, side, sym) {
   const unknown = a && a.computed === false;
-  const lines = [(unknown ? '• ' : '• $0: ') + _zeroWhy(a, side)];
+  const lines = ['• ' + (unknown ? _zeroWhy(a, side) : _zeroLead(_zeroWhy(a, side), '$0: '))];
   const plan = a ? _planLine(sym, side, a.name) : '';
   if (plan) lines.push('• ' + plan);
   if (a) lines.push(`• ${a.name} holds ${_amtK(a.held)}, minimum ${_amtK(a.min)}, maximum ${_amtK(a.max)}`);
@@ -1865,7 +1876,7 @@ function _techRulesHtml(row, st) {
     const tip = _ruleHelpTip(h);
     const info = tip ? `<span class="tw-info" role="button" tabindex="0" title="${tip}" onclick="_ruleToggleHelp(this)" onkeydown="if(event.key==='Enter')_ruleToggleHelp(this)">&#9432;</span>` : '';
     const side = l.dir > 0 ? 'buy' : l.dir < 0 ? 'sell' : '';
-    const act = l.action ? `<span class="tw-act ${side}">${escapeHtml(l.action)}</span>` : '';
+    const act = l.action ? `<span class="tw-act ${side}" style="${_actWordCss(l.action, true)}">${escapeHtml(l.action)}</span>` : '';
     const fl = l.flag ? `<span class="tw-flag">${escapeHtml(l.flag_text || flagTxt(l.flag))}</span>` : '';
     const win = _stepWinHtml(l.step, l.flag, l.dir);
     const helpBox = h ? `<div class="tw-helpbox" hidden><ul>${_ruleHelpLines(h).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`
@@ -2002,7 +2013,7 @@ function _actpopDriverBullets(row, side) {
     noteHtml += _dropPctPillHtml({ action: actUpper, pct_since_drop: pctSinceDrop, drop_conflict: dropConflict, up_streak_3d: upStreak3d });
     return `<div class="actpop-driver ${cls} dv-${_tk(tag)}">
       ${_srcNameHtml(label)}${hit || '<span></span>'}
-      <span class="dv-action ${cls}">${escapeHtml(actionLabel)}</span>
+      <span class="dv-action ${cls}" style="${_actWordCss(actionLabel)}">${escapeHtml(actionLabel)}</span>
       <span class="dv-note">${noteHtml}${label === 'Technical' ? _bbDriftHtml(row) : ''}</span>
       ${tag ? `${_dvMarkHtml(tag, (side === 'buy' || side === 'sell') ? side : winSide)}<span class="dv-tag">${escapeHtml(tag)}</span>` : '<span></span><span></span>'}
     </div>`;
@@ -2636,14 +2647,14 @@ function _actpopSummaryLineHtml(row, c) {
     : (techOverrides || techDecides) ? 'drove it' : winEntry ? rel(techSide) : 'drove it';
   const techLbl = rraUpper ? (actionDisplay(rraUpper).label || rraUpper) : '';
   const techHtml = rraUpper
-    ? `<span class="wc-chip ${cls(techSide)}${techTag === 'drove it' ? ' drove' : ''}" title="${tip('Technical ' + techLbl + (techTag ? ' (' + techTag + ')' : ''), [])}">${escapeHtml(techLbl)} ${arrow(techSide)}${opp(techTag)}</span>`
+    ? `<span class="wc-chip ${cls(techSide)}${techTag === 'drove it' ? ' drove' : ''}" style="${_actWordCss(techLbl, true)}" title="${tip('Technical ' + techLbl + (techTag ? ' (' + techTag + ')' : ''), [])}">${escapeHtml(techLbl)} ${arrow(techSide)}${opp(techTag)}</span>`
     : '<span class="wc-chip na" title="Technical has no signal">no signal</span>';
   const fcCls = c.side === 'buy' ? 'ok' : c.side === 'sell' ? 'no' : 'na';
   // aligned = the Final Call's side is backed by a source lean and by Technical, with nothing against it and no stop in the way
   const aligned = !stopGate && (side === 'buy' || side === 'sell') && techSide === side && nFor > 0 && nAgainst === 0;
   const html = `<div class="wc-sum"><span class="wc-sum-k">Sources</span>${srcHtml}${counts}`
     + `<span class="wc-sum-op">+</span><span class="wc-sum-k">Technical</span>${techHtml}`
-    + `<span class="wc-sum-op">→</span><span class="wc-chip final ${fcCls}">${escapeHtml(c.verdict || 'HOLD')}</span></div>`;
+    + `<span class="wc-sum-op">→</span><span class="wc-chip final ${fcCls}" style="${_actWordCss(c.verdict, true)}">${escapeHtml(c.verdict || 'HOLD')}</span></div>`;
   return { html, aligned };
 }
 
@@ -2662,9 +2673,10 @@ function _moneyRoom(name) {
   return null;
 }
 function _moneyZeroShort(a, side) {
-  const short = { 'at maximum': 'at max', 'already at minimum or more': 'already at min', 'not held': 'not held', 'no unit size': 'no unit size' };
+  if (a.note === 'already at minimum or more') return 'hold enough';
+  const short = { 'at maximum': 'at max', 'not held': 'not held', 'no unit size': 'no unit size' };
   if (a.note === 'at or below minimum') return Number(a.held) < Number(a.min) ? 'below min' : 'at min';
-  return short[a.note] || (side === 'buy' ? 'no source asks to add' : 'no suggested trade');
+  return short[a.note] || (side === 'buy' ? 'no amount' : 'no suggested trade');
 }
 function _moneyLimit(b) {
   if (b === 'Cash to spend') return 'no cash';
@@ -2951,9 +2963,10 @@ function _buildActionPopHtmlV2(row) {
   // 2026-10-22, user: symbol + action + company name moved to a header row on top of a TRR/LRR/Trade/Trend candle chart
   // (web/chart_modal.js, window.mountRrChart; loaded from _actpopLoadNotes). The old symbol line keeps the action pill
   // (its original place, same 22px height) so nothing below it moves.
-  const _pill = `<span class="actpop-call ${callCls}">${escapeHtml(fc.label || actionText(fc) || '—')}</span>`;
+  const _pillWord = fc.label || actionText(fc) || '—';
+  const _pill = `<span style="${_actWordCss(_pillWord, true)}" class="actpop-call ${callCls}">${escapeHtml(_pillWord)}</span>`;
   // 2026-10-23, user: the header pill must be the same size as the one below. In the header it is a flex item that inherits the symbol line's 22px line-height (so it was taller); line-height:normal makes it the same height as the inline one.
-  const _pillHdr = _pill.replace('<span class="actpop-call', '<span style="line-height:normal;" class="actpop-call');
+  const _pillHdr = _pill.replace('<span style="', '<span style="line-height:normal;');
   // 2026-10-29, user: the top header row (symbol + action + company + close) now sits BELOW the price chart.
   const _hdrRow = `<div class="actpop-symline" style="position:absolute;left:0;right:0;top:-7px;z-index:1;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:800;color:#0f172a;height:18px;line-height:18px;"><div style="display:flex;align-items:center;min-width:0;"><span style="color:${_symOutlookColor(row)}">${escapeHtml(sym)}</span>`
     // 2026-10-23, user: the action pill sits between the symbol and the company name
@@ -3181,7 +3194,7 @@ function _acctTradeLines(row, side, onlyShort) {
       : amt > 0 ? 'Act $' + _amtK(amt) : (trading && (Number(a.held) > 0 || onlyShort) ? 'Act $0' : '');
     return { name: a.name, held: Number(a.held) || 0, min: Number(a.min) || 0, max: Number(a.max) || 0,
              unit: Number(a.unit) || 0, amt, act, over: !!a.over,
-             why: amt > 0 ? '' : (act ? (a.computed === false ? '' : '$0: ') + _zeroWhy(a, side) : ''),
+             why: amt > 0 || !act ? '' : a.computed === false ? _zeroWhy(a, side) : _zeroLead(_zeroWhy(a, side), '$0: '),
              plan: _planLine(row.tos_symbol, side, a.name) };
   });
 }
