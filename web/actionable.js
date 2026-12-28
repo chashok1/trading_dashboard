@@ -5988,7 +5988,7 @@ function _rowEl(r, ctx) {
       </td>
       <td data-col="sym" data-sym-cell="${escapeHtml(r.tos_symbol)}" style="padding:6px 4px; text-align:center;" title="${r.rr_name && r.rr_name !== r.tos_symbol ? escapeHtml(r.tos_symbol) : ''}">
         <div class="hdr-anchor-box">
-          <div class="sym-line"><strong class="tv-sym-link" data-notespop="${escapeHtml(r.tos_symbol)}" style="font-size:11px;color:${_symOutlookColor(r)};" title="Hover for comments">${escapeHtml(r.rr_name || r.tos_symbol || '')}</strong>${_listBadgesHtml(r)}</div>
+          <div class="sym-line"><strong class="tv-sym-link" data-notespop="${escapeHtml(r.tos_symbol)}" style="font-size:11px;color:${_symOutlookColor(r)};" title="Hover for comments">${escapeHtml(r.rr_name || r.tos_symbol || '')}</strong>${_listBadgesHtml(r)}${ctx && ctx.planned ? riDrawn('plan', 'Your Builder plan buys this.\n• The account does not own it yet', 12) : ''}</div>
           ${r._watchlisted && r._isNew
             ? riDrawn('newdata', 'On list. Waiting for a good price to buy.\n• The list\'s data just arrived for this date\n• Technical is not ready to buy yet', 17)
             : ''}
@@ -5996,7 +5996,6 @@ function _rowEl(r, ctx) {
           ${_actionTagHtml(r)}
           ${warnHtml}
           ${otherHtml}
-          ${ctx && ctx.planned ? '<div>' + riDrawn('plan', 'Your Builder plan buys this.\n• The account does not own it yet') + '</div>' : ''}
         </div>
       </td>
       <td data-col="action" style="padding:6px 4px;"><div class="hdr-anchor-box">${fcHtml}</div></td>

@@ -70,7 +70,7 @@ function riRing(pct, tip) {
   const ring = '<circle cx="12" cy="12" r="10.5" fill="#fff" stroke="#e2e8f0" stroke-width="2.6"/>'
     + '<circle cx="12" cy="12" r="10.5" fill="none" stroke="' + c + '" stroke-width="2.6" pathLength="100" stroke-dasharray="' + pct + ' 100" transform="rotate(-90 12 12)"/>'
     + '<text x="12" y="15.2" text-anchor="middle" font-size="9.5" font-weight="700" fill="' + c + '">' + pct + '</text>';
-  return _riSpan(tip, _riSvg(ring, 19, 19, '0 0 24 24'), '', 'ring');
+  return _riSpan(tip, _riSvg(ring, 15, 15, '0 0 24 24'), '', 'ring');
 }
 // The source that drives the row says the opposite of the call.
 function riOpposite(tip, colour) {
