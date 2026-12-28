@@ -1981,7 +1981,7 @@ function _sourceHitRateBadge(r) {
     const opct = osc && osc.win_rate_20d != null && osc.n >= 5 ? Math.round(osc.win_rate_20d * 100) : null;
     const otitle = `${src} says ${_act}, but the final call is ${side === 'sell' ? 'a SELL' : 'a BUY'} (driven by Technical / other sources). `
       + (opct != null ? `${src}'s own record on ${_ownSide}s: ${opct}% hit rate over ${osc.n} signals.` : `No ${_ownSide} track record for ${src}.`);
-    return riOpposite(src + ' says ' + _act + ', the opposite of this call.' + (opct != null ? '\n• ' + src + ' has been right ' + opct + '% of the time' : '') + '\n• ' + otitle);
+    return riOpposite(src + ' says ' + _act + ', the opposite of this call.' + (opct != null ? '\n• ' + src + ' has been right ' + opct + '% of the time' : '') + '\n• ' + otitle, _againstColour(side));
   }
   const sc = ((state.sourceScorecard || {})[src] || {})[side];
   if (!sc || sc.win_rate_20d == null || sc.n < 5) return '';
@@ -3135,8 +3135,12 @@ function _thumbReasons(row, fc) {
   if (pvv) (pvv.good ? sig.buy : sig.warn).push(pvv.text);
   return sig;
 }
+// 2026-12-28, user: a reason for the call takes the call's own colour; a reason against it is red on a buy, green on a
+// sell. HOLD / no call keep green / red (read as for / against buying).
+function _againstColour(side) { return side === 'sell' ? _actColor('BM') : side === 'buy' ? _actColor('SA') : ''; }
 function _thumbPillsHtml(row, fc) {
-  return riReasons(_thumbReasons(row, fc));      // one icon per reason: green for the call, red against (web/row_icons.js)
+  const called = fc.feasible && fc.confidence !== 'none' && (fc.side === 'buy' || fc.side === 'sell');
+  return riReasons(_thumbReasons(row, fc), called ? _actColor(fc.code) : '', called ? _againstColour(fc.side) : '');   // web/row_icons.js
 }
 
 // 2026-12-23, user: three price-against-volume checks, each its own line when volume is at least 10% higher or lower and price

@@ -1300,7 +1300,7 @@ Grey note in the Watch box (every call) and in the Action popup: price within 2%
 
 ## Row icons (2026-12-26)
 - Actionable grid labels are icons with the words on hover (`web/row_icons.js`; approved sample `docs/icon_sample.html`).
-- 👍 / 👎 and the PVV dots are replaced by one icon per reason: green backs the call, red argues against it (`riReasons`; reason text -> icon map `_RI_REASON`). A new reason line needs a row there, else it shows as a note.
+- 👍 / 👎 and the PVV dots are replaced by one icon per reason: a reason for the call takes the call's action colour; one against it is red on a buy, green on a sell (HOLD: green / red as for / against buying; 2026-12-28) (`riReasons`; reason text -> icon map `_RI_REASON`). A new reason line needs a row there, else it shows as a note.
 - Words stay: LOW CONF, "over max" on the card / popups, and what you did when it differed from the advice. The Done card and popups keep text (`_actionTagHtml(row, noOver, words)`).
 - Help page: `web/icon_help.html` (`/static/icon_help.html`), linked from the Actionable help under "Other markers". A new or changed icon needs its row there.
 - Display only: no call or amount changes.

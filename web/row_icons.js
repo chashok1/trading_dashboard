@@ -52,13 +52,13 @@ function riRing(pct, tip) {
   return _riSpan(tip, _riSvg(ring, 19, 19, '0 0 24 24'));
 }
 // The source that drives the row says the opposite of the call.
-function riOpposite(tip) {
-  return _riSpan(tip, _riSvg('<path d="M4 9H20M4 15H20M17 3 7 21" fill="none" stroke="#e8590c" stroke-width="3.6"/>', 13, 13, '0 0 24 24'));
+function riOpposite(tip, colour) {
+  return _riSpan(tip, _riSvg('<path d="M4 9H20M4 15H20M17 3 7 21" fill="none" stroke="' + (colour || '#e8590c') + '" stroke-width="3.6"/>', 13, 13, '0 0 24 24'));
 }
 
 // A mark centred just above a green cart: wrench = Technical sees a buy, bars = Buy More that starts at Min.
 const _RI_CART = '<path d="M6 6H22L19 15H8.500Z" fill="#16a34a"/><path d="M2 3H5.500L9 17H19" fill="none" stroke="#16a34a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="20.500" r="2" fill="#16a34a"/><circle cx="18" cy="20.500" r="2" fill="#16a34a"/>';
-const _riOverCart = (mark, tip) => _riSpan(tip, _riSvg('<g transform="translate(11 3)">' + mark + '</g><g transform="translate(0 12)">' + _RI_CART + '</g>', 18, 26, '0 0 24 35'));
+const _riOverCart = (mark, tip) => _riSpan(tip, _riSvg('<g transform="translate(11 3)">' + mark + '</g><g transform="translate(0 12)">' + _RI_CART + '</g>', 13, 19, '0 0 24 35'));
 function riTechBuy(tip) {
   return _riOverCart('<text x="6" y="11.500" text-anchor="middle" font-size="14" style="filter:brightness(.45) contrast(1.4)" transform="rotate(90 6 6)">\uD83D\uDD27</text>', tip);
 }
@@ -74,10 +74,10 @@ const _RI_REASON = [
   [/^Rule .*proven positive|^Sell rule /, 'proven'], [/^Rule /, 'unproven'], [/^Already bought/, 'again'], [/^SSS weight fell/, 'weight'],
   [/^Note: /, 'note'], [/ area /, 'wind'], [/Bollinger|band/i, 'band'],
 ];
-// buy = reasons for the call, warn = reasons against. Same icon twice on one side = one icon, both lines in the hover.
-function riReasons(sig) {
+// buy = reasons for the call, warn = reasons against; sup / opp = their colours. Same icon twice on one side = one icon, both lines in the hover.
+function riReasons(sig, sup, opp) {
   let html = '';
-  for (const [list, colour, side] of [[sig.buy, '#15803d', 'Supporting'], [sig.warn, '#dc2626', 'Opposing']]) {
+  for (const [list, colour, side] of [[sig.buy, sup || '#15803d', 'Supporting'], [sig.warn, opp || '#dc2626', 'Opposing']]) {
     const byIcon = new Map();
     for (const raw of list) {
       const hit = _RI_REASON.find(([re]) => re.test(raw));
