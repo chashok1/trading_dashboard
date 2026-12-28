@@ -1176,6 +1176,13 @@ The amount normally follows the winning list's action. When the Final Call is a 
 list says ADD / INCREASE (not warning-only), accounts that already hold the stock are sized as an ADD (Buy More fills
 to the maximum). Accounts that do not hold it are unchanged. Code: `etl/account_sizing.py::account_trade`.
 
+## 2026-12-28 -- SELL SOME leaves a whole level
+
+SELL SOME no longer sells exactly one unit. It sells down to the level (minimum + whole units) nearest to "holding - one
+unit", so what is left is a multiple of units. Example (min 4K, unit 4K, max 12K): holding 12.6K sells 4.6K and leaves
+8K. Levels carry on past the maximum; never below the minimum. Buys, Sell All and Sell to Min are unchanged.
+Code: `etl/account_sizing.py::sell_some_amount`.
+
 ## 2026-12-17 -- A dated snooze holds until its date
 
 A snooze with a date hides the stock across later data days until that date (compared with the current session day),

@@ -9,13 +9,15 @@ Holdings may be added only in summaries. docs/actionable_logic.md (2026-11-25).
            (minimum + half the min-to-max gap = minimum + one unit), Buy More = the maximum. Never sells, never past the
            maximum; an account already at or above the target buys nothing. An account that does not hold the stock only
            fills to the minimum, whatever the buy code (2026-12-13, user).
-  Sell     SELL ALL sells everything the account holds. SELL SOME sells one unit and stops at the minimum.
+  Sell     SELL ALL sells everything the account holds. SELL SOME sells about one unit and leaves a whole level (minimum + whole units), the one
+           nearest to "holding - one unit" (2026-12-28, user); never below the minimum.
            SELL TO MIN sells down to the minimum.
 
 Pure functions, no DB.
 """
 from __future__ import annotations
 
+import math
 from typing import Iterable, Optional
 
 BUY_CODES = ("BM", "BS", "BMN")
@@ -53,6 +55,19 @@ def target_holding(consolidated: Optional[str], held: float, mn: float, mx: floa
     return held
 
 
+def sell_some_amount(held: float, mn: float, mx: float, unit: float) -> float:
+    """SELL SOME: sell down to the level (minimum + whole units) nearest to "held - one unit", so what is left is a
+    multiple of units. Levels carry on past the maximum, so a large holding still sells about one unit. Never below
+    the minimum. Categories without steps sell one unit."""
+    above_min = max(0.0, held - mn)
+    if unit <= 0 or above_min <= 0:
+        return 0.0
+    if not (mn > 0 and mx > mn):
+        return min(unit, above_min)
+    steps = max(0, math.floor((held - unit - mn) / unit + 0.5))
+    return round(max(0.0, held - (mn + steps * unit)), 2)
+
+
 def lists_add(source_actions: Optional[Iterable[dict]]) -> bool:
     """True when any list asks to add or increase the stock (warning-only entries do not count)."""
     return any((a.get("action") or "").upper() in ("ADD", "INCREASE") and not a.get("warning_only")
@@ -70,7 +85,7 @@ def account_trade(final_code: Optional[str], consolidated: Optional[str], held: 
         if code == "SA":
             return 0.0, held, None
         above_min = max(0.0, held - mn)
-        sell = min(unit, above_min) if code == "SS" else above_min
+        sell = sell_some_amount(held, mn, mx, unit) if code == "SS" else above_min
         if sell <= 0:
             return 0.0, 0.0, "at or below minimum" if above_min <= 0 else "no unit size"
         return 0.0, sell, None

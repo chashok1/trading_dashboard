@@ -8,9 +8,12 @@ def trade(code, consolidated, held):
     return account_trade(code, consolidated, held, MIN, MAX, UNIT)
 
 
-def test_sell_some_sells_one_unit_but_stops_at_minimum():
-    assert trade("SS", "REDUCE", 7038)[:2] == (0.0, 3038)
-    assert trade("SS", "REDUCE", 11000)[:2] == (0.0, 4000)
+def test_sell_some_leaves_a_whole_level():
+    assert trade("SS", "REDUCE", 7038)[:2] == (0.0, 3038)        # down to the minimum
+    assert trade("SS", "REDUCE", 11000)[:2] == (0.0, 3000)       # leaves the middle
+    assert trade("SS", "REDUCE", 12600)[:2] == (0.0, 4600)
+    assert trade("SS", "REDUCE", 13600)[:2] == (0.0, 5600)
+    assert trade("SS", "REDUCE", 30000)[:2] == (0.0, 2000)       # far over the maximum: still about one unit
 
 
 def test_sell_some_below_minimum_sells_nothing():
