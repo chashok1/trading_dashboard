@@ -98,7 +98,7 @@ function reasonItems(row, side) {
     if (row.vs_hv_spiked) mkt('spike', false, 'HV spike' + (row.vs_hv_spike_ago != null ? ' ' + row.vs_hv_spike_ago + 'd' : ''));
     // IV 10% or more under HV = little protection (Hedgeye's reading; an HV of 10% or less is rounding noise)
     const prem = typeof _ivPremium === 'function' ? _ivPremium(row) : null;
-    if (prem != null && prem <= -10 && !(row.hv != null && Number(row.hv) * 100 <= 10)) mkt('ivlow', false, 'IV discount ' + Math.round(-prem) + '%');
+    if (prem != null && prem <= -10 && !(row.hv != null && Number(row.hv) * 100 <= 10)) mkt('ivlow', false, 'IV ' + (prem <= -30 ? 'very cheap ' : 'cheap ') + Math.round(-prem) + '%', 'IV ' + Math.round(-prem) + '% below HV: little protection');
   }
 
   // volume: one item for, one against
