@@ -22,8 +22,9 @@ const _GL_ICON = {
   diamond: 'M6 2l4 4-4 4-4-4z',
   cross: 'M3.5 3.5l5 5M8.5 3.5l-5 5',
 };
-const _GL_SHAPE = { overbought: 'wave', oversold: 'wave', top: 'up', avg: 'down', run: 'down', trend: 'up', strong: 'up', weak: 'down', bottom: 'down', runup: 'up',
-                    heavy: 'bars', spike: 'swing', ivlow: 'swing', band: 'wave', earn: 'diamond' };
+const _GL_SHAPE = { overbought: 'wave', oversold: 'wave', top: 'up', bottom: 'down', run: 'down', runup: 'up', strong: 'up', weak: 'down',
+                    trend_up: 'up', trend_down: 'down', avg_up: 'up', avg_down: 'down', wind_up: 'up', wind_down: 'down',
+                    heavy_up: 'bars', heavy_down: 'bars', spike: 'swing', ivlow: 'swing', band: 'wave', earn: 'diamond' };
 
 // "ETF Pro dropped it (12/18)"
 function _glCut(s) {
@@ -155,9 +156,11 @@ function reasonItems(row, side) {
     const id = String(f.rule_id || f.id || f), s = _glSetting('scorecard', {})[id];
     if (!s || s.edge_20d == null || s.confidence !== 'proven') continue;
     const e = Number(s.edge_20d), rs = _ruleSide(id);
-    if (rs === 'buy') mkt(e > 0 ? 'proven' : 'unproven', e > 0, 'Rule ' + id + (e > 0 ? ' proven' : ' proven wrong'), 'Rule ' + id + ' fired buy, record ' + (e > 0 ? '+' : '') + e.toFixed(1) + '%');
-    else if (rs === 'sell' && e > 0) mkt('proven', false, 'Sell rule ' + id + ' proven', 'Sell rule ' + id + ' has been right (+' + e.toFixed(1) + '%)');
+    if (rs === 'buy') mkt(e > 0 ? 'proven' : 'provenbad', e > 0, 'Rule ' + id + (e > 0 ? ' proven' : ' proven wrong'), 'Rule ' + id + ' fired buy, record ' + (e > 0 ? '+' : '') + e.toFixed(1) + '%');
+    else if (rs === 'sell' && e > 0) mkt('provenbad', false, 'Sell rule ' + id + ' proven', 'Sell rule ' + id + ' has been right (+' + e.toFixed(1) + '%)');
   }
+  // 2026-12-28, user: one picture never means two opposite things -- the picture shows the fact (up / down), the colour for / against
+  for (const it of items) if (['trend', 'avg', 'heavy', 'wind'].includes(it.id)) it.id += (selling ? !it.good : it.good) ? '_up' : '_down';
   return items;
 }
 
@@ -166,16 +169,16 @@ function doneGlanceHtml(row, side) {
   const called = (side === 'buy' || side === 'sell') && typeof finalCall === 'function';
   const forColour = called ? _actColor(finalCall(row).code) : '#15803d';
   const againstColour = called ? _againstColour(side) : '#dc2626';
-  const chip = (text, shape, colour, lines) => '<em class="rap-w' + (colour ? '' : ' grey') + '"'
+  const chip = (text, shape, colour, lines, key) => '<em class="rap-w' + (colour ? '' : ' grey') + '"' + (key ? ' data-ri="' + key + '"' : '')
     + (colour ? ' style="color:' + colour + ';background:' + colour + '1f;"' : '')
     + (lines ? ' title="' + esc(lines.map(t => '• ' + t).join('\n')) + '"' : '')
     + '><i><svg viewBox="0 0 12 12" aria-hidden="true"><path d="' + _GL_ICON[shape] + '"/></svg></i>' + esc(text) + '</em>';
   const all = reasonItems(row, side);
   const chips = good => all.filter(x => x.good === good)
-    .flatMap(x => x.chips.map(c => chip(c, _GL_SHAPE[x.id] || 'cross', good ? forColour : againstColour, x.lines)));
+    .flatMap(x => x.chips.map(c => chip(c, _GL_SHAPE[x.id] || 'cross', good ? forColour : againstColour, x.lines, x.id)));
   const against = chips(false);
   const ed = row.earnings_days == null ? null : Math.round(Number(row.earnings_days));
-  if (ed != null && ed >= 0 && ed <= 7) against.push(chip(ed === 0 ? 'Earnings today' : 'Earnings in ' + ed + (ed === 1 ? ' day' : ' days'), 'diamond', againstColour));
+  if (ed != null && ed >= 0 && ed <= 7) against.push(chip(ed === 0 ? 'Earnings today' : 'Earnings in ' + ed + (ed === 1 ? ' day' : ' days'), 'diamond', againstColour, null, 'earn'));
   const at3m = typeof _threeMonthNote === 'function' ? _threeMonthNote(row) : '';       // grey: a fact, not for or against
   // 2026-12-28, user: against first, then for
   const out = against.concat(chips(true), at3m ? [chip(at3m, /high/.test(at3m) ? 'up' : 'down', '')] : []).join('');

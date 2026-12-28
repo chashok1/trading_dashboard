@@ -1952,8 +1952,8 @@ function _listBadgesHtml(r, card) {   // 2026-12-26, user: beside the symbol eve
     && !_sourcesOf(r).some(s => ['TOP5', 'MACROSHOW'].includes(String(s.source || '').toUpperCase()) && String(s.action || '').toUpperCase() !== 'REMOVE');
   if (!pref && !mine && !noList) return '';
   return '<span style="' + (card ? 'font-size:11px;margin-left:5px;' : 'font-size:9px;margin-left:2px;') + 'vertical-align:middle;line-height:1.1;white-space:nowrap;">'
-    + (pref ? '<span title="Preferred buy: on your starred list (a Hedgeye list is bullish on it)" style="color:#b7791f;">&#9733;</span>' : '')
-    + (mine ? '<span title="Pinned: on your own My list (stays until you remove it)">&#128204;</span>' : '')
+    + (pref ? '<span data-ri="pref" title="Preferred buy: on your starred list (a Hedgeye list is bullish on it)" style="color:#b7791f;">&#9733;</span>' : '')
+    + (mine ? '<span data-ri="pin" title="Pinned: on your own My list (stays until you remove it)">&#128204;</span>' : '')
     + (noList ? riNoList('Not on any Hedgeye list today', card ? 14 : 12) : '')
     + '</span>';
 }

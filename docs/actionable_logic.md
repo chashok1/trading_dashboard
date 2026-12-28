@@ -1324,3 +1324,7 @@ against first, then for, in the grid's colours. Approved item by item:
 Beside the symbol (grid and Done / Focus card), display only. `he_listed` (`get_actionable`): on list in
 `drv_source_standing` (any source but RR, any view) or in the newest `hist_rr` file; Top 5 / Macro Show are read from the
 row's `source_actions`. Cash-like funds are not marked.
+
+## 2026-12-28 -- icon pictures: fact vs colour
+Lines, averages, volume and market have separate up / down pictures; the colour alone says for / against (it flips on a
+sell). Proven-rule-against has its own shield with a cross. Right-click an icon for a link to its help row.
