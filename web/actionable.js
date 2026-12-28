@@ -5899,14 +5899,17 @@ function _rowEl(r, ctx) {
     // 2026-10-23, user: specific labels for every TRR / LRR case -- one shared spec with the Action popup (_rrPillSpec in actionable_pops.js).
     const _rrSp = _rrPillSpec({ lrr: _lrrNum, trr: _trrNum, price: r.last_price, high: r.high_price, low: r.low_price,
       trrZone: state.rangeTrrZone, lrrZone: state.rangeLrrZone, turnUp: _turnG });
-    const _rrAtPill = _rrSp ? `<div style="text-align:${_rrSp.side === 'trr' ? 'right' : 'left'};margin-top:1px;">${_rrPillHtml(_rrSp, 8, 8, true)}</div>` : '';
+    // 2026-12-28, user: two lines only -- [pill] % source (an LRR pill before, a TRR pill after), then LRR, bar, TRR
+    const _rrAtPill = _rrSp ? _rrPillHtml({ ..._rrSp, top: _rrSp.top + ' ' + _rrSp.bottom }, 7, 7, true) : '';
+    const _rrEnd = (v, name) => `<span style="font-size:8px;line-height:1;color:#94a3b8;" title="${name} ${v.toFixed(2)}">${_fmtRR(v)}</span>`;
     const rrBarHtml = _rrBarW != null
-      ? `<div style="display:flex;flex-direction:column;align-items:stretch;gap:4px;">
-           ${_rrPosPctHtml}
-           <div style="font-size:8px;line-height:1;color:#94a3b8;text-align:left;" title="LRR ${_lrrNum.toFixed(2)}">${_fmtRR(_lrrNum)}</div>
-           <div class="rr-rb" title="Risk Range position: ${_rrBarW}% (LRR ${_lrrNum.toFixed(2)} – TRR ${_trrNum.toFixed(2)})"><div class="rr-rb-tick" style="left:${_rrBarW}%;"></div></div>
-           <div style="font-size:8px;line-height:1;color:#94a3b8;text-align:right;" title="TRR ${_trrNum.toFixed(2)}">${_fmtRR(_trrNum)}</div>
-           ${_rrAtPill}
+      ? `<div style="display:flex;flex-direction:column;align-items:stretch;gap:13px;">
+           <div style="display:flex;justify-content:center;align-items:center;gap:9px;white-space:nowrap;">${_rrSp && _rrSp.side === 'lrr' ? _rrAtPill : ''}${_rrPosPctHtml}${_rrSp && _rrSp.side === 'trr' ? _rrAtPill : ''}</div>
+           <div style="display:flex;align-items:center;gap:3px;">
+             ${_rrEnd(_lrrNum, 'LRR')}
+             <div class="rr-rb" style="flex:1 1 auto;min-width:24px;" title="Risk Range position: ${_rrBarW}% (LRR ${_lrrNum.toFixed(2)} – TRR ${_trrNum.toFixed(2)})"><div class="rr-rb-tick" style="left:${_rrBarW}%;"></div></div>
+             ${_rrEnd(_trrNum, 'TRR')}
+           </div>
          </div>`
       : '';
 
