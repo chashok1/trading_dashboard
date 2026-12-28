@@ -1575,6 +1575,18 @@ function _volSpikeChipHtml(r) {
   return `<div style="line-height:1.3;margin-top:1px;"><span style="font-size:8px;font-weight:700;padding:0 3px;border-radius:3px;background:${look[0]};color:${look[1]};white-space:nowrap;cursor:help;" title="${tip}">${look[2]}</span></div>`;
 }
 
+// 2026-12-28, user: IV against HV in words, in place of the bar chart and the history %. Same five labels, cut-offs (10% / 30%)
+// and colours (cheap green, rich red) as the rest of the app. An HV of 10% or less is rounding noise: no label.
+function _ivHvStatusHtml(r) {
+  const p = typeof _ivPremium === 'function' ? _ivPremium(r) : null;
+  if (p == null || (r.hv != null && Number(r.hv) * 100 <= 10)) return '';
+  const n = Math.round(Math.abs(p));
+  const [text, colour] = p <= -30 ? ['very cheap ' + n + '%', '#15803d'] : p <= -10 ? ['cheap ' + n + '%', '#16a34a']
+    : p >= 30 ? ['very rich ' + n + '%', '#b91c1c'] : p >= 10 ? ['rich ' + n + '%', '#dc2626'] : ['fair', '#64748b'];
+  const tip = 'IV is ' + n + '% ' + (p < 0 ? 'below' : 'above') + ' HV (expected swings against actual swings)';
+  return `<div style="font-size:8px;line-height:1.3;white-space:nowrap;font-weight:700;color:${colour};" title="${escapeHtml(tip)}">IV ${text}</div>`;
+}
+
 // TASK_142: amber "EDGE DATA <date>" header chip, shown only when
 // drv_rule_outcome (the table behind the Rules-edge pills) is stale per its
 // ref_freshness_contract row. Never hides the pills themselves — just marks
@@ -6010,20 +6022,15 @@ function _rowEl(r, ctx) {
         const ivpVal = r.iv_percentile != null ? Math.round(Number(r.iv_percentile)) : null;
         const hvVal  = r.hv != null ? Number(r.hv) * 100 : null;
         const ivVal  = r.imp_volatility != null ? Number(r.imp_volatility) * 100 : null;
-        const glyph  = window.ivGlyph ? window.ivGlyph(ivpVal, ivVal, hvVal, r.iv_to_hv_discount) : '';
         const ivpCol = window._ivpBarColor ? window._ivpBarColor(ivpVal) : '#7c3aed';
         const fmt = v => v != null ? Math.round(v) : '—';
-        const edgeTag = ivpVal != null ? _factorEdgeTag('IV percentile', _ivBucket(ivpVal), true) : '';
-        return glyph
-          + `<div style="font-size:8px;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums;">`
-          + `<span style="color:${ivpCol};font-weight:700;">${fmt(ivpVal)}</span>`
-          + `<span style="color:#cbd5e1;">/</span>`
-          + `<span style="color:#374151;">${fmt(hvVal)}</span>`
-          + `<span style="color:#cbd5e1;">/</span>`
-          + `<span style="color:#000;">${fmt(ivVal)}</span>`
+        return `<div style="font-size:8px;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums;">`
+          + `<span style="color:#374151;">HV:${fmt(hvVal)}</span>`
+          + `<span style="margin-left:5px;color:#000;">IV:${fmt(ivVal)}</span>`
+          + `<span style="margin-left:5px;color:${ivpCol};font-weight:700;">RK:${fmt(ivpVal)}</span>`     // 2026-12-28, user
           + `</div>`
           + _volSpikeChipHtml(r)
-          + (edgeTag ? `<div style="line-height:1.2;">${edgeTag}</div>` : '');
+          + _ivHvStatusHtml(r);
       })()}</td>
       <td data-col="macd" class="num" style="font-size:11px;font-weight:600;color:${_macdColor(r.a_macd_brr)}">${r.a_macd_brr != null ? Number(r.a_macd_brr).toFixed(2) : ''}${_macdCaret(r.a_macdh_d_brr)}</td>
       <td data-col="macdh" class="num" style="font-size:11px;font-weight:600;color:${_macdColor(r.a_macdh_d_brr)}">${r.a_macdh_d_brr != null ? Number(r.a_macdh_d_brr).toFixed(2) : ''}${_macdCaret(r.a_macdh_d_brr)}</td>
