@@ -1947,10 +1947,14 @@ function _isPrefSymbol(r) {
 // 2026-12-20: small marks beside the symbol: ★ Preferred buy (a Hedgeye list is bullish on it), 📌 pinned (your own list).
 function _listBadgesHtml(r, card) {   // 2026-12-26, user: beside the symbol everywhere; card = the larger Done / Focus card size
   const pref = _isPrefSymbol(r), mine = _isMySymbol(r);
-  if (!pref && !mine) return '';
+  // 2026-12-28, user: on none of the Hedgeye lists today (he_listed from the server; Top 5 / Macro Show from the row). Cash is not marked.
+  const noList = r.he_listed === false && !r.is_cash_like
+    && !_sourcesOf(r).some(s => ['TOP5', 'MACROSHOW'].includes(String(s.source || '').toUpperCase()) && String(s.action || '').toUpperCase() !== 'REMOVE');
+  if (!pref && !mine && !noList) return '';
   return '<span style="' + (card ? 'font-size:11px;margin-left:5px;' : 'font-size:9px;margin-left:2px;') + 'vertical-align:middle;line-height:1.1;white-space:nowrap;">'
     + (pref ? '<span title="Preferred buy: on your starred list (a Hedgeye list is bullish on it)" style="color:#b7791f;">&#9733;</span>' : '')
     + (mine ? '<span title="Pinned: on your own My list (stays until you remove it)">&#128204;</span>' : '')
+    + (noList ? riNoList('Not on any Hedgeye list today', card ? 14 : 12) : '')
     + '</span>';
 }
 // A buy that passes the shared tests but not the stricter ones (used by the sort priority).
@@ -3127,20 +3131,13 @@ function _pvvReason(row, fcSide) {
   const text = 'Price and volume: ' + (_PVV_LABEL[d] || d) + (info ? ' — ' + info.meaning : '');
   return { good: agrees && !_PVV_CAUTION.includes(d), text };
 }
-function _thumbReasons(row, fc) {
-  // a row with no call ("—") showed only the price-and-volume mark, so it gets only that thumb
-  const noCall = !fc.feasible || fc.confidence === 'none';
-  const sig = noCall ? { warn: [], buy: [] } : _signalReasons(row, fc.side);
-  const pvv = _pvvReason(row, fc.side);
-  if (pvv) (pvv.good ? sig.buy : sig.warn).push(pvv.text);
-  return sig;
-}
 // 2026-12-28, user: a reason for the call takes the call's own colour; a reason against it is red on a buy, green on a
 // sell. HOLD / no call keep green / red (read as for / against buying).
 function _againstColour(side) { return side === 'sell' ? _actColor('BM') : side === 'buy' ? _actColor('SA') : ''; }
 function _thumbPillsHtml(row, fc) {
   const called = fc.feasible && fc.confidence !== 'none' && (fc.side === 'buy' || fc.side === 'sell');
-  return riReasons(_thumbReasons(row, fc), called ? _actColor(fc.code) : '', called ? _againstColour(fc.side) : '');   // web/row_icons.js
+  return riReasons(reasonItems(row, called ? fc.side : ''),       // the same list as the Watch box (web/done_glance.js)
+                   called ? _actColor(fc.code) : '', called ? _againstColour(fc.side) : '');
 }
 
 // 2026-12-23, user: three price-against-volume checks, each its own line when volume is at least 10% higher or lower and price

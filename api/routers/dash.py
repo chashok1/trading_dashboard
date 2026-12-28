@@ -1501,6 +1501,16 @@ def get_actionable(
         _cash_like = set(_cs.execute(text(
             "SELECT symbol FROM ref_symbol_theme WHERE theme = 'Cash/short FI'")).scalars())
 
+    # 2026-12-28, user: mark stocks on no Hedgeye list (any view counts). RR = Hedgeye's newest daily file only, because
+    # drv_source_standing's RR rows include the TOS-computed ranges. Top 5 / Macro Show are checked in the browser.
+    with session_scope() as _he:
+        _he_listed = set(_he.execute(text(
+            "SELECT tos_symbol FROM drv_source_standing WHERE on_list AND source_code <> 'RR' AND as_of_date = "
+            "(SELECT MAX(as_of_date) FROM drv_source_standing WHERE as_of_date <= :d)"), {"d": d}).scalars())
+        _he_listed |= set(_he.execute(text(
+            "SELECT tos_symbol FROM hist_rr WHERE snapshot_date = "
+            "(SELECT MAX(snapshot_date) FROM hist_rr WHERE snapshot_date <= :d)"), {"d": d}).scalars())
+
     # 2026-12-24, user: the Action popup's Signs line (higher lows / lower highs of the range, Trade / Trend crosses). Display only.
     try:
         with session_scope() as _sg:
@@ -1523,6 +1533,7 @@ def get_actionable(
         d_["signs"] = _signs.get(d_.get("tos_symbol"))
         d_["ex_div"] = _exdiv.get(d_.get("tos_symbol"))
         d_["is_cash_like"] = d_.get("tos_symbol") in _cash_like
+        d_["he_listed"] = d_.get("tos_symbol") in _he_listed
         _an = _sss_analyst.get(d_.get("tos_symbol"))
         d_["sss_analyst"] = _an[0] if _an else None
         d_["analyst_src"] = _an[1] if _an else None     # 'list' | 'call' | 'last' | 'est' (estimate)

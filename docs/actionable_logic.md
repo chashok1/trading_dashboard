@@ -1304,3 +1304,23 @@ Grey note in the Watch box (every call) and in the Action popup: price within 2%
 - Words stay: LOW CONF, "over max" on the card / popups, and what you did when it differed from the advice. The Done card and popups keep text (`_actionTagHtml(row, noOver, words)`).
 - Help page: `web/icon_help.html` (`/static/icon_help.html`), linked from the Actionable help under "Other markers". A new or changed icon needs its row there.
 - Display only: no call or amount changes.
+
+## 2026-12-28 -- one list of reasons for the grid icons and the Watch box
+`web/done_glance.js::reasonItems` (display only). Grid: one icon per item and side. Watch box: the same items as chips,
+against first, then for, in the grid's colours. Approved item by item:
+- Kept in both: near top of range; RSI (the RSI + 200-day + IV case is a hover note); 20/50/200-day (below any = against,
+  above all three = for, flips on a sell); IV below HV; falling band; Technical Sell Some; sell notes; lower high / higher
+  low 5+ days; price against the Trade / Trend lines (below either = against a buy, above both = for; a cross today is named); already bought this pullback; strong and still moving up; proven rules.
+- Merged: IV spike (not after a sharp drop) + HV spike; all volume signs + PVV; list drop / cut + SSS weight fell; area,
+  Bear sector, market volatility, yield curve.
+- Removed: MACD (column arrows stay), IV high / low (until retested), weak source and weak sector record, unproven rules.
+- Unchanged: earnings (own grid icon, box chip); 3-month high / low (grey, box only).
+- Added the opposite directions the same day: near bottom of range, higher low on a buy / lower high on a sell, weak and
+  still falling (mirror of strong), volume signs on sells too. Flipped on a sell like the rest.
+- Open: retest "up on very heavy volume" and "IV high" against past data.
+- `_signalReasons` still serves the other popup lists and scores; it was not changed.
+
+## 2026-12-28 -- "Not on any Hedgeye list" mark
+Beside the symbol (grid and Done / Focus card), display only. `he_listed` (`get_actionable`): on list in
+`drv_source_standing` (any source but RR, any view) or in the newest `hist_rr` file; Top 5 / Macro Show are read from the
+row's `source_actions`. Cash-like funds are not marked.

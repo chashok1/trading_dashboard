@@ -33,6 +33,15 @@ const _RI_MONO = {
   again: '<path d="M4.500 10A8 8 0 0 1 18.500 7M19 3V8H14M19.500 14A8 8 0 0 1 5.500 17M5 21V16H10"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="2.5"/>',
   weight: '<path fill="currentColor" fill-opacity=".18" stroke="none" d="M5 10H13L16 21H2Z"/><path d="M5 10H13L16 21H2Z"/><circle cx="9" cy="6.5" r="3"/><path d="M20 5V18M18 15.500 20 18 22.500 15.500"/>',
   note: '<path fill="currentColor" fill-opacity=".18" stroke="none" d="M5 3H15L19 7V21H5Z"/><path d="M5 3H15L19 7V21H5ZM15 3V7H19M9 14H15"/>',
+  avg: '<path stroke-dasharray="3 3" d="M2 12H22"/><path d="M3 7 8 10 12 6 16 15 21 18"/>',
+  ivlow: '<path d="M3 7C7 2 10 12 14 7S19 4 21 7M3 17H21"/><path d="M12 10V15M9.500 12.500 12 15 14.500 12.500"/>',
+  sellsome: '<circle cx="12" cy="12" r="9"/><path d="M7.500 12H16.500"/>',
+  run: '<path d="M3 5H9V10H15V15H21V20"/>',
+  trend: '<path d="M2 15H22M5 20 18 6M12 6H18V12"/>',
+  bottom: '<path fill="currentColor" fill-opacity=".18" stroke="none" d="M3 4H21V20H3Z"/><path d="M3 4H21M3 20H21"/><circle fill="currentColor" stroke="none" cx="12" cy="15.5" r="3"/><path d="M12 7V10"/>',
+  runup: '<path d="M3 20H9V15H15V10H21V5"/>',
+  weak: '<path d="M4 3 12 11 20 3M4 9 12 17 20 9"/>',
+  strong: '<path d="M4 15 12 7 20 15M4 21 12 13 20 21"/>',
 };
 const _riEsc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const _riSpan = (tip, inner, style) => '<span class="ri" title="' + _riEsc(tip) + '"' + (style ? ' style="' + style + '"' : '') + '>' + inner + '</span>';
@@ -42,6 +51,12 @@ const _riTail = (text, colour) => text ? '<span style="font-size:7px;font-weight
 function riDrawn(id, tip, size) { return _riSpan(tip, _riSvg(_RI_COLOUR[id], size || 14, size || 14, '0 0 24 24')); }
 function riEmoji(ch, tip, tail, colour) { return _riSpan(tip, '<span style="font-size:13px;vertical-align:middle;">' + ch + '</span>' + _riTail(tail, colour)); }
 function riBought(date, tip) { return _riSpan(tip, _riSvg(_RI_COLOUR.bought, 13, 13, '0 0 24 24', ' style="vertical-align:middle"') + _riTail(date, '#7c3aed')); }
+
+// A list with a line through it: the stock is on no Hedgeye list (2026-12-28, user).
+function riNoList(tip, size) {
+  return _riSpan(tip, _riSvg('<path d="M5 3H19V21H5ZM8 8H16M8 12H16M8 16H13" fill="none" stroke="#64748b" stroke-width="2"/><path d="M2 22 22 2" stroke="#dc2626" stroke-width="2.4"/>',
+    size, size, '0 0 24 24', ' style="vertical-align:middle"'));
+}
 
 // Source's past record: a ring filled to the percentage, coloured by tier.
 function riRing(pct, tip) {
@@ -66,30 +81,14 @@ function riStartMin(tip) {
   return _riOverCart('<path d="M0 8H3.500V12H0Z" fill="#16a34a" stroke="#166534" stroke-width=".8"/><path d="M4 4.500H7.500V12H4ZM8 1H11.500V12H8Z" fill="#fff" stroke="#166534" stroke-width=".8"/>', tip);
 }
 
-// One reason line (from _signalReasons) -> its icon. First match wins.
-const _RI_REASON = [
-  [/^Price and volume:|^PVV:/, 'pvv'], [/^Caution: price at TRR/, 'top'], [/^RSI overbought/, 'overbought'], [/^RSI oversold/, 'oversold'],
-  [/^Oversold \(/, 'deep'], [/^VLM:/, 'heavy'], [/^IV spiked/, 'spike'], [/not investable/, 'mktvol'], [/^Yield curve/, 'curve'],
-  [/^Sector .* is Bear/, 'bear'], [/^Winning source/, 'source'], [/^Sector .* historically/, 'sectorrec'],
-  [/^Rule .*proven positive|^Sell rule /, 'proven'], [/^Rule /, 'unproven'], [/^Already bought/, 'again'], [/^SSS weight fell/, 'weight'],
-  [/^Note: /, 'note'], [/ area /, 'wind'], [/Bollinger|band/i, 'band'],
-];
-// buy = reasons for the call, warn = reasons against; sup / opp = their colours. Same icon twice on one side = one icon, both lines in the hover.
-function riReasons(sig, sup, opp) {
+// Items come from reasonItems (web/done_glance.js): one icon per item, its lines in the hover. sup / opp = the colours.
+function riReasons(items, sup, opp) {
   let html = '';
-  for (const [list, colour, side] of [[sig.buy, sup || '#15803d', 'Supporting'], [sig.warn, opp || '#dc2626', 'Opposing']]) {
-    const byIcon = new Map();
-    for (const raw of list) {
-      const hit = _RI_REASON.find(([re]) => re.test(raw));
-      const id = hit ? hit[1] : 'note';
-      if (!byIcon.has(id)) byIcon.set(id, []);
-      byIcon.get(id).push(String(raw).replace(/^Price and volume:/, 'PVV:'));
-    }
-    for (const [id, lines] of byIcon) {
-      const tip = side + '\n' + lines.map(l => '\u2022 ' + l).join('\n');
-      const body = id === 'pvv' ? '<span style="font-size:9px;font-weight:600;">PVV</span>'
-        : _riSvg(_RI_MONO[id], 14, 14, '0 0 24 24', ' fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"');
-      html += _riSpan(tip, body, 'color:' + colour + ';');
+  for (const good of [true, false]) {
+    for (const it of items.filter(x => x.good === good)) {
+      const tip = (good ? 'Supporting' : 'Opposing') + '\n' + it.lines.map(l => '\u2022 ' + l).join('\n');
+      const body = _riSvg(_RI_MONO[it.id] || _RI_MONO.note, 14, 14, '0 0 24 24', ' fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"');
+      html += _riSpan(tip, body, 'color:' + (good ? sup || '#15803d' : opp || '#dc2626') + ';');
     }
   }
   return html;
