@@ -74,8 +74,8 @@ function reasonItems(row, side) {
   }
   const avgs = [[20, row.avg_20], [50, row.avg_50], [200, row.avg_200]].map(([d, v]) => [d, _glNum(v)]);
   const below = avgs.filter(([, v]) => px != null && v != null && px < v).map(([d]) => d);
-  if (below.length) mkt('avg', false, 'Below ' + below.join(' / ') + '-day');
-  else if (px != null && avgs.every(([, v]) => v != null && px >= v)) mkt('avg', true, 'Above 20 / 50 / 200-day');
+  if (below.length) mkt('avg', false, 'Below ' + (below.length > 1 ? below.slice(0, -1).join(', ') + ' and ' : '') + below[below.length - 1] + '-day');
+  else if (px != null && avgs.every(([, v]) => v != null && px >= v)) mkt('avg', true, 'Above 20, 50 and 200-day');
 
   if (!selling) {
     if (row.vs_iv_spiked && !row.vs_stress) mkt('spike', false, 'IV spike' + (row.vs_iv_spike_ago != null ? ' ' + row.vs_iv_spike_ago + 'd' : ''));
