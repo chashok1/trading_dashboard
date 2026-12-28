@@ -1059,12 +1059,14 @@
     :is(#rowActPop, #fcForm) .rap-head { min-height: 32px; line-height: 32px; white-space: nowrap; }
     :is(#rowActPop, #fcForm) .rap-head.tight { font-size: 13px; }
     :is(#rowActPop, #fcForm) .rap-n { display: inline-block; min-width: 3.4em; margin-left: 6px; text-align: right; font-variant-numeric: tabular-nums; }
-    :is(#rowActPop, #fcForm) .rap-nsh { min-width: 3.2em; }
+    :is(#rowActPop, #fcForm) .rap-nsh { min-width: 3.2em; margin-left: 15px; }
+    :is(#rowActPop, #fcForm) .rap-nsh + .rap-n { min-width: 3em; margin-left: 3px; }   /* 2026-12-28, user: amount close to the shares */
     :is(#rowActPop, #fcForm) .rap-nto { margin-left: 2px; }
     /* why the amount is $0: takes the reserved "Call asks" line */
     :is(#rowActPop, #fcForm) .rap-call .rap-why { font-size: 12px; line-height: 1.3; min-height: 1.3em; color: #475569; text-align: center; }
     :is(#rowActPop, #fcForm) .rap-why + #rapAsk:empty { display: none; }
     :is(#rowActPop, #fcForm) .rap-act { font-size: 24px; }
+    :is(#rowActPop, #fcForm) .rap-nto { font-size: 18px; font-weight: 800; }   /* 2026-12-28, user: same size as the held $ above */
     :is(#rowActPop, #fcForm) .rap-acct { font-size: 12px; font-weight: 600; color: #6b7280; }
     :is(#rowActPop, #fcForm) .rap-todo { font-size: 12px; font-weight: 700; color: #b45309; margin-top: 4px; line-height: 1.4; }
     :is(#rowActPop, #fcForm) .rap-todo:empty { display: none; }
@@ -1210,19 +1212,22 @@
     .focus-card .fc-btns { flex: 0 0 auto; }
     .focus-card .fc-x { position: absolute; top: 8px; right: 12px; border: none; background: none; font-size: 24px; line-height: 1; color: #78716c; cursor: pointer; }
     .focus-card .fc-sym    { font-size: 40px; font-weight: 900; letter-spacing: -1px; margin-bottom: 8px; }
-    /* card header: the symbol on its own line, then holding box | today's box sharing the whole row. Each box: the main number
-       large on the left, two small lines on the right. Everything fits the 380px card: do not widen the card. */
-    .focus-card .fc-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; width: 100%; box-sizing: border-box; padding: 0 4px; white-space: nowrap; }
-    .focus-card .fc-name { grid-column: 1 / -1; font-size: 26px; line-height: 1; }
-    .focus-card .fc-box  { display: grid; grid-template-columns: max-content max-content; column-gap: 6px; align-content: center; align-items: center; justify-content: space-between; padding: 6px 8px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; }
-    .focus-card .fc-big  { grid-area: 1 / 1 / 3 / 2; font-size: 22px; font-weight: 800; letter-spacing: -.5px; line-height: 1; color: #1f2937; }
-    .focus-card .fc-top, .focus-card .fc-bot { grid-column: 2; justify-self: end; font-size: 11px; line-height: 1.3; letter-spacing: 0; }
-    .focus-card .fc-top  { grid-row: 1; font-weight: 600; color: #000; }
-    .focus-card .fc-bot  { grid-row: 2; font-weight: 500; color: #64748b; }
+    /* card header: the symbol on its own line, then one box: today's P/L, price and change | account and shares | held $ large
+       small (2026-12-28, user). Everything fits the 380px card: do not widen the card. */
+    .focus-card .fc-head { display: flex; flex-direction: column; gap: 8px; width: 100%; box-sizing: border-box; padding: 0 4px; white-space: nowrap; }
+    .focus-card .fc-name { font-size: 26px; line-height: 1; }
+    .focus-card .fc-box  { display: flex; align-items: center; gap: 16px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .focus-card .fc-big  { font-size: 18px; font-weight: 800; letter-spacing: -.5px; line-height: 1; color: #1f2937; }
+    .focus-card .fc-col  { display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; line-height: 1.3; letter-spacing: 0; }
+    .focus-card .fc-col.left { align-items: flex-start; }
+    .focus-card .fc-col.mid  { flex-direction: row; gap: 16px; margin-left: auto; }
+    .focus-card .fc-box .fc-big { justify-self: end; }
+    .focus-card .fc-top  { font-weight: 600; color: #000; }
+    .focus-card .fc-bot  { font-weight: 500; color: #64748b; }
     .focus-card .fc-head.tight { gap: 4px; padding: 0 4px; letter-spacing: 0; }
     .focus-card .fc-head.tight .fc-name { font-size: 20px; }
-    .focus-card .fc-head.tight .fc-big  { font-size: 19px; }
-    .focus-card .fc-head.tight .fc-box  { padding: 4px; column-gap: 4px; }
+    .focus-card .fc-head.tight .fc-big  { font-size: 18px; }
+    .focus-card .fc-head.tight .fc-box  { padding: 4px; gap: 4px; }
     /* 2026-12-15: long-term note and watch buttons on the Focus card; their popovers must sit above the overlay (z-index 900) */
     .focus-card .fc-notes { flex: 0 0 auto; display: flex; gap: 8px; justify-content: center; margin: 6px 0; }
     .fc-note-btn { padding: 4px 12px; border: 1px solid #cbd5e1; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; background: #fff; color: #475569; }
@@ -1949,7 +1954,7 @@
   <script src="/static/done_glance.js?v=20261225g"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
   <script src="/static/watch_alerts.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261227g"></script>
+  <script src="/static/actionable.js?v=20261228g"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261226u" defer></script>

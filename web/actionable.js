@@ -7048,10 +7048,6 @@ function _drawCardTrades(el, row, account, data) {
   draw(false);
 }
 
-function _focusHeadBox(cls, big, bigAttr, top, bottom) {
-  return '<span class="fc-box ' + cls + '"><span class="fc-big"' + bigAttr + '>' + big + '</span>'
-    + '<span class="fc-top">' + top + '</span><span class="fc-bot">' + bottom + '</span></span>';
-}
 function _renderFocusHead(r, account) {
   const el = $('fcSym'); if (!el) return;
   const hb = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0 && (!account || h.name === account));
@@ -7061,17 +7057,20 @@ function _renderFocusHead(r, account) {
   const sz = (r.account_sizes || []).find(z => z.name === account);
   const held = _heldNowUsd(account ? (sz && sz.held != null ? Number(sz.held) : hb.reduce((n, h) => n + (Number(h.amt) || 0), 0)) : r.current_position_dollar, r.tos_symbol, account);
   const has = qtyNow > 0 || held > 0;
-  const holding = _focusHeadBox('fc-hold', has ? _planUsd(held) : '', '', escapeHtml(account || ''),
-    (has ? Math.round(qtyNow).toLocaleString() + ' sh' : '') + _doneMark(r.tos_symbol, account));
   const pl = qty > 0 && r.net_chng != null ? qty * Number(r.net_chng) : NaN;
   const a = Math.abs(pl);
   const plTxt = isFinite(pl) ? (pl < 0 ? '-' : '+') + '$' + (a >= 1000 ? Math.round(a).toLocaleString() : a.toFixed(2)) : '';
   const plAttr = isFinite(pl) ? ' style="color:' + (pl >= 0 ? '#15803d' : '#b91c1c') + '" title="&#8226; Today\u2019s P/L on this holding"' : '';
   const pc = r.pct_change == null ? null : Number(r.pct_change);
-  const day = _focusHeadBox('fc-day', plTxt, plAttr, px > 0 ? 'Stk ' + fmtUsd(px) : '',
-    pc == null || !isFinite(pc) ? '' : '<span style="font-weight:700;color:' + (pc > 0 ? '#15803d' : pc < 0 ? '#b91c1c' : '#64748b') + '">'
-      + (pc > 0 ? '+' : '') + pc.toFixed(2) + '%</span>');                        // 2026-12-23, user: the day's change in green / red
-  el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + _listBadgesHtml(r, true) + '</span>' + holding + day + '</span>';
+  const pctTxt = pc == null || !isFinite(pc) ? '' : '<span style="font-weight:700;color:' + (pc > 0 ? '#15803d' : pc < 0 ? '#b91c1c' : '#64748b') + '">'
+    + (pc > 0 ? '+' : '') + pc.toFixed(2) + '%</span>';                           // 2026-12-23, user: the day's change in green / red
+  // 2026-12-28, user: holding and today in one box, today's figures in small font
+  const box = '<span class="fc-box"><span class="fc-col left"><span class="fc-bot">'
+    + (px > 0 ? 'Stk ' + fmtUsd(px) + ' ' : '') + pctTxt + ' <b' + plAttr + '>' + plTxt + '</b></span></span>'
+    + '<span class="fc-col mid"><span class="fc-top">' + escapeHtml(account || '') + '</span><span class="fc-bot">'
+    + (has ? Math.round(qtyNow).toLocaleString() + ' sh' : '') + _doneMark(r.tos_symbol, account) + '</span></span>'
+    + '<span class="fc-big">' + (has ? _planUsd(held) : '') + '</span></span>';
+  el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + _listBadgesHtml(r, true) + '</span>' + box + '</span>';
   const head = el.firstElementChild;
   if (Array.from(head.querySelectorAll('.fc-box')).some(b => b.scrollWidth > b.clientWidth)) head.classList.add('tight');   // a number past the fixed box: smaller, same card
 }
