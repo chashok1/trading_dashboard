@@ -6277,6 +6277,13 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     if (!(a > 0)) return '';                                              // the header already shows what is held
     return '→ ' + _planUsd(side === 'BUY' ? hd + a : Math.max(0, hd - a));      // 2026-12-22, user: only the total after the trade
   };
+  // 2026-12-28, user: the shares left in this account after the trade, small, before the amount left
+  const leftSh = (acct, side, n) => {
+    n = Number(n);
+    if (!acct || !(n > 0)) return '';
+    const q = Math.round(heldQty(acct)), left = side === 'BUY' ? q + n : Math.max(0, q - n);
+    return '<small class="rap-left">' + Math.round(left).toLocaleString() + ' sh</small>';
+  };
   // 2026-12-16, user: what Skip and Snooze do, on hover
   const SKIP_TIP = '• Skip: not today, but keep it in sight\n• Recorded as skipped; dimmed, stays in the grid\n• Drops out of Focus\n• Until the next day\'s data, or sooner if the call changes\n• Applies to the chosen account only';
   const SNZ_TIP = '• Hide: removed from the grid and Focus\n• "Show hidden" brings it back into view\n• Comes back early if the call changes\n• Applies to the chosen account only';
@@ -6344,17 +6351,27 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
       const n = Number(sharesBox.value), sh = match ? (n > 0 ? n.toLocaleString() + ' sh' : '') : shTxt(asks, acct, fc.side.toUpperCase());
       amtEl.innerHTML = callNums(sh, match ? typed : asks);
     }
-    if (afterEl) afterEl.innerHTML = total ? '\u00a0\u2192<span class="rap-n rap-nto">' + total.slice(2) + '</span>' : '';
+    if (afterEl) afterEl.innerHTML = total ? '\u00a0\u2192 ' + leftSh(acct, side, sharesBox.value) + '<span class="rap-n rap-nto">' + total.slice(2) + '</span>' : '';
     // 2026-12-24, user: the call line always takes one line; a long one gets smaller instead of wrapping
     const hd = afterEl && afterEl.parentElement;
     if (hd) { hd.classList.remove('tight'); if (hd.scrollWidth > hd.clientWidth) hd.classList.add('tight'); }
+    requestAnimationFrame(_alignFocusAmts);
     if (!askEl) return;
+    // 2026-12-28, user: another action than the call's: the call is struck through and yours takes its own colour
+    const over = trading && !match && typed > 0, actEl = hd && hd.querySelector('.rap-act');
+    [actEl, ...(amtEl ? amtEl.querySelectorAll('.rap-n') : [])].forEach(el => { if (el) el.style.textDecoration = over ? 'line-through' : ''; });   // shares and amount too
     let ask = '';
     if (match && _planUsd(typed) !== _planUsd(asks)) {
       const f = fill(actSel.value, acct);
       ask = 'Call asks ' + _planUsd(asks) + (f.limit && _planUsd(f.amt) === _planUsd(typed) ? '; ' + f.limit : '');
-    } else if (trading && !match && typed > 0) {
-      ask = (ACTS.find(o => o[0] === actSel.value) || ['', ''])[1] + ' ' + _planUsd(typed) + ' ' + afterLine(acct, side, typed);
+    } else if (over) {
+      const n = Number(sharesBox.value), after = afterLine(acct, side, typed);
+      const mine = { CBUY: 'BM', BTX: 'BM', BU: 'BM', BHU: 'BS', CSELL: 'SS', TTX: 'SS', TTU: 'SS', TTH: 'SS', SU: 'SS', SHU: 'SS' }[actSel.value] || actSel.value;
+      askEl.innerHTML = '<span><b style="font-size:15px;color:' + _actColor(mine) + '">' + escapeHtml((ACTS.find(o => o[0] === actSel.value) || ['', ''])[1]) + '</b>' + escapeHtml(' ' + (n > 0 ? n.toLocaleString() + ' sh ' : '') + _planUsd(typed)) + '</span>'
+        // the total after the trade looks and lines up like the call line's (2026-12-28, user)
+        + (after ? '<span class="rap-res">\u00a0\u2192 ' + leftSh(acct, side, n) + '<span class="rap-n rap-nto">' + escapeHtml(after.slice(2)) + '</span></span>' : '');
+      requestAnimationFrame(_alignFocusAmts);
+      return;
     }
     askEl.textContent = ask;
   };
@@ -7048,6 +7065,24 @@ function _drawCardTrades(el, row, account, data) {
   draw(false);
 }
 
+// 2026-12-28, user: on the Focus card the shares and amount after the trade sit right under the holding's. Run after either
+// line is drawn: both amounts get the wider one's width, then the action line's result moves to the holding's right edge.
+function _alignFocusAmts() {
+  const lines = Array.from(document.querySelectorAll('#fcForm #rapAfter, #fcForm #rapAsk'));
+  const big = document.querySelector('#fcSym .fc-big');
+  const tos = lines.map(el => el.querySelector('.rap-nto'));
+  lines.forEach(el => { el.style.position = 'relative'; el.style.left = ''; });
+  if (!big || !big.textContent) return;
+  big.style.minWidth = '';
+  tos.forEach(t => { if (t) t.style.minWidth = ''; });
+  const w = Math.ceil(Math.max(...[big, ...tos.filter(Boolean)].map(el => el.getBoundingClientRect().width))) + 'px';
+  big.style.minWidth = w;
+  lines.forEach((el, i) => {
+    if (!tos[i]) return;
+    tos[i].style.minWidth = w;
+    el.style.left = (big.getBoundingClientRect().right - tos[i].getBoundingClientRect().right) + 'px';
+  });
+}
 function _renderFocusHead(r, account) {
   const el = $('fcSym'); if (!el) return;
   const hb = (Array.isArray(r.held_by_account) ? r.held_by_account : []).filter(h => Number(h.qty) > 0 && (!account || h.name === account));
@@ -7073,6 +7108,7 @@ function _renderFocusHead(r, account) {
   el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + _listBadgesHtml(r, true) + '</span>' + box + '</span>';
   const head = el.firstElementChild;
   if (Array.from(head.querySelectorAll('.fc-box')).some(b => b.scrollWidth > b.clientWidth)) head.classList.add('tight');   // a number past the fixed box: smaller, same card
+  requestAnimationFrame(_alignFocusAmts);
 }
 
 function _renderFocusCard() {

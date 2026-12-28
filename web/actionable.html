@@ -1059,9 +1059,10 @@
     :is(#rowActPop, #fcForm) .rap-head { min-height: 32px; line-height: 32px; white-space: nowrap; }
     :is(#rowActPop, #fcForm) .rap-head.tight { font-size: 13px; }
     :is(#rowActPop, #fcForm) .rap-n { display: inline-block; min-width: 3.4em; margin-left: 6px; text-align: right; font-variant-numeric: tabular-nums; }
-    :is(#rowActPop, #fcForm) .rap-nsh { min-width: 3.2em; margin-left: 15px; }
+    :is(#rowActPop, #fcForm) .rap-nsh { min-width: 3.2em; margin-left: 2px; }
     :is(#rowActPop, #fcForm) .rap-nsh + .rap-n { min-width: 3em; margin-left: 3px; }   /* 2026-12-28, user: amount close to the shares */
-    :is(#rowActPop, #fcForm) .rap-nto { margin-left: 2px; }
+    :is(#rowActPop, #fcForm) .rap-nto { margin-left: 0; min-width: 0; }
+    :is(#rowActPop, #fcForm) .rap-left { font-size: 11px; font-weight: 500; color: #64748b; margin-right: 2px; }   /* shares left after the trade */
     /* why the amount is $0: takes the reserved "Call asks" line */
     :is(#rowActPop, #fcForm) .rap-call .rap-why { font-size: 12px; line-height: 1.3; min-height: 1.3em; color: #475569; text-align: center; }
     :is(#rowActPop, #fcForm) .rap-why + #rapAsk:empty { display: none; }
@@ -1216,12 +1217,18 @@
        small (2026-12-28, user). Everything fits the 380px card: do not widen the card. */
     .focus-card .fc-head { display: flex; flex-direction: column; gap: 8px; width: 100%; box-sizing: border-box; padding: 0 4px; white-space: nowrap; }
     .focus-card .fc-name { font-size: 26px; line-height: 1; }
-    .focus-card .fc-box  { display: flex; align-items: center; gap: 16px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .focus-card .fc-box  { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; }
     .focus-card .fc-big  { font-size: 18px; font-weight: 800; letter-spacing: -.5px; line-height: 1; color: #1f2937; }
     .focus-card .fc-col  { display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; line-height: 1.3; letter-spacing: 0; }
     .focus-card .fc-col.left { align-items: flex-start; }
     .focus-card .fc-col.mid  { flex-direction: row; gap: 16px; margin-left: auto; }
     .focus-card .fc-box .fc-big { justify-self: end; }
+    /* 2026-12-28, user: holding and result after the trade in the same two columns: one amount width, right-aligned */
+    .focus-card .fc-box .fc-big, #fcForm .rap-call .rap-nto { text-align: right; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+    #fcForm .rap-head { display: flex; align-items: baseline; }
+    #fcForm #rapAfter { margin-left: auto; padding-left: 4px; }
+    #fcForm #rapAsk:has(.rap-res) { display: flex; align-items: baseline; justify-content: flex-end; }
+    #fcForm #rapAsk .rap-res { font-size: 15px; font-weight: 700; color: #1f2937; }
     .focus-card .fc-top  { font-weight: 600; color: #000; }
     .focus-card .fc-bot  { font-weight: 500; color: #64748b; }
     .focus-card .fc-head.tight { gap: 4px; padding: 0 4px; letter-spacing: 0; }
@@ -1954,7 +1961,7 @@
   <script src="/static/done_glance.js?v=20261225g"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
   <script src="/static/watch_alerts.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261228g"></script>
+  <script src="/static/actionable.js?v=20261228p"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261226u" defer></script>
