@@ -653,7 +653,7 @@ function finalCall(row) {
     } else {
       // Sources owns/buys (or held), Technical says buy — add.
       // Prefer BM (buy-more) if either lens calls for it strongly.
-      var buyCode = (srcIsAdd || !srcIsBuy) ? (rra === 'BM' ? 'BM' : 'BS')
+      var buyCode = !srcIsBuy ? (rra === 'BM' ? 'BM' : 'BS')
         : ((rra === 'BMN' || rra === 'ADD') ? 'BMN' : (rra === 'BS' ? 'BS' : 'BM'));
       fcDisp     = actionDisplay(buyCode);
       fcStrength = _FC_SCALE[buyCode] || _FC_SCALE['BS'];

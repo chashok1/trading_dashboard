@@ -274,7 +274,7 @@ def _compute_final_call(
         elif not is_held:
             # 2026-12-13, user: not held starts at the minimum, whatever the Technical step says.
             reason = "tech_buy_new_add" if src_is_add else "tech_buy_new"
-            if src_is_add or not src_is_buy:
+            if not src_is_buy:
                 signal_code = "BM" if rra == "BM" else "BS"
             else:
                 signal_code = {"BMN": "BMN", "ADD": "BMN", "BS": "BS"}.get(rra, "BM")
@@ -283,9 +283,10 @@ def _compute_final_call(
             confidence = "high"
         else:
             # 2026-12-13, user: a held stock follows the Technical step (To Min / Some / More); a source INCREASE no
-            # longer raises it to BUY MORE. ADD and HOLD sources are handled as before.
+            # longer raises it to BUY MORE. HOLD sources are handled as before.
+            # 2026-12-29, user (CASY): an ADD source follows the Technical step too -- BUY TO MIN is no longer raised to BUY SOME.
             reason = "tech_buy"
-            if src_is_add or not src_is_buy:
+            if not src_is_buy:
                 buy_code = "BM" if rra == "BM" else "BS"
             else:
                 buy_code = {"BMN": "BMN", "ADD": "BMN", "BS": "BS"}.get(rra, "BM")

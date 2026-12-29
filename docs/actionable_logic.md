@@ -1121,6 +1121,7 @@ Replaces the order in the 2026-11-29 table above (all accounts' actions, then Ne
 ## 2026-12-13 - Not held starts at Min, held goes up in steps (user)
 1. Not held anywhere: a confirmed buy is BUY TO MIN, whatever the Technical step says.
 2. Held, source INCREASE: the Final Call follows the Technical step (BUY TO MIN / BUY SOME / BUY MORE); INCREASE no longer raises it to BUY MORE. Held + ADD and held + HOLD are unchanged.
+   (2026-12-29, user: held + ADD now follows the Technical step too, so Technical BUY TO MIN shows as BUY TO MIN, not BUY SOME.)
 3. Technical rule 3f (still near LRR, above both lines, bands not falling) is Buy Some (was Buy To Min). Rule 3h stays Buy Min.
 4. Amounts: an account that does not hold the stock only fills to Min, whatever the code (`etl/account_sizing.py`).
 5. RTA bypass: BUY TO MIN if not held, BUY SOME if held. A reclaim buy caps BUY MORE at BUY SOME and leaves BUY TO MIN alone.

@@ -159,9 +159,9 @@ def test_held_increase_follows_the_technical_step():
     assert _compute_final_call("INCREASE", None, True, 5000, 1000, bypass_technical=True)["final_code"] == "BS"
 
 
-def test_held_add_is_unchanged():
-    assert _compute_final_call("ADD", "BMN", True, 5000, 1000)["final_code"] == "BS"
-    assert _compute_final_call("ADD", "BM", True, 5000, 1000)["final_code"] == "BM"
+def test_held_add_follows_the_technical_step():
+    for rr in ("BMN", "BS", "BM"):
+        assert _compute_final_call("ADD", rr, True, 5000, 1000)["final_code"] == rr
 
 
 def test_held_hold_source_is_unchanged():
