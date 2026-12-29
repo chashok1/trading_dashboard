@@ -395,6 +395,7 @@
     #actGrid th[data-col="pos"], #actGrid td[data-col="pos"],
     #actGrid th[data-col="amt"], #actGrid td[data-col="amt"],
     #actGrid th[data-col="chg"], #actGrid td[data-col="chg"] { text-align: center; }
+    #actGrid td[data-col="chg"] .chg-candle-row > div:nth-child(2) { width: 54px !important; }   /* 2026-12-29, user: narrower %CHG column */
     /* 2026-12-03, user: RR to MACDH centred. In RR the LRR / TRR prices stay at the ends of the bar. */
     #actGrid th[data-col="rr"], #actGrid td[data-col="rr"],
     #actGrid th[data-col="vlm"], #actGrid td[data-col="vlm"],
@@ -1707,8 +1708,8 @@
             <tr>
               <th data-col="bulk" style="width:42px;min-width:42px;white-space:nowrap;padding-left:1px;padding-right:1px;"><button type="button" class="sec-all-btn" data-secmode="expand" title="Expand all">&#8862;</button><button type="button" class="sec-all-btn" data-secmode="collapse" title="Collapse all">&#8863;</button><button type="button" class="sec-all-btn" data-secmode="actions" title="Actions only: open sells, buys and new adds; close the rest">&#9889;</button></th>
               <th data-col="h" style="width:18px;min-width:18px;" title="H = row is hidden by the default filter (hover cell for reason)">H</th>
-              <th data-col="chg" class="num sortable" data-key="pct_change" data-type="num" style="width:96px;min-width:96px;">%CHG</th>
-              <th data-col="sym" class="sortable" data-key="tos_symbol" data-type="str" style="width:60px;min-width:60px;">Symbol</th>
+              <th data-col="chg" class="num sortable" data-key="pct_change" data-type="num" style="width:82px;min-width:82px;">%CHG</th>
+              <th data-col="sym" class="sortable" data-key="tos_symbol" data-type="str" style="width:50px;min-width:50px;">Symbol</th>
               <th data-col="action" class="sortable" data-key="_fc_strength" data-type="num" data-filter-key="final_code" data-filter-type="str" title="Final Call: reconciled action with confidence badge (drives ranking + default Act)" style="width:120px;min-width:120px;">ACTION</th>
               <th data-col="amt" class="num sortable" data-key="_amt" data-type="num" data-label="Held/Act$" title="Top: the suggested amount for this account, level with the Action button. Below: $ you hold, then this stock's Min / Max / Unit. Amounts are blank until an account applies, because they depend on the account. Hover a cell for what every call would buy or sell." style="width:134px;min-width:134px;">Held/Act$</th>
               <th data-col="apl" data-label="Room" title="What remains (plan less held) in the asset class (or cash) and sector, and up to this stock's own maximum. Bold = what limits the buy. Without an active Builder plan: this stock's own Max." style="width:140px;min-width:140px;text-align:center;">Room</th>
