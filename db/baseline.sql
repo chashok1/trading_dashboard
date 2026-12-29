@@ -10017,3 +10017,17 @@ CREATE TABLE IF NOT EXISTS hist_ex_dividend (
     loaded_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (tos_symbol, ex_date)
 );
+
+-- 2026-12-28, user: the morning's futures low holds the dial all day; a missing morning reading is shown, not passed.
+ALTER TABLE cache_futures_quote ADD COLUMN IF NOT EXISTS am_date DATE;
+ALTER TABLE cache_futures_quote ADD COLUMN IF NOT EXISTS am_low_pct NUMERIC;
+INSERT INTO ref_settings (setting_name, setting_value, description) VALUES
+    ('rd_futures_am_down_pct', '0.5', 'Risk Dial futures_down: any index future this far down before the open holds the dial at Caution all day.')
+ON CONFLICT (setting_name) DO NOTHING;
+INSERT INTO ref_risk_gauge (gauge_key, label, weight, is_active, category, notes) VALUES
+    ('futures_missing', 'No morning futures reading', 0, TRUE, 'trend', 'holds the dial at Caution; takes no points')
+ON CONFLICT (gauge_key) DO NOTHING;
+UPDATE ref_risk_gauge SET help = E'The market fell before the open, or is well down now.\n- Fires when: any index future was down 0.5 percent or more before the open (stays on all day), or any of the three is down 1 percent or more right now.\n- Why it matters: it describes the day so far; it does not predict the rest of it.',
+  how_helps = 'Keeps new trades smaller for the day.' WHERE gauge_key = 'futures_down';
+UPDATE ref_risk_gauge SET help = E'The morning futures were not read today.\n- Fires when: it is a trading day, 8 AM or later, and no pre-open futures price was saved.\n- Why it matters: a weak morning could be missed, so the dial does not say Clear.',
+  how_helps = 'Check the futures yourself before buying.' WHERE gauge_key = 'futures_missing';

@@ -1729,13 +1729,24 @@ def futures_state(session: Session, as_of_date: date, now_et: Optional[datetime]
     if not rows:
         return None
     down = session.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = 'rd_futures_down_pct'")).scalar()
+    # 2026-12-28, user: this morning's worst pre-open futures price holds all day; a trading day with no morning
+    # reading (from 8:00) is flagged instead of passing as fine.
+    am = [(r.name, float(r.am_low_pct)) for r in session.execute(text(
+        "SELECT name, am_low_pct FROM cache_futures_quote WHERE am_date = :t AND am_low_pct IS NOT NULL "
+        "ORDER BY am_low_pct"), {"t": now_et.date()})]
+    am_down = session.execute(text("SELECT setting_value FROM ref_settings WHERE setting_name = 'rd_futures_am_down_pct'")).scalar()
     return {"kind": kind, "items": [(r[0], r[1]) for r in rows], "levels": {r[0]: r[2] for r in rows},
-            "fresh": max(r[3] for r in rows) <= MARKET_MAX_AGE_MIN, "down_pct": float(down or 1.0)}
+            "fresh": max(r[3] for r in rows) <= MARKET_MAX_AGE_MIN, "down_pct": float(down or 1.0),
+            "am": am, "am_down_pct": float(am_down or 0.5),
+            "am_missing": is_trading_day(now_et.date()) and now_et.hour >= 8 and not am}
 
 
 def _g_futures_down(ctx):
     """2026-12-04, user: the market (before 9:30: its futures) well down right now. Weight 0; holds the dial at Caution (CAUTION_CAP_GAUGES)."""
     f = ctx.get("futures")
+    morning = [(n, p) for n, p in (f or {}).get("am", []) if p <= -f["am_down_pct"]]
+    if morning:     # 2026-12-28: stays on for the rest of the day, whatever the market does later
+        return True, round(morning[0][1], 2), "futures were down this morning: " + ", ".join(f"{n} {p:+.1f}%" for n, p in morning)
     if f is None or not f["fresh"]:
         return None, None, "no current futures or index price"
     worst = min(p for _n, p in f["items"])
@@ -1745,6 +1756,18 @@ def _g_futures_down(ctx):
 
 
 GAUGES.append(("futures_down", _g_futures_down))
+
+
+def _g_futures_missing(ctx):
+    """2026-12-28, user: a trading day with no morning futures reading must not read Clear. Weight 0; holds Caution."""
+    f = ctx.get("futures")
+    if f is None:
+        return None, None, "latest date only"
+    missing = bool(f.get("am_missing"))
+    return missing, None, "no futures reading for this morning" if missing else "morning futures were read"
+
+
+GAUGES.append(("futures_missing", _g_futures_missing))
 
 def window_gauge(view: Optional[dict]) -> tuple:
     """2026-12-05, user: the market-window box says "Be very careful". view = etl.market_window.day_view() result."""
@@ -1876,7 +1899,7 @@ def _g_nowhere_to_hide(ctx):
 GAUGES.append(("nowhere_to_hide", _g_nowhere_to_hide))
 
 # While one of these is on, the dial reads no better than Caution (79 is the top of that band).
-CAUTION_CAP_GAUGES = {"spx_below_20d", "futures_down", "very_careful_day", "gamma_flow_danger", "nowhere_to_hide"}
+CAUTION_CAP_GAUGES = {"spx_below_20d", "futures_down", "very_careful_day", "gamma_flow_danger", "nowhere_to_hide", "futures_missing"}
 CAUTION_CAP = 79
 # The stronger hold (also listed above so it shows with the other holds): no better than Defensive (54 = top of that band).
 DEFENSIVE_CAP_GAUGES = {"gamma_flow_danger"}

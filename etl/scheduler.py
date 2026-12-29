@@ -1268,6 +1268,27 @@ def maybe_run_perf_base_fetch() -> None:
 # 2026-11-21, user-directed: a fourth fetch at 8:05 PM ET, just after Yahoo's after-hours session closes, for the final after-hours price.
 _EXT_QUOTE_SLOTS = [((8, 0), (9, 30)), ((9, 0), (9, 30)), ((9, 15), (9, 30)), ((17, 0), (20, 0)), ((20, 5), (22, 0))]   # (start, last time it may still run)
 _ext_quote_done_today: set = set()
+_am_futures_tried_at = None
+
+
+def maybe_catch_up_morning_futures() -> None:
+    """2026-12-28, user: a scheduler started after the 8:00 / 9:00 / 9:15 fetches still reads this morning's futures
+    (the 5-minute bars go back far enough). Retries every 30 minutes while there is no reading."""
+    global _am_futures_tried_at
+    now_et = _yahoo_fetch_et_now()
+    if not is_trading_day(now_et.date()) or (now_et.hour, now_et.minute) < (8, 0):
+        return
+    if _am_futures_tried_at and (now_et - _am_futures_tried_at).total_seconds() < 1800:
+        return
+    from etl.db import session_scope
+    from sqlalchemy import text
+    with session_scope() as s:
+        if s.execute(text("SELECT 1 FROM cache_futures_quote WHERE am_date = :t AND am_low_pct IS NOT NULL"),
+                     {"t": now_et.date()}).first():
+            return
+    _am_futures_tried_at = now_et
+    from etl.yahoo_fetch import refresh_futures_and_dial
+    log.info("scheduler: reading this morning's futures: %s", refresh_futures_and_dial())
 
 
 def maybe_run_ext_quote_refresh() -> None:
@@ -1754,6 +1775,14 @@ def main() -> int:
                 except Exception:
                     try:
                         log.exception("maybe_run_perf_base_fetch failed (continuing)")
+                    except Exception:
+                        pass
+            if tick % 60 == 0:
+                try:
+                    maybe_catch_up_morning_futures()
+                except Exception:
+                    try:
+                        log.exception("maybe_catch_up_morning_futures failed (continuing)")
                     except Exception:
                         pass
             if tick % 60 == 0:

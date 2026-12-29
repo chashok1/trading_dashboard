@@ -11,6 +11,13 @@ Good signs are a separate list that never changes the score: `docs/positives_log
 - The box's calculation still runs: it feeds `very_careful_day`, the daily record and the locked morning record.
 - `db/seeds_risk_gauge_z_review.sql` re-applies the reviewed points after every `init_db` (the cockpit seed resets them).
 
+## 2026-12-28: morning futures
+- `futures_down` also fires when any index future was **0.5% or more** down before the open (setting
+  `rd_futures_am_down_pct`; `cache_futures_quote.am_date / am_low_pct`, from the prior day's 5 PM to 9:30). It stays on all day.
+- New `futures_missing`: trading day, 8 AM or later, no morning reading. Holds Caution, so a blind dial never reads Clear.
+- The scheduler catches the reading up after a late start (`maybe_catch_up_morning_futures`, retries every 30 minutes).
+- The 0.5% line has not been tested against past data.
+
 ## Rules changed with the user
 - **Gamma:** full points below a throttle of -15, half from -15 to -5 or with SPX below the flip line, warning only from -5 to 0.
   The full points still count in the total (`max_weight`). With Bearish fund flows the two steps take 2 and 3 points
@@ -77,7 +84,8 @@ warnings separate good from bad periods less well than before; the hold rules ca
 | Dealer gamma in neutral zone (`gamma_neutral`) | 0 | Dealer Gamma Throttle is between 0 and 2. |
 | Economic events ahead (`econ_events`) | 0 | an event type picked in the E.IND gear (Fed meeting, CPI, jobs, ...) falls within 5 days (setting rd_events_days). |
 | ETF Pro net short (`etf_net_short`) | 0 | ETF Pro longs minus shorts is zero or less. |
-| Futures or market down (`futures_down`) | 0 | any of the three is down 1% or more (price no older than 6 hours). |
+| Futures or market down (`futures_down`) | 0 | any future was 0.5% or more down before the open, or any of the three is down 1% or more now. |
+| No morning futures reading (`futures_missing`) | 0 | a trading day, 8 AM or later, with no pre-open futures price. |
 | Gold vol elevated (`gold_vol_elevated`) | 0 | The gold volatility index (GVZ) is above 32. |
 | Growth signals breaking the Quad (`quad_growth_break`) | 0 | The Quad is 1 or 2 and the market growth meter is at or below -20 for 2 days. |
 | Lists disagree with Quad playbook (`lists_quad_conflict`) | 0 | 4 or more themes conflict with the Quad playbook. On screen it names the calendar month's Quad ("this month's Quad N playbook"). |

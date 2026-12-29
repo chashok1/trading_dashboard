@@ -309,27 +309,35 @@ def _spx_cap_note(gauges: list, risk_label: Optional[str]) -> tuple:
         parts.insert(0, ("All sectors down, defensives too", f"Wait and watch, don't buy. {holds} while it lasts."))
     if "very_careful_day" in on:
         parts.append(("Be very careful day", f"{holds} today."))
+    # 2026-12-28: the morning fall and a missing morning reading are always named, ahead of the milder holds
+    down = on.get("futures_down", "")
+    if down.startswith("futures were down"):
+        parts.insert(0, ("Futures were down this morning", f"{down.split(': ', 1)[1]}. {holds} today."))
+    if "futures_missing" in on:
+        parts.insert(0, ("No futures reading this morning", f"The morning can't be checked. {holds}."))
     if not parts:
-        name = f"{on['futures_down'].split()[0].capitalize()} sharply down"
+        name = f"{down.split()[0].capitalize()} sharply down"
         parts.append((name, f"{holds} while they are." if name.startswith("Futures") else f"{holds} while it is."))
     title, note = parts[0]
     if len(parts) > 1:
         note += f" Also: {parts[1][0]}."
-    return title, note, sorted(on, key=["nowhere_to_hide", "gamma_flow_danger", "spx_below_20d", "very_careful_day", "futures_down"].index)
+    return title, note, sorted(on, key=["futures_missing", "nowhere_to_hide", "gamma_flow_danger", "spx_below_20d", "very_careful_day", "futures_down"].index)
 
 
 def _live_window_gauge(s, d, gauges: list) -> Optional[dict]:
     """On the latest data date the "Be very careful", gamma x fund-flow and VIX-today gauges follow TODAY, even before the
     next load re-derives the dial. Updates them in `gauges` and returns the recomputed budget; None on older dates."""
     from etl.derive import get_anchor_date
-    from etl.derive_risk_dial import (_g_gamma_flow_danger, _g_nowhere_to_hide, _g_vix_falling_fast,
+    from etl.derive_risk_dial import (_g_futures_down, _g_futures_missing, futures_state,
+                                      _g_gamma_flow_danger, _g_nowhere_to_hide, _g_vix_falling_fast,
                                       _g_vix_rising_today, compute_budget, load_sectors_live, load_vix_live,
                                       load_window_view, window_gauge)
     if d < (get_anchor_date(s) or d):
         return None
     view = load_window_view(s, d)
-    ctx = {"window_view": view, "vix_live": load_vix_live(s, d), "sectors_live": load_sectors_live(s, d)}
-    live = {"very_careful_day": lambda: window_gauge(view), "gamma_flow_danger": lambda: _g_gamma_flow_danger(ctx),
+    ctx = {"window_view": view, "vix_live": load_vix_live(s, d), "sectors_live": load_sectors_live(s, d), "futures": futures_state(s, d)}
+    live = {"futures_down": lambda: _g_futures_down(ctx), "futures_missing": lambda: _g_futures_missing(ctx),
+            "very_careful_day": lambda: window_gauge(view), "gamma_flow_danger": lambda: _g_gamma_flow_danger(ctx),
             "nowhere_to_hide": lambda: _g_nowhere_to_hide(ctx),
             "vix_falling_fast": lambda: _g_vix_falling_fast(ctx),
             "vix_rising_today": lambda: _g_vix_rising_today(ctx)}

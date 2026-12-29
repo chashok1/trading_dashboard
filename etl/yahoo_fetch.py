@@ -1334,18 +1334,25 @@ def fetch_futures_quotes() -> dict:
                 prior = [float(v) for t, v in days[yt]["Close"].dropna().items() if t.date() < last_ts.date()]
                 if not prior:
                     continue
+                # 2026-12-28, user: the worst price before today's open (from the prior day's 5 PM), kept for the whole day
+                lows = bars[yt]["Low"].dropna()
+                low_idx = lows.index.tz_convert("America/New_York") if lows.index.tz is not None else lows.index
+                day = last_ts.date()
+                before = [float(v) for t, v in zip(low_idx, lows)
+                          if (t.date() == day and (t.hour, t.minute) < (9, 30)) or (t.date() < day and t.hour >= 17)]
                 rows.append(dict(s=sym, n=name, px=last, prev=prior[-1], pct=(last / prior[-1] - 1) * 100,
-                                 qt=last_ts.to_pydatetime(), fa=datetime.now(timezone.utc)))
+                                 qt=last_ts.to_pydatetime(), fa=datetime.now(timezone.utc), ad=day,
+                                 am=(min(before) / prior[-1] - 1) * 100 if before else None))
             except Exception as ex:
                 logger.warning("Futures parse error %s: %s", yt, ex)
         if rows:
             with session_scope() as s:
                 s.execute(text("""
-                    INSERT INTO cache_futures_quote (tos_symbol, name, last_price, prev_close, pct_change, quote_time, fetched_at)
-                    VALUES (:s, :n, :px, :prev, :pct, :qt, :fa)
+                    INSERT INTO cache_futures_quote (tos_symbol, name, last_price, prev_close, pct_change, quote_time, fetched_at, am_date, am_low_pct)
+                    VALUES (:s, :n, :px, :prev, :pct, :qt, :fa, :ad, :am)
                     ON CONFLICT (tos_symbol) DO UPDATE SET name=EXCLUDED.name, last_price=EXCLUDED.last_price,
                         prev_close=EXCLUDED.prev_close, pct_change=EXCLUDED.pct_change, quote_time=EXCLUDED.quote_time,
-                        fetched_at=EXCLUDED.fetched_at
+                        fetched_at=EXCLUDED.fetched_at, am_date=EXCLUDED.am_date, am_low_pct=EXCLUDED.am_low_pct
                 """), rows)
         return {"ok": len(rows), "errors": len(FUTURES) - len(rows)}
     except Exception as ex:
