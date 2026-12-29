@@ -1493,6 +1493,12 @@ svg.rr-candle {
 .act-badge.act-buy-weak-tint    { background: var(--act-buy-weak-bg);    color: var(--act-buy-weak);    border: 1px solid var(--act-buy-weak); }
 .act-badge.act-neutral-tint     { background: var(--act-neutral-bg);     color: var(--act-neutral);     border: 1px solid #d1d5db; }
 
+/* 2026-12-29, user: the grid's button in the Action popup header, sized like the pill it replaced */
+.act-badge.act-badge-sm.actpop-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 100px; height: 20px; padding: 0; line-height: 1; font-size: 12px; border-radius: 999px; }
+
+.act-badge.act-badge-sm.actpop-btn.wc-final { width: 88px; height: 18px; font-size: 10px; }
+
 /* Smaller variant for dense lists (Rules / edge column, other-source pills) */
 .act-badge-sm {
   font-size: 9px;

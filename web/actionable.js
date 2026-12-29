@@ -3272,7 +3272,6 @@ function _finalCallHtml(row) {
       + (_thumbsNone ? '<div class="pills-line" style="text-align:center;">' + _thumbsNone + '</div>' : '')   // one line: the cell stacks its children
       + (row.ex_div ? '<div class="pills-line" style="text-align:center;margin-top:2px;">' + _exDivPill(row).trim() + '</div>' : '');
   }
-  var text = fc.label || actionText(fc);  // plain-English label (e.g. "SELL ALL")
   // TASK_118: low_confidence — sell evidence comes only from rules with a
   // proven-negative historical edge (v_unproven_sell_rules). Annotation only;
   // consolidated_action / final_code are unchanged server-side. 2026-08-15:
@@ -3294,11 +3293,6 @@ function _finalCallHtml(row) {
   // (cheap, still correct) in case a future feature wants them again.
   // LT-conflict icon below still uses this badge slot.
   var badgeHtml = '';
-  // Color via actions.js token (act-*-fill gives solid fill + white text, matching Portfolio Action column)
-  var fcDisp = actionDisplay(fc.code || (fc.side === 'sell' ? 'SA' : fc.side === 'buy' ? 'BS' : 'HOLD'));
-  // low_confidence rows render muted/outline (-tint) instead of the solid -fill
-  // so a shaky sell doesn't headline with the same visual weight as a real one.
-  var colorCls = (fcDisp.colorCls || 'act-neutral') + (isLowConf ? '-tint' : '-fill');
   // 2026-08-15: LT conflict — a SELL-side Final Call on a symbol with an
   // active conviction HOLD note, OR a BUY-side Final Call on a symbol with
   // an active conviction AVOID note ("don't buy" — mirrors HOLD the other
@@ -3337,14 +3331,6 @@ function _finalCallHtml(row) {
     var _tbIc = riTechBuy('Technical sees a buy, but your lists say hold.\n• Technical: ' + String(row.rr_action || '') + '\n• Click the badge for why');
     badgeHtml = badgeHtml ? badgeHtml + ' ' + _tbIc : _tbIc;
   }
-  // SA (SELL ALL) / BS (BUY SOME) match the HEDGEYE panel's red/green exactly (2026-10-26, user: BM and BS
-  // colors swapped -- BM now takes the standard green); weaker tiers (SS/STM/SO/SW, BMN/BW) and neutral keep the standard palette.
-  var hedgeyeStyle = isLowConf ? 'opacity:0.8;'
-                    : fcDisp.code === 'SA' ? 'background:#e5484d;'
-                    : fcDisp.code === 'BM' ? 'background:#2f9e2f;'
-                    : fcDisp.code === 'BS' ? 'background:#1d9e75;'
-                    : '';
-  if (ltConflict) hedgeyeStyle += 'box-shadow:0 0 0 3px ' + (ltAvoid ? '#b45309' : '#7c3aed') + ';';
   // 2026-12-26, user: LOW CONF sits beside the badge, small; the zero-width holder keeps the badge exactly where it was.
   var lowConfSide = isLowConf
     ? '<span style="display:inline-block;position:relative;width:0;vertical-align:middle;"><span style="position:absolute;left:6px;top:-7px;font-size:7px;line-height:7px;font-weight:700;color:#b45309;text-align:left;cursor:help;" title="Sell evidence comes only from unproven rules or sources with no measured edge (SSS/RR/ETF) — cross-check before acting">LOW<br>CONF</span></span>' : '';
@@ -3364,8 +3350,7 @@ function _finalCallHtml(row) {
   // attribute -- user: "instead of repeating what I see for action (SELL
   // SOME) it should say how it got there." See _buildActionPopHtml().
   var badgeLine = '<div style="text-align:center;white-space:nowrap;">'
-    + '<span class="act-badge act-badge-sm ' + colorCls + '" style="' + hedgeyeStyle + ';cursor:help;" '
-    + 'data-actionpop="' + escapeHtml(row.tos_symbol) + '">' + escapeHtml(text) + '</span>' + lowConfSide
+    + _actBtnHtml(row, '', ' data-actionpop="' + escapeHtml(row.tos_symbol) + '"', 'cursor:help;') + lowConfSide
     + '</div>';
   // 2026-09-03, user: "Sell Overage ... should be one of the input[s]
   // like Sources, Technicals, Macro ... should not drive the main
@@ -6208,6 +6193,9 @@ function _cardActedHtml(row, acct) {
 }
 
 // 2026-12-17, user: one card for the grid's Done button and Focus; this fills the card's fields.
+const RAP_ARROW = '<span class="rap-arrow"><svg width="13" height="10" viewBox="0 0 13 10" aria-hidden="true"><path d="M1 5h10M7.5 1.5 11 5 7.5 8.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>';   // drawn, so it centres the same in every font
+// 2026-12-29, user: "201sh" with no gap, in the same width as "201 sh" (.rap-tight pads both ends) so nothing else moves.
+function _tightSh(t) { return t ? '<span class="rap-tight">' + t.replace(' sh', 'sh') + '</span>' : ''; }
 function _openRowActPopup(sym, rowAcct, onDone, host) {
   const row = state.allRows.find(r => r.tos_symbol === sym);
   if (!row) return;
@@ -6247,12 +6235,12 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const name = !fc.feasible || fc.confidence === 'none' ? '—' : (fc.label || actionText(fc));
     // 2026-12-15, user: only the action is coloured; amount and shares stay plain.
     // 2026-12-16, user: the call on its own line, bigger ("BUY SOME 10 sh $2K"); Held and then Min / Max / Unit under it.
-    let head = '<b class="rap-act" style="color:' + _rowActColor(row) + '">' + escapeHtml(name) + '</b>', tail = '';
+    let head = name === '\u2014' ? '<b class="rap-act">\u2014</b>' : _actBtnHtml(row, 'rap-act'), tail = '';
     if (a && a.computed !== false) {
       if (trading) {
         const amt = _acctTradeAmt(a, fc.side);
         const sh = shTxt(amt, acct, fc.side.toUpperCase());
-        head += '<span id="rapCallAmt">' + callNums(sh, amt) + '</span>';
+        head += '<span id="rapCallAmt">' + callNums(_tightSh(sh), amt) + '</span>';
         if (!amt) tail = '<div class="rap-why">' + escapeHtml(_zeroWhy(a, fc.side)) + '</div>';     // the reason on its own line
       }
     }
@@ -6378,7 +6366,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     n = Number(n);
     if (!acct || !(n > 0)) return '';
     const q = Math.round(heldQty(acct)), left = side === 'BUY' ? q + n : Math.max(0, q - n);
-    return '<small class="rap-left">' + Math.round(left).toLocaleString() + ' sh</small>';
+    return '<small class="rap-left">' + _tightSh(Math.round(left).toLocaleString() + ' sh') + '</small>';
   };
   // 2026-12-16, user: what Skip and Snooze do, on hover
   const SKIP_TIP = '• Skip: not today, but keep it in sight\n• Recorded as skipped; dimmed, stays in the grid\n• Drops out of Focus\n• Until the next day\'s data, or sooner if the call changes\n• Applies to the chosen account only';
@@ -6445,9 +6433,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const amtEl = $('rapCallAmt'), afterEl = $('rapAfter'), askEl = $('rapAsk');
     if (amtEl && asks > 0) {
       const n = Number(sharesBox.value), sh = match ? (n > 0 ? n.toLocaleString() + ' sh' : '') : shTxt(asks, acct, fc.side.toUpperCase());
-      amtEl.innerHTML = callNums(sh, match ? typed : asks);
+      amtEl.innerHTML = callNums(_tightSh(sh), match ? typed : asks);
     }
-    if (afterEl) afterEl.innerHTML = total ? '\u00a0\u2192 ' + leftSh(acct, side, sharesBox.value) + '<span class="rap-n rap-nto">' + total.slice(2) + '</span>' : '';
+    if (afterEl) afterEl.innerHTML = total ? RAP_ARROW + leftSh(acct, side, sharesBox.value) + '<span class="rap-n rap-nto">' + total.slice(2) + '</span>' : '';
     // 2026-12-24, user: the call line always takes one line; a long one gets smaller instead of wrapping
     const hd = afterEl && afterEl.parentElement;
     if (hd) { hd.classList.remove('tight'); if (hd.scrollWidth > hd.clientWidth) hd.classList.add('tight'); }
@@ -6463,9 +6451,9 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     } else if (over) {
       const n = Number(sharesBox.value), after = afterLine(acct, side, typed);
       const mine = { CBUY: 'BM', BTX: 'BM', BU: 'BM', BHU: 'BS', CSELL: 'SS', TTX: 'SS', TTU: 'SS', TTH: 'SS', SU: 'SS', SHU: 'SS' }[actSel.value] || actSel.value;
-      askEl.innerHTML = '<span><b style="font-size:15px;color:' + _actColor(mine) + '">' + escapeHtml((ACTS.find(o => o[0] === actSel.value) || ['', ''])[1]) + '</b>' + escapeHtml(' ' + (n > 0 ? n.toLocaleString() + ' sh ' : '') + _planUsd(typed)) + '</span>'
+      askEl.innerHTML = '<span><b style="font-size:15px;color:' + _actColor(mine) + '">' + escapeHtml((ACTS.find(o => o[0] === actSel.value) || ['', ''])[1]) + '</b>' + ' ' + (n > 0 ? _tightSh(n.toLocaleString() + ' sh') + ' ' : '') + escapeHtml(_planUsd(typed)) + '</span>'
         // the total after the trade looks and lines up like the call line's (2026-12-28, user)
-        + (after ? '<span class="rap-res">\u00a0\u2192 ' + leftSh(acct, side, n) + '<span class="rap-n rap-nto">' + escapeHtml(after.slice(2)) + '</span></span>' : '');
+        + (after ? '<span class="rap-res">' + RAP_ARROW + leftSh(acct, side, n) + '<span class="rap-n rap-nto">' + escapeHtml(after.slice(2)) + '</span></span>' : '');
       requestAnimationFrame(_alignFocusAmts);
       return;
     }
@@ -7168,6 +7156,8 @@ function _alignFocusAmts() {
   const big = document.querySelector('#fcSym .fc-big');
   const tos = lines.map(el => el.querySelector('.rap-nto'));
   lines.forEach(el => { el.style.position = 'relative'; el.style.left = ''; });
+  const head = document.querySelector('#fcForm .rap-head');
+  if (head) head.style.marginRight = '';
   if (!big || !big.textContent) return;
   big.style.minWidth = '';
   tos.forEach(t => { if (t) t.style.minWidth = ''; });
@@ -7176,8 +7166,18 @@ function _alignFocusAmts() {
   lines.forEach((el, i) => {
     if (!tos[i]) return;
     tos[i].style.minWidth = w;
-    el.style.left = (big.getBoundingClientRect().right - tos[i].getBoundingClientRect().right) + 'px';
+    const off = big.getBoundingClientRect().right - tos[i].getBoundingClientRect().right;
+    // 2026-12-29: the call line spreads its parts evenly, so its right end is moved instead (the wrapper has no box of its own there)
+    if (head && getComputedStyle(el).display === 'contents') head.style.marginRight = (-off) + 'px';
+    else el.style.left = off + 'px';
   });
+  // 2026-12-29, user: the holding's shares sit over the shares after the trade; the account name moves left with them
+  const mid = document.querySelector('#fcSym .fc-col.mid');
+  if (!mid) return;
+  mid.style.marginRight = '';
+  const top = mid.querySelector('.rap-tight'), bottom = document.querySelector('#fcForm #rapAfter .rap-left .rap-tight')
+    || document.querySelector('#fcForm #rapAsk .rap-left .rap-tight');
+  if (top && bottom) mid.style.marginRight = Math.max(0, top.getBoundingClientRect().right - bottom.getBoundingClientRect().right) + 'px';
 }
 function _renderFocusHead(r, account) {
   const el = $('fcSym'); if (!el) return;
@@ -7199,7 +7199,7 @@ function _renderFocusHead(r, account) {
   const box = '<span class="fc-box"><span class="fc-col left"><span class="fc-bot">'
     + (px > 0 ? 'Stk ' + fmtUsd(px) + ' ' : '') + pctTxt + ' <b' + plAttr + '>' + plTxt + '</b></span></span>'
     + '<span class="fc-col mid"><span class="fc-top">' + escapeHtml(account || '') + '</span><span class="fc-bot">'
-    + (has ? Math.round(qtyNow).toLocaleString() + ' sh' : '') + _doneMark(r.tos_symbol, account) + '</span></span>'
+    + (has ? _tightSh(Math.round(qtyNow).toLocaleString() + ' sh') : '') + _doneMark(r.tos_symbol, account) + '</span></span>'
     + '<span class="fc-big">' + (has ? _planUsd(held) : '') + '</span></span>';
   el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + _listBadgesHtml(r, true) + '</span>' + box + '</span>';
   const head = el.firstElementChild;

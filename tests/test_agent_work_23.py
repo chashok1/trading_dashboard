@@ -184,7 +184,9 @@ class TestActBadgeCallSites:
     def test_act_badge_in_final_call_html(self):
         """_finalCallHtml() must use act-badge for the Final Call pill."""
         fc_body = _func_body(self.src, "_finalCallHtml")
-        assert "act-badge" in fc_body, (
+        # 2026-12-29: the pill is drawn by the helper the popups share (web/actionable_pops.js).
+        pops = (Path(__file__).resolve().parents[1] / "web" / "actionable_pops.js").read_text(encoding="utf-8")
+        assert "_actBtnHtml(" in fc_body and "act-badge" in _func_body(pops, "_actBtnHtml"), (
             "_finalCallHtml() must render the Final Call pill with .act-badge"
         )
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Actionable Stocks — Trading Dashboard</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/styles.css?v=20261218a">
+  <link rel="stylesheet" href="/static/styles.css?v=20261229z">
   <link rel="stylesheet" href="/static/actionable_pops.css?v=20261224d">
   <!-- Chart.js CDN tag REMOVED (2026-09-01) -- was loaded solely for the
        Portfolio Mix panel's pie charts (web/portfolio_mix.js), gone along
@@ -1066,7 +1066,13 @@
     /* why the amount is $0: takes the reserved "Call asks" line */
     :is(#rowActPop, #fcForm) .rap-call .rap-why { font-size: 12px; line-height: 1.3; min-height: 1.3em; color: #475569; text-align: center; }
     :is(#rowActPop, #fcForm) .rap-why + #rapAsk:empty { display: none; }
-    :is(#rowActPop, #fcForm) .rap-act { font-size: 24px; }
+    /* 2026-12-29, user: the grid's button, one fixed size for every stock, round ends, text centred */
+    :is(#rowActPop, #fcForm) .rap-head .rap-act { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+      width: 112px; height: 24px; padding: 0; line-height: 1; font-size: 13px; border-radius: 999px; vertical-align: middle; position: relative; top: 2px; }   /* 2px: measured, puts its words level with the numbers */
+    :is(#rowActPop, #fcForm) .rap-arrow { display: inline-flex; vertical-align: middle; position: relative; top: -1px; margin: 0 4px; }
+    :is(#rowActPop, #fcForm, #fcSym) .rap-tight { padding: 0 .137em; }   /* half a space each side */
+    /* 2026-12-29, user: everything on the call line (words, button, icons) is centred on one middle line */
+    :is(#rowActPop, #fcForm) .rap-head :is(.rap-n, .rap-nto, .rap-left, svg, img) { vertical-align: middle; }
     :is(#rowActPop, #fcForm) .rap-nto { font-size: 18px; font-weight: 800; }   /* 2026-12-28, user: same size as the held $ above */
     :is(#rowActPop, #fcForm) .rap-acct { font-size: 12px; font-weight: 600; color: #6b7280; }
     :is(#rowActPop, #fcForm) .rap-todo { font-size: 12px; font-weight: 700; color: #b45309; margin-top: 4px; line-height: 1.4; }
@@ -1214,13 +1220,19 @@
     .focus-card .fc-big  { font-size: 18px; font-weight: 800; letter-spacing: -.5px; line-height: 1; color: #1f2937; }
     .focus-card .fc-col  { display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; line-height: 1.3; letter-spacing: 0; }
     .focus-card .fc-col.left { align-items: flex-start; }
-    .focus-card .fc-col.mid  { flex-direction: row; gap: 16px; margin-left: auto; }
+    .focus-card .fc-col.left .fc-bot > * { margin-left: 6px; }   /* 2026-12-29, user: more room between price, day % and P/L */
+    .focus-card .fc-col.mid  { flex-direction: row; align-items: center; gap: 16px; margin-left: auto; }
     .focus-card .fc-box .fc-big { justify-self: end; }
     /* 2026-12-28, user: holding and result after the trade in the same two columns: one amount width, right-aligned */
     .focus-card .fc-box .fc-big, #fcForm .rap-call .rap-nto { text-align: right; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
-    #fcForm .rap-head { display: flex; align-items: baseline; }
+    #fcForm .rap-head { display: flex; align-items: center; }
     #fcForm #rapAfter { margin-left: auto; padding-left: 4px; }
-    #fcForm #rapAsk:has(.rap-res) { display: flex; align-items: baseline; justify-content: flex-end; }
+    /* 2026-12-29, user: the same space between the button, shares, amount, arrow and the result */
+    #fcForm .rap-head:has(.rap-nto) { justify-content: space-between; column-gap: 4px; }
+    #fcForm .rap-head:has(.rap-nto) > #rapCallAmt, #fcForm .rap-head:has(.rap-nto) > #rapAfter { display: contents; }
+    #fcForm .rap-head:has(.rap-nto) :is(.rap-n, .rap-left, .rap-arrow) { margin: 0; min-width: 0; }
+    #fcForm .rap-head .rap-arrow { top: 1px; }   /* level with the middle of the figures */
+    #fcForm #rapAsk:has(.rap-res) { display: flex; align-items: center; justify-content: flex-end; }
     #fcForm #rapAsk .rap-res { font-size: 15px; font-weight: 700; color: #1f2937; }
     .focus-card .fc-top  { font-weight: 600; color: #000; }
     .focus-card .fc-bot  { font-weight: 500; color: #64748b; }
@@ -1954,13 +1966,13 @@
        web/index.html, which now has every one of those panels. -->
   <script src="/static/technical_graphs.js?v=20261127a"></script>
   <script src="/static/row_icons.js?v=20261229a"></script>
-  <script src="/static/actionable_pops.js?v=20261229t"></script>
+  <script src="/static/actionable_pops.js?v=20261229z"></script>
   <script src="/static/actionable_layout.js?v=20261229q"></script>
   <script src="/static/position_bars.js?v=20261226a"></script>
   <script src="/static/done_glance.js?v=20261229a"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
   <script src="/static/watch_alerts.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261229s"></script>
+  <script src="/static/actionable.js?v=20261229zd"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261226u" defer></script>

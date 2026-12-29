@@ -290,6 +290,18 @@ function _actWordCss(word, tint) {
   const code = _ACT_WORDS[String(word || '').trim().toUpperCase()];
   return code ? 'color:' + _actColor(code) + ';' + (tint ? 'background:' + _actColor(code) + '1f;border-color:' + _actColor(code) + ';' : '') : '';
 }
+// 2026-12-29, user: the call is drawn as the grid's own button everywhere (grid, Action popup, Focus card, Done popup).
+function _actBtnHtml(row, extraCls, attrs, style) {
+  const fc = finalCall(row);
+  const low = (!!row.low_confidence && fc.side === 'sell') || (!!row.reclaim_buy && fc.side === 'buy');
+  const disp = actionDisplay(fc.code || (fc.side === 'sell' ? 'SA' : fc.side === 'buy' ? 'BS' : 'HOLD'));
+  let css = low ? 'opacity:0.8;' : ({ SA: 'background:#e5484d;', BM: 'background:#2f9e2f;', BS: 'background:#1d9e75;' })[disp.code] || '';
+  const avoid = row.conviction_direction === 'AVOID';
+  if (row.conviction_hold && row.conviction_direction !== 'PIPELINE' && fc.side === (avoid ? 'buy' : 'sell'))
+    css += 'box-shadow:0 0 0 3px ' + (avoid ? '#b45309' : '#7c3aed') + ';';     // goes against your long-term note
+  return '<span class="act-badge act-badge-sm ' + (disp.colorCls || 'act-neutral') + (low ? '-tint' : '-fill') + (extraCls ? ' ' + extraCls : '')
+    + '" style="' + css + (style || '') + '"' + (attrs || '') + '>' + escapeHtml(fc.label || actionText(fc) || '\u2014') + '</span>';
+}
 function _actSpan(html, color) { return `<span style="color:${color};font-weight:700;">${html}</span>`; }
 // Why one account's suggested amount is 0 (a = its row.account_sizes entry, or null).
 function _zeroWhy(a, side) {
@@ -2649,12 +2661,16 @@ function _actpopSummaryLineHtml(row, c) {
   const techHtml = rraUpper
     ? `<span class="wc-chip ${cls(techSide)}${techTag === 'drove it' ? ' drove' : ''}" style="${_actWordCss(techLbl, true)}" title="${tip('Technical ' + techLbl + (techTag ? ' (' + techTag + ')' : ''), [])}">${escapeHtml(techLbl)} ${arrow(techSide)}${opp(techTag)}</span>`
     : '<span class="wc-chip na" title="Technical has no signal">no signal</span>';
-  const fcCls = c.side === 'buy' ? 'ok' : c.side === 'sell' ? 'no' : 'na';
+  // 2026-12-29, user: the line ends in the same button as the popup header, a little smaller
+  const verdict = c.verdict || 'HOLD';
+  const finalHtml = String(finalCall(row).label || '').toUpperCase() === verdict.toUpperCase()
+    ? _actBtnHtml(row, 'actpop-btn wc-final')
+    : `<span class="act-badge act-badge-sm actpop-btn wc-final" style="color:#fff;background:${_actColor(_ACT_WORDS[verdict.toUpperCase()])};">${escapeHtml(verdict)}</span>`;
   // aligned = the Final Call's side is backed by a source lean and by Technical, with nothing against it and no stop in the way
   const aligned = !stopGate && (side === 'buy' || side === 'sell') && techSide === side && nFor > 0 && nAgainst === 0;
   const html = `<div class="wc-sum"><span class="wc-sum-k">Sources</span>${srcHtml}${counts}`
     + `<span class="wc-sum-op">+</span><span class="wc-sum-k">Technical</span>${techHtml}`
-    + `<span class="wc-sum-op">→</span><span class="wc-chip final ${fcCls}" style="${_actWordCss(c.verdict, true)}">${escapeHtml(c.verdict || 'HOLD')}</span></div>`;
+    + `<span class="wc-sum-op">→</span>${finalHtml}</div>`;
   return { html, aligned };
 }
 
@@ -2972,12 +2988,10 @@ function _buildActionPopHtmlV2(row) {
   // (its original place, same 22px height) so nothing below it moves.
   const _pillWord = fc.label || actionText(fc) || '—';
   const _pill = `<span style="${_actWordCss(_pillWord, true)}" class="actpop-call ${callCls}">${escapeHtml(_pillWord)}</span>`;
-  // 2026-10-23, user: the header pill must be the same size as the one below. In the header it is a flex item that inherits the symbol line's 22px line-height (so it was taller); line-height:normal makes it the same height as the inline one.
-  const _pillHdr = _pill.replace('<span style="', '<span style="line-height:normal;');
   // 2026-10-29, user: the top header row (symbol + action + company + close) now sits BELOW the price chart.
   const _hdrRow = `<div class="actpop-symline" style="position:absolute;left:0;right:0;top:-7px;z-index:1;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:800;color:#0f172a;height:18px;line-height:18px;"><div style="display:flex;align-items:center;min-width:0;"><span style="color:${_symOutlookColor(row)}">${escapeHtml(sym)}</span>`
     // 2026-10-23, user: the action pill sits between the symbol and the company name
-    + `<span style="margin-left:10px;display:inline-flex;align-items:center;">${_pillHdr}</span>`
+    + `<span style="margin-left:10px;display:inline-flex;align-items:center;">${_actBtnHtml(row, 'actpop-btn')}</span>`
     // 2026-10-22, user: symbol always shown; company name bigger, in the outlook colour (falls back to the display name when it differs from the symbol)
     + ((row.company_name || (row.rr_name && row.rr_name !== sym))
         ? `<span style="margin-left:10px;font-size:11px;font-weight:400;color:${_symOutlookColor(row)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(row.company_name || row.rr_name)}">${escapeHtml(row.company_name || row.rr_name)}</span>` : '')
