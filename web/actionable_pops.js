@@ -2848,16 +2848,23 @@ function _actpopWhyCardHtml(row) {
     + (c.notes || []).map(n => `<div class="wc-line wc-warnline">${escapeHtml(n)}</div>`).join('')
     // 2026-11-30, user: past buy signals that no longer show -- listed here only (no warning marker, never scored).
     + (c.past_buys || []).map(n => `<div class="wc-line"><span class="wc-dash">&ndash;</span> ${escapeHtml(n)}</div>`).join('');
+  // 2026-12-29, user: a buy call on a stock you do not own that is not listed as a new buy says why, same words as the hand mark.
+  let blocked = '';
+  if (typeof _notNewBuyReason === 'function' && /^(BM|BS|BMN)$/.test(String(row.final_code || '').toUpperCase())
+      && !ActLayout.ownedIn(row, _pickedAccountShort()).length) {
+    const why = _notNewBuyReason(row);
+    if (why) blocked = `<div class="wc-line wc-warnline"><b>Not a new buy:</b> ${escapeHtml(why)}</div>`;
+  }
   // the result sentence is the card header (colored by the verdict side)
   const sum = _actpopSummaryLineHtml(row, c);
   if (sum) {
     const why = (c.result && !sum.aligned) ? `<div class="wc-result">${escapeHtml(c.result)}</div>` : '';
-    return `<div class="wc-card">${sum.html}${why}${steps}${flip}</div>`;
+    return `<div class="wc-card">${sum.html}${blocked}${why}${steps}${flip}</div>`;
   }
   const head = c.result
     ? `<b>${escapeHtml(c.verdict || '')}</b> &mdash; ${escapeHtml(c.result)}`
     : `Why ${escapeHtml(c.verdict || 'this action')}`;
-  return `<div class="wc-card"><div class="wc-title wc-${escapeHtml(c.side || 'neutral')}">${head}</div>${steps}${flip}</div>`;
+  return `<div class="wc-card"><div class="wc-title wc-${escapeHtml(c.side || 'neutral')}">${head}</div>${blocked}${steps}${flip}</div>`;
 }
 
 // 2026-12-23, user: grid items the popup did not have (watch bell, "Today:" warning, Bollinger drift).

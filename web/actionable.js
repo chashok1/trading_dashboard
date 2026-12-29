@@ -1895,18 +1895,33 @@ function _isFixedIncome(r) {
 function _isTradeModeExcludedClass(r) {
   return r.is_macro_instrument === true || r.is_macro_instrument === 'true' || _isFixedIncome(r);
 }
-function _isTradeModeQualifyingBuyLoose(r) {
-  if (_isTradeModeExcludedClass(r)) return false;
+const _BUY_FAIL_WORDS = { SA: 'Sell All', STM: 'Sell To Min', SS: 'Sell Some', SO: 'Sell Over', BS: 'Buy Some', BM: 'Buy More', BMN: 'Buy To Min' };
+// The first buy test this stock fails, in plain words; '' when it passes them all.
+function _buyFailReason(r) {
+  if (r.is_macro_instrument === true || r.is_macro_instrument === 'true') return 'it is an index, futures or currency item';
+  if (_isFixedIncome(r)) return 'it is Fixed Income';
   const code = (r.final_code || '').toUpperCase();
   // 2026-10-22, user: BS (Buy Some) buys also qualify for Trade.
-  if (code !== 'BM' && code !== 'BMN' && code !== 'BS') return false;
-  if (!(r.fc_feasible === true || r.fc_feasible === 'true')) return false;
+  if (code !== 'BM' && code !== 'BMN' && code !== 'BS') return 'the call is ' + (_BUY_FAIL_WORDS[code] || 'Hold') + ', not a buy';
+  if (!(r.fc_feasible === true || r.fc_feasible === 'true')) return 'the call cannot be acted on';
   const src = (r.winning_source || '').toString().toUpperCase();
   const tech = (r.rr_action || '').toUpperCase();
-  if (_TECH_GATE_EXEMPT_SRC.indexOf(src) === -1 && _ENTRY_RIPE_TECH.indexOf(tech) === -1) return false;
+  if (_TECH_GATE_EXEMPT_SRC.indexOf(src) === -1 && _ENTRY_RIPE_TECH.indexOf(tech) === -1) {
+    return 'Technical does not show a buy' + (_BUY_FAIL_WORDS[tech] ? ' (it says ' + _BUY_FAIL_WORDS[tech] + ')' : '');
+  }
   const mv = (r.macro_value || '').toUpperCase();
-  if (!r.held_today && (mv === 'SA' || mv === 'STM')) return false;
-  return true;
+  if (!r.held_today && (mv === 'SA' || mv === 'STM')) return 'MACRO says ' + _BUY_FAIL_WORDS[mv];
+  return '';
+}
+function _isTradeModeQualifyingBuyLoose(r) {
+  return !_buyFailReason(r);
+}
+// Why a stock you do not own is not a new buy (the hand mark and the Action popup); '' when it is one.
+function _notNewBuyReason(r) {
+  const why = _buyFailReason(r);
+  if (why) return why;
+  if (String(r.tos_symbol || '').startsWith('/')) return 'it is a futures item';
+  return !_pickedAccountShort() && r.held_today ? 'it is already held' : '';
 }
 // Strict criteria -- now the Trade Mode button's ONLY buy gate (see comment
 // block above). Builds on the loose criteria above, plus 5 tightening passes.
@@ -5835,7 +5850,7 @@ function _rowEl(r, ctx) {
 
     const hitRateBadge = ctx && (ctx.section === 'act' || ctx.section === 'new') && !ctx.other ? _sourceHitRateBadge(r) : '';
     const otherHtml = ctx && ctx.other
-      ? '<div>' + riEmoji('✋', 'Not owned, and not a new buy yet.\n• Nobody holds it and it did not pass the New add tests') + '</div>'
+      ? '<div>' + riEmoji('✋', 'Not a new buy\n• Reason: ' + (_notNewBuyReason(r) || 'it did not pass the New add tests') + '\n• Nobody holds it') + '</div>'
       : '';
     const warn = ctx && ctx.warn;
     if (ctx && ctx.account) (r._todayWarn = r._todayWarn || {})[ctx.account] = warn || null;   // read by the Action popup
