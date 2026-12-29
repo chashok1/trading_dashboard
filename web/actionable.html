@@ -1191,9 +1191,9 @@
     .focus-backdrop.open { display: flex; }
     /* Two panels: Done card left, the stock's Action popup right; the popup drops below on a narrow window. */
     /* 2026-12-15, user: narrower Done card, and both panels sit towards the right side of the screen. */
-    .focus-backdrop { flex-wrap: wrap; gap: 16px; padding: 16px; overflow-y: auto; align-content: safe center; justify-content: flex-end; }
+    .focus-backdrop { flex-wrap: wrap; gap: 6px; padding: 16px 4px 16px 16px; overflow-y: auto; align-content: safe center; justify-content: flex-end; }
     .focus-backdrop .focus-card { flex: 0 0 auto; }
-    #sourcePop.focus-side { position: static; flex: 0 0 auto; width: 1684px; max-width: 100%; height: calc(100vh - 32px); box-sizing: border-box; overflow: auto; scrollbar-gutter: stable;   /* 2026-12-24, user: always the full height, whatever the stock */
+    #sourcePop.focus-side { position: static; flex: 0 0 auto; width: max-content; max-width: 100%; height: calc(100vh - 32px); box-sizing: border-box; overflow: auto; scrollbar-gutter: stable;   /* 2026-12-24, user: always the full height, whatever the stock */
       pointer-events: auto; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); text-align: left; }
     #sourcePop.focus-side [data-actpop-close] { display: none; }
     .focus-card {
@@ -1208,7 +1208,7 @@
     :is(#rowActPop, #fcForm) #rapKeepRow { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
     :is(#rowActPop, #fcForm) #rapKeepRow[hidden] { display: none; }
     :is(#rowActPop, #fcForm) #rapKeep { width: 84px; }
-    .focus-card .fc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+    .focus-card .fc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; margin-right: -8px; }   /* 2026-12-29, user: half the right-hand margin */
     .focus-card .fc-btns { flex: 0 0 auto; }
     .focus-card .fc-x { position: absolute; top: 8px; right: 12px; border: none; background: none; font-size: 24px; line-height: 1; color: #78716c; cursor: pointer; }
     .focus-card .fc-sym    { font-size: 40px; font-weight: 900; letter-spacing: -1px; margin-bottom: 8px; }
