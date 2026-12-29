@@ -6398,6 +6398,8 @@ ALTER TABLE cache_yahoo_quote ADD COLUMN IF NOT EXISTS detail_fetched_at TIMESTA
 ALTER TABLE cache_yahoo_quote ADD COLUMN IF NOT EXISTS quote_type TEXT;
 ALTER TABLE cache_yahoo_quote ADD COLUMN IF NOT EXISTS y_sector TEXT;
 ALTER TABLE cache_yahoo_quote ADD COLUMN IF NOT EXISTS y_industry TEXT;
+-- 2026-12-28: date of the newest daily bar Yahoo returned (etl/not_trading.py).
+ALTER TABLE cache_yahoo_quote ADD COLUMN IF NOT EXISTS last_trade_date DATE;
 
 INSERT INTO ref_settings (setting_name, setting_value)
 VALUES ('yahoo_fetch_interval_sec', '300')

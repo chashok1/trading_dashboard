@@ -1341,3 +1341,13 @@ Short sell notes in the box ("ETF drop 12/10, -3.2%"), the full sentence on hove
 
 ## 2026-12-28 -- amount icon in the Held / Act$ column (before "Act", else before the holding)
 One per row (`_amountIconHtml`): over max, else why the amount is zero, else HOLD hold-enough / maximum, else have-min / near-max.
+
+## Not trading (2026-12-28)
+
+A bought-out stock stays frozen at the deal price, which the chart rules read as a buy point. `etl/not_trading.py` marks a
+stock or ETF when **TOS** shows no volume in the last 3 TOSL loads, or **Yahoo**'s newest daily bar is older than the
+session of the fetch (`cache_yahoo_quote.last_trade_date`; today from noon ET, else the previous trading day).
+
+The Actionable API then returns it as NOT TRADING with no buy or sell signal or size (`GET /api/actionable`, response
+only; stored data, the daily brief email and the Builder are unchanged). The Dashboard's **Not trading** button
+(`web/not_trading.js`, `GET /api/dashboard/not-trading`) lists them for removal from TOS. Nothing is removed automatically.

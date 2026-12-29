@@ -290,7 +290,7 @@ def _fetch_and_store(tickers: list[tuple[str, str]]) -> dict:
 
     try:
         raw = yf.download(
-            ytickers, period="2d", interval="1d",
+            ytickers, period="5d", interval="1d",
             progress=False, auto_adjust=True, group_by="ticker",
         )
     except Exception as e:
@@ -306,7 +306,7 @@ def _fetch_and_store(tickers: list[tuple[str, str]]) -> dict:
             if closes is None or closes.empty:
                 rows.append(dict(tos_symbol=tos_symbol, y_ticker=y_ticker,
                                  open_price=None, high_price=None, low_price=None,
-                                 last_price=None, prev_close=None, volume=None,
+                                 last_price=None, prev_close=None, volume=None, last_trade_date=None,
                                  fetched_at=fetched_at, fetch_status="no_data"))
                 errors += 1
                 continue
@@ -326,13 +326,14 @@ def _fetch_and_store(tickers: list[tuple[str, str]]) -> dict:
                 last_price=last_price,
                 prev_close=prev_close,
                 volume=int(vols.iloc[-1]) if not vols.empty else None,
+                last_trade_date=closes.index[-1].date(),
                 fetched_at=fetched_at, fetch_status="ok",
             ))
         except Exception as ex:
             logger.warning("Yahoo parse error for %s: %s", y_ticker, ex)
             rows.append(dict(tos_symbol=tos_symbol, y_ticker=y_ticker,
                              open_price=None, high_price=None, low_price=None,
-                             last_price=None, prev_close=None, volume=None,
+                             last_price=None, prev_close=None, volume=None, last_trade_date=None,
                              fetched_at=fetched_at, fetch_status="error"))
             errors += 1
 
@@ -341,9 +342,9 @@ def _fetch_and_store(tickers: list[tuple[str, str]]) -> dict:
             s.execute(text("""
                 INSERT INTO cache_yahoo_quote
                     (tos_symbol, y_ticker, open_price, high_price, low_price,
-                     last_price, prev_close, volume, fetched_at, fetch_status)
+                     last_price, prev_close, volume, fetched_at, fetch_status, last_trade_date)
                 VALUES (:tos_symbol, :y_ticker, :open_price, :high_price, :low_price,
-                        :last_price, :prev_close, :volume, :fetched_at, :fetch_status)
+                        :last_price, :prev_close, :volume, :fetched_at, :fetch_status, :last_trade_date)
                 ON CONFLICT (tos_symbol) DO UPDATE SET
                     y_ticker     = EXCLUDED.y_ticker,
                     open_price   = EXCLUDED.open_price,
@@ -353,7 +354,8 @@ def _fetch_and_store(tickers: list[tuple[str, str]]) -> dict:
                     prev_close   = EXCLUDED.prev_close,
                     volume       = EXCLUDED.volume,
                     fetched_at   = EXCLUDED.fetched_at,
-                    fetch_status = EXCLUDED.fetch_status
+                    fetch_status = EXCLUDED.fetch_status,
+                    last_trade_date = COALESCE(EXCLUDED.last_trade_date, cache_yahoo_quote.last_trade_date)
             """), rows)
 
     ok = len(rows) - errors
@@ -420,7 +422,7 @@ def _fetch_ohlcv_to_cache(tickers: list[tuple[str, str]],
 
         try:
             raw = yf.download(
-                ytickers, period="2d", interval="1d",
+                ytickers, period="5d", interval="1d",
                 progress=False, auto_adjust=True, group_by="ticker",
             )
         except Exception as e:
@@ -451,6 +453,7 @@ def _fetch_ohlcv_to_cache(tickers: list[tuple[str, str]],
                     last_price=last_price,
                     prev_close=prev_close,
                     volume=int(vols.iloc[-1]) if not vols.empty else None,
+                    last_trade_date=closes.index[-1].date(),
                     fetched_at=fetched_at, fetch_status="ok",
                 ))
                 ok_total += 1
@@ -463,16 +466,17 @@ def _fetch_ohlcv_to_cache(tickers: list[tuple[str, str]],
                 s.execute(text("""
                     INSERT INTO cache_yahoo_quote
                         (tos_symbol, y_ticker, open_price, high_price, low_price,
-                         last_price, prev_close, volume, fetched_at, fetch_status)
+                         last_price, prev_close, volume, fetched_at, fetch_status, last_trade_date)
                     VALUES
                         (:tos_symbol, :y_ticker, :open_price, :high_price, :low_price,
-                         :last_price, :prev_close, :volume, :fetched_at, :fetch_status)
+                         :last_price, :prev_close, :volume, :fetched_at, :fetch_status, :last_trade_date)
                     ON CONFLICT (tos_symbol) DO UPDATE SET
                         y_ticker=EXCLUDED.y_ticker, open_price=EXCLUDED.open_price,
                         high_price=EXCLUDED.high_price, low_price=EXCLUDED.low_price,
                         last_price=EXCLUDED.last_price, prev_close=EXCLUDED.prev_close,
                         volume=EXCLUDED.volume, fetched_at=EXCLUDED.fetched_at,
-                        fetch_status=EXCLUDED.fetch_status
+                        fetch_status=EXCLUDED.fetch_status,
+                        last_trade_date = COALESCE(EXCLUDED.last_trade_date, cache_yahoo_quote.last_trade_date)
                 """), cache_rows)
 
         if i + batch_size < total:

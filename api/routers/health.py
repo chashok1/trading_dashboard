@@ -17,6 +17,7 @@ from sqlalchemy import text
 from config.settings import settings
 from etl.db import get_engine, session_scope
 from etl.market_date import add_trading_days
+from etl.not_trading import not_trading_notes
 
 from api.models import HealthResponse
 from api._helpers import close_cutoff_time, discover_data_tables, _resolve_date, _get_ref_setting, periodic_cap
@@ -461,6 +462,18 @@ def get_dashboard_symbol_earnings(
 # (not in the newest TOSD / TOSL / TOSW export), so it can be added to a TOS watchlist. "Bullish": SSS and PS = on the list; CALL / ETF / RR =
 # outlook Bullish; II = Long. Read from drv_source_standing (which uses the newest file of each list on the latest day). Short SQL on purpose
 # (965-byte command limit): the TOS set and the list rows are two small queries joined in Python.
+@router.get("/api/dashboard/not-trading")
+def get_not_trading(date: Optional[str] = Query(None)):
+    """Stocks / ETFs that look bought out, delisted or halted (etl/not_trading.py), to remove from the TOS watchlists."""
+    d = _resolve_date(date)
+    with session_scope() as s:
+        notes = not_trading_notes(s, d)
+        held = set(s.execute(text(
+            "SELECT tos_symbol FROM drv_actionable WHERE as_of_date = :d AND held_today"), {"d": d}).scalars())
+    return {"as_of": d.isoformat(), "count": len(notes),
+            "symbols": [{"symbol": k, "why": v, "held": k in held} for k, v in sorted(notes.items())]}
+
+
 @router.get("/api/dashboard/missing-from-tos")
 def get_missing_from_tos(date: Optional[str] = Query(None)):
     d = _resolve_date(date)

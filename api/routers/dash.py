@@ -16,6 +16,7 @@ from etl.db import session_scope
 from etl.cashflows import load_flows
 from etl.derive_macro import _classify_style, _STANCE
 from etl.ex_dividend import notes_for as ex_dividend_notes
+from etl.not_trading import not_trading_notes
 from etl.range_signs import signs_for
 
 from api.models import (
@@ -1511,6 +1512,14 @@ def get_actionable(
             "SELECT tos_symbol FROM hist_rr WHERE snapshot_date = "
             "(SELECT MAX(snapshot_date) FROM hist_rr WHERE snapshot_date <= :d)"), {"d": d}).scalars())
 
+    # 2026-12-28, user: a stock that looks bought out / delisted / halted keeps its row but shows no buy or sell signal.
+    try:
+        with session_scope() as _nt:
+            _dead = not_trading_notes(_nt, d)
+    except Exception as _exc:
+        logging.getLogger("dash").warning("not-trading check failed: %s", _exc)
+        _dead = {}
+
     # 2026-12-24, user: the Action popup's Signs line (higher lows / lower highs of the range, Trade / Trend crosses). Display only.
     try:
         with session_scope() as _sg:
@@ -1656,6 +1665,12 @@ def get_actionable(
         d_.pop("macro_detail", None)
         d_.pop("macro_howto", None)
         d_.pop("macro_window", None)
+        d_["not_trading"] = _dead.get(d_.get("tos_symbol"))
+        if d_["not_trading"]:     # response only: nothing stored changes
+            d_.update(final_action="Not trading", final_code="NOT_TRADING", final_side="neutral", fc_strength=0,
+                      fc_confidence="none", fc_feasible=False, fc_signal_code=None, final_code_cal=None,
+                      rr_action=None, trig_action=None)
+            d_["account_sizes"] = [{**a, "buy": 0, "sell": 0} for a in d_["account_sizes"]]
         out.append(d_)
     return out
 

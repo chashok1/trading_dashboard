@@ -3191,6 +3191,11 @@ function _fadingVolHtml(row, words) {   // words = the Action popup's own [when,
 
 // HTML for the Final Call cell (label + confidence badge).
 function _finalCallHtml(row) {
+  // 2026-12-28, user: bought out / delisted / halted -- no buy or sell signal is shown (etl/not_trading.py).
+  if (row.not_trading) {
+    return '<span style="display:inline-block;padding:2px 8px;border:1px solid #94a3b8;border-radius:4px;color:#64748b;font-size:10px;font-weight:700;white-space:nowrap;cursor:help;" data-actionpop="'
+      + escapeHtml(row.tos_symbol) + '" title="' + escapeHtml(row.not_trading + '.\nBuy and sell signals are hidden. Check the stock before acting.') + '">NOT TRADING</span>';
+  }
   var fc = finalCall(row);
   if (!fc.feasible || fc.confidence === 'none') {
     var _thumbsNone = _thumbPillsHtml(row, fc).trim();
