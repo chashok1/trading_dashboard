@@ -94,8 +94,14 @@ class ImapSource:
         except Exception:
             pass
 
-    def iter_since(self, since: Optional[datetime], from_addr: str = "hedgeye.com"
-                   ) -> Iterator[Email]:
+    def use_mailbox(self, name: str) -> None:
+        """Switch mailbox (read-only); keeps the configured one if the server has no such mailbox."""
+        typ, _ = self._conn.select(name, readonly=True)
+        if typ != "OK":
+            self._conn.select(self.mailbox, readonly=True)
+
+    def iter_since(self, since: Optional[datetime], from_addr: str = "hedgeye.com",
+                   skip_ids: Optional[set] = None) -> Iterator[Email]:
         crit = ["FROM", from_addr]
         if since:
             crit += ["SINCE", since.strftime("%d-%b-%Y")]
@@ -103,6 +109,11 @@ class ImapSource:
         if typ != "OK":
             return
         for num in data[0].split():
+            if skip_ids:   # look at the id alone first, so saved mail is not downloaded again
+                typ, head = self._conn.fetch(num, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+                raw = next((d[1] for d in head if isinstance(d, tuple)), None)
+                if raw and (_email.message_from_bytes(raw).get("Message-ID") or "").strip() in skip_ids:
+                    continue
             typ, msg_data = self._conn.fetch(num, "(RFC822 BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
             if typ != "OK":
                 continue

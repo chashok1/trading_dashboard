@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import threading
+from datetime import timedelta
 from typing import Optional
 
 import json
@@ -27,6 +28,7 @@ from sqlalchemy import text
 from etl.db import session_scope
 from etl.hedgeye.msr_flip import flip_status
 from api._helpers import _resolve_date, periodic_cap
+from api.symbol_text import symbol_texts
 
 _gmail_fetch_lock = threading.Lock()
 _gmail_fetch_state: dict = {"running": False, "last_run": None, "last_count": None, "last_error": None}
@@ -752,31 +754,7 @@ def symbol_hedgeye(sym: str, date: Optional[str] = Query(None)):
             "SELECT as_of_date, from_trend, to_trend FROM drv_rr_trend_change "
             "WHERE UPPER(tos_symbol) = :u AND as_of_date <= :d ORDER BY as_of_date DESC LIMIT 10"
         ), {"u": u, "d": d}).mappings().fetchall()]
-        out["alerts"] = [dict(r) for r in s.execute(text(
-            "SELECT alert_ts, action, side, price, is_correction, superseded "
-            "FROM hist_rta WHERE UPPER(COALESCE(tos_symbol, symbol)) = :u "
-            "ORDER BY alert_ts DESC LIMIT 10"
-        ), {"u": u}).mappings().fetchall()]
-        out["ii_changes"] = [dict(r) for r in s.execute(text(
-            "SELECT event_date, outlook, change_str FROM hist_iichg "
-            "WHERE UPPER(COALESCE(tos_symbol, symbol)) = :u AND event_date <= :d "
-            "ORDER BY event_date DESC LIMIT 10"
-        ), {"u": u, "d": d}).mappings().fetchall()]
-        out["etf_changes"] = [dict(r) for r in s.execute(text(
-            "SELECT event_date, outlook, change_str FROM hist_etfchg "
-            "WHERE UPPER(COALESCE(tos_symbol, symbol)) = :u AND event_date <= :d "
-            "ORDER BY event_date DESC LIMIT 10"
-        ), {"u": u, "d": d}).mappings().fetchall()]
-        out["top5"] = [dict(r) for r in s.execute(text(
-            "SELECT snapshot_date, rank, side, rationale_snippet FROM hist_call_top5 "
-            "WHERE UPPER(COALESCE(tos_symbol, symbol)) = :u AND snapshot_date <= :d "
-            "ORDER BY snapshot_date DESC LIMIT 10"
-        ), {"u": u, "d": d}).mappings().fetchall()]
-        out["notes"] = [dict(r) for r in s.execute(text(
-            "SELECT note_date, source_type, subject, gmail_link FROM note_repo "
-            "WHERE :u = ANY(tickers) AND note_date <= :d "
-            "ORDER BY note_date DESC, note_id DESC LIMIT 15"
-        ), {"u": u, "d": d}).mappings().fetchall()]
+        out["texts"] = symbol_texts(s, u, (d - timedelta(days=30)).isoformat())
     return out
 
 

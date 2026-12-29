@@ -6,7 +6,7 @@
   <title>Hedgeye Dossier — Trading Dashboard</title>
   <link rel="stylesheet" href="/static/styles.css">
   <style>
-    main { padding: 12px 16px; max-width: 820px; }
+    main { padding: 12px 16px; }
     .ds-bar { display:flex; gap:8px; align-items:center; margin-bottom:12px; }
     .ds-bar input { padding:4px 8px; border:1px solid var(--border,#ccc); border-radius:4px; font-size:13px; }
     .ds-sec {
@@ -16,6 +16,10 @@
     .ds-sec h3 { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:#534ab7; margin:0 0 5px; }
     table.ds-tbl { border-collapse:collapse; width:100%; font-size:12px; }
     table.ds-tbl th, table.ds-tbl td { border-bottom:1px solid #eee; padding:4px 8px; text-align:left; }
+    .tx { border-bottom:1px solid var(--border,#eee); padding:8px 0; font-size:13px; }
+    .tx-head { font-size:11px; color:#777; }
+    .tx-title { font-weight:600; margin-top:2px; }
+    .tx-body { white-space:pre-wrap; overflow-wrap:anywhere; margin-top:4px; line-height:1.45; }
     .rr-box { font-size:13px; padding:8px 10px; border:1px solid #e6e3f5; border-radius:5px; background:#fbfbfe; }
   </style>
 </head>
@@ -51,7 +55,7 @@
     <div id="body"></div>
   </main>
   <script src="/static/_common.js?v=20261225a"></script>
-  <script src="/static/symbol_hedgeye.js" defer></script>
+  <script src="/static/symbol_hedgeye.js?v=20261229b" defer></script>
   <script src="/static/market_bar.js?v=20261223a" defer></script>
   <script src="/static/warning_badge.js?v=20261226a"></script>
 </body>

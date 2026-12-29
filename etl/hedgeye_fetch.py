@@ -14,8 +14,8 @@ poll into etl/scheduler.py. Not in the watched-file path.
     python -m etl.hedgeye_fetch --backfill 2026-06-01  # reprocess from a date (re-fetch by id)
     python -m etl.hedgeye_fetch --dry-run              # classify only, no DB writes
 
-Gmail is the archive: we keep only message_id; backfill re-pulls bodies from the
-mailbox and re-runs the (possibly updated) parsers.
+The whole text of each non-marketing email is kept in hist_email_body; --backfill
+re-pulls from the mailbox and re-runs the (possibly updated) parsers.
 """
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ from etl._logging import setup_logging
 from etl.hedgeye import classify
 from etl.hedgeye.classify import parser_for
 from etl.hedgeye import config as cfgmod
+from etl.hedgeye.bodies import save_body
 from etl.hedgeye.source import open_source
 
 setup_logging()
@@ -134,6 +135,8 @@ def _process_pass(cfg, since, dry_run: bool) -> int:
                 et = classify(email)
                 if et.destination == "DROP":
                     continue
+                if not dry_run:
+                    save_body(email, et.name)   # whole text, for the symbol page
                 with session_scope() as s:
                     if already_processed(s, email.message_id):
                         continue

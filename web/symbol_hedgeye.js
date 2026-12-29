@@ -25,6 +25,17 @@
   }
   function sec(label, html) { return '<div class="ds-sec"><h3>' + esc(label) + '</h3>' + html + '</div>'; }
 
+  function texts(arr) {
+    if (!arr || !arr.length) return '<div style="color:#999; font-size:11px;">none</div>';
+    return arr.map(function (t) {
+      var h = '<div class="tx"><div class="tx-head"><strong>' + esc(t.date.slice(0, 10)) + '</strong> · ' + esc(t.source) +
+        (t.link ? ' · <a href="' + esc(t.link) + '" target="_blank" rel="noopener">open email</a>' : '') + '</div>';
+      if (t.title) h += '<div class="tx-title">' + esc(t.title) + '</div>';
+      if (t.text) h += '<div class="tx-body">' + esc(t.text) + '</div>';
+      return h + '</div>';
+    }).join('');
+  }
+
   async function load(sym) {
     if (!sym) return;
     $('body').innerHTML = '<div style="color:#777;">Loading…</div>';
@@ -39,11 +50,7 @@
           ' <span style="color:#999; font-size:11px;">(' + esc(rr.snapshot_date) + ')</span></div>');
       }
       html += sec('Trend flips', rows(d.trend_flips, [{ key: 'as_of_date', label: 'Date' }, { key: 'from_trend', label: 'From' }, { key: 'to_trend', label: 'To' }]));
-      html += sec('Real-Time Alerts', rows(d.alerts, [{ key: 'alert_ts', label: 'When' }, { key: 'action', label: 'Action' }, { key: 'side', label: 'Side' }, { key: 'price', label: 'Price' }, { key: 'is_correction', label: 'Corr' }]));
-      html += sec('Investing Ideas changes', rows(d.ii_changes, [{ key: 'event_date', label: 'Date' }, { key: 'outlook', label: 'Outlook' }, { key: 'change_str', label: 'Change' }]));
-      html += sec('ETF changes', rows(d.etf_changes, [{ key: 'event_date', label: 'Date' }, { key: 'outlook', label: 'Outlook' }, { key: 'change_str', label: 'Change' }]));
-      html += sec('Top-5 appearances', rows(d.top5, [{ key: 'snapshot_date', label: 'Date' }, { key: 'rank', label: 'Rank' }, { key: 'side', label: 'Side' }, { key: 'rationale_snippet', label: 'Why' }]));
-      html += sec('Notes', rows(d.notes, [{ key: 'note_date', label: 'Date' }, { key: 'source_type', label: 'Source' }, { key: 'subject', label: 'Subject' }]));
+      html += sec('Last 30 days, newest first', texts(d.texts));
       $('body').innerHTML = html;
     } catch (e) { $('body').innerHTML = '<div style="color:#c33;">Load failed.</div>'; }
   }

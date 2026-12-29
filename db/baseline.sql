@@ -10031,3 +10031,14 @@ UPDATE ref_risk_gauge SET help = E'The market fell before the open, or is well d
   how_helps = 'Keeps new trades smaller for the day.' WHERE gauge_key = 'futures_down';
 UPDATE ref_risk_gauge SET help = E'The morning futures were not read today.\n- Fires when: it is a trading day, 8 AM or later, and no pre-open futures price was saved.\n- Why it matters: a weak morning could be missed, so the dial does not say Clear.',
   how_helps = 'Check the futures yourself before buying.' WHERE gauge_key = 'futures_missing';
+
+-- 2026-12-29: whole Hedgeye email text (the symbol page shows all text for a stock). Filled by etl/hedgeye_fetch.py
+-- for new mail and by `python -m etl.hedgeye.backfill_bodies` for older mail. Kept forever (no cleanup policy).
+CREATE TABLE IF NOT EXISTS hist_email_body (
+    message_id  TEXT PRIMARY KEY,
+    email_type  TEXT,
+    subject     TEXT,
+    received_at TIMESTAMPTZ,
+    body_text   TEXT NOT NULL,
+    saved_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
