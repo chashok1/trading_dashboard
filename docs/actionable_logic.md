@@ -1351,3 +1351,24 @@ session of the fetch (`cache_yahoo_quote.last_trade_date`; today from noon ET, e
 The Actionable API then returns it as NOT TRADING with no buy or sell signal or size (`GET /api/actionable`, response
 only; stored data, the daily brief email and the Builder are unchanged). The Dashboard's **Not trading** button
 (`web/not_trading.js`, `GET /api/dashboard/not-trading`) lists them for removal from TOS. Nothing is removed automatically.
+
+## 2026-12-29 -- Watch sections: Below Trend and outside-Hedgeye buys (user)
+
+The toolbar's **Show** menu holds Sell / Buy / New / Hold and one box per section below (unticked by default); a ticked
+section is added at the bottom of the grid.
+Display only: no call changes, nothing is stored.
+
+| Section | Listed when |
+|---|---|
+| Hedgeye - Below Trend | on a Hedgeye list, a list says buy, price between Trade and Trend, Technical would buy above the Trend line |
+| Outside Hedgeye - Technical Buy | on no Hedgeye list, price at or above Trade and Trend, Technical says buy |
+| Outside Hedgeye - Below Trend | on no Hedgeye list, price between Trade and Trend, Technical would buy above the Trend line |
+
+- Owned or not. A stock that already shows a buy is not in a Below Trend section.
+- Left out: futures, indexes and other macro items, rows with no asset class, Fixed Income, cash-like funds, and (when not
+  held) MACRO Sell All / Sell To Min.
+- Below Trend sorts closest to the Trend line first; Technical Buy sorts Buy More, Buy Some, Buy To Min.
+- A Below Trend row shows today's Technical reading, the reading without the Trend line, and the distance to Trend.
+- "Without the Trend line" = `etl/below_trend.py` runs `etl/technical_rules.classify` with the row marked above both lines;
+  served as `no_trend_call` by `GET /api/actionable`. Placement: `web/actionable.js::_watchPlace`,
+  `web/actionable_layout.js` (`watch`). Not the bell Watch column or the Watching panel.

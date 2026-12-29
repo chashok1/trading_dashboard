@@ -8,6 +8,9 @@
   const BUY = ['BM', 'BS', 'BMN'];
   const NEW_ORDER = { BM: 0, BS: 1, BMN: 2 };
 
+  const WATCH_GROUPS = [['he_low', 'Hedgeye - Below Trend'], ['out_tech', 'Outside Hedgeye - Technical Buy'],
+    ['out_low', 'Outside Hedgeye - Below Trend']];
+
   function sideOf(code) {
     const c = String(code || '').toUpperCase();
     return SELL.includes(c) ? 'sell' : BUY.includes(c) ? 'buy' : 'hold';
@@ -69,6 +72,7 @@
    * doneIn(r, account): true when the stock was marked Done today for that account (optional; such rows go in a closed 'done' (actioned) section of that account),
    * inline(account): true to keep that account's Done rows in the main list (the 'done' section stays, empty, with its count),
    * noRoom(r, account, side): true when this account's amount is $0 (optional; such rows go in a closed 'zero' section),
+   * watch: {rows, place(r) -> {key, rank} or null} for the Watch box's three extra sections at the bottom (2026-12-29),
    * planned: {account: [symbols with a planned buy]}, show: {sell, buy, neu, hold} (a part shows unless false), entries: todaysEntries(), unrated: [{account, symbol, value}]}.
    * Returns [{key, groups: [{key, title, items: [{row, account, warn, side, other}], unrated: []}]}]. */
   function build(rows, o) {
@@ -156,6 +160,15 @@
       const sorted = prefFirst(adds.slice().sort((a, b) => rank(a) - rank(b)), rank, isPref);     // stable: the column sort holds inside a call; Preferred first inside each call
       const items = sorted.concat(rest);                        // other unowned stocks follow the new adds
       section('new', items.length ? [{ key: 'new', title: 'New adds', items: items, unrated: [] }] : []);
+    }
+    // 2026-12-29, user: the Watch sections (display only), after everything else
+    if (o.watch) {
+      const found = o.watch.rows.map(r => ({ row: r, at: o.watch.place(r) })).filter(x => x.at);
+      for (const w of WATCH_GROUPS) {
+        const items = found.filter(x => x.at.key === w[0]).sort((a, b) => a.at.rank - b.at.rank)
+          .map(x => ({ row: x.row, account: '', warn: null, side: '' }));
+        section('watch', items.length ? [{ key: 'watch:' + w[0], title: w[1], items: items, unrated: [] }] : []);
+      }
     }
     return sections;
   }

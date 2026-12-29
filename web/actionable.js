@@ -53,6 +53,7 @@ const state = {
     chk_sell: true,      // 2026-11-29: Sell / Buy / New / Hold checkboxes -- all ticked by default; unticking hides that part
     chk_buy: true,
     chk_new: true,
+    chk_he_low: false, chk_out_tech: false, chk_out_low: false,   // 2026-12-29: the extra sections, hidden by default
     chk_hold: true,
     side: '',            // 2026-10-19: '' | 'long' | 'short' -- the picked Source's own side (see _srcSide)
     show_hidden: false,  // when true, reveals suppressed/$0/no-action/acted/unheld-remove rows
@@ -2128,6 +2129,7 @@ function applyClientFilter(opts) {
   // every other active filter, via matchesBaseFilters).
   state.baseRows = state.allRows.filter(matchesBaseFilters);
   // rows: baseRows + action chip filter + actionable_only (AND combined)
+  state.watchRows = [];      // rows the Watch sections choose from: every filter except Hidden / Actionable
   state.rows = state.baseRows.filter(r => {
     // Asset class filter lives here (not in matchesBaseFilters) so baseRows —
     // and the asset-class chip $ amounts computed from it — stay unrestricted
@@ -2148,9 +2150,10 @@ function applyClientFilter(opts) {
       const grp = _ACTION_GROUPS[state.filters.action];
       return grp ? grp.indexOf(_chipAction(r)) !== -1 : _chipAction(r) === state.filters.action;
     }
+    state.watchRows.push(r);
     return _passesElseRules(r);
   });
-  state.rows = ActLayout.rowsIn(_layoutSections(state.rows));     // only what the ticked boxes leave on screen
+  state.rows = ActLayout.rowsIn(_layoutSections(state.rows).filter(s => s.key !== 'watch'));     // only what the ticked boxes leave on screen
   renderAssetClassSummary();
   renderSectorSummary();
   renderStyleSummary();
@@ -2176,6 +2179,37 @@ function _passesElseRules(r) {
     return a !== 'HOLD' && a !== 'NONE';
   }
   return true;
+}
+
+// 2026-12-29, user: which Watch section a stock belongs to, or null. The price is at or above Trade in all three; the other
+// New add rules still apply (stocks only, not Fixed Income, MACRO not selling unless held). r.no_trend_call = what Technical
+// would say above the Trend line (etl/below_trend.py), set only for a price between Trade and Trend.
+const _WATCH_BUY = ['BM', 'BS', 'BMN'];
+function _watchPlace(r) {
+  const px = Number(r.last_price), trade = Number(r.a_trade_value), trend = Number(r.a_trend_value);
+  if (!(px > 0 && trade > 0 && trend > 0 && px >= trade)) return null;
+  if (_isTradeModeExcludedClass(r) || r.is_cash_like || String(r.tos_symbol || '').startsWith('/') || !r.asset_class) return null;
+  if (!r.held_today && ['SA', 'STM'].includes(String(r.macro_value || '').toUpperCase())) return null;
+  const he = r.he_listed !== false
+    || _sourcesOf(r).some(s => ['TOP5', 'MACROSHOW'].includes(String(s.source || '').toUpperCase()) && String(s.action || '').toUpperCase() !== 'REMOVE');
+  if (px < trend) {
+    if (!r.no_trend_call || _WATCH_BUY.includes(String(r.final_code || '').toUpperCase())) return null;
+    if (he && !['ADD', 'INCREASE', 'BS', 'BM', 'BMN'].includes(String(r.consolidated_action || '').toUpperCase())) return null;
+    return { key: he ? 'he_low' : 'out_low', rank: trend / px };          // closest to the Trend line first
+  }
+  const tech = _WATCH_BUY.indexOf(String(r.rr_action || '').toUpperCase());
+  return !he && tech >= 0 ? { key: 'out_tech', rank: tech } : null;          // Buy More, Buy Some, Buy To Min
+}
+// The line under a symbol in a "Below Trend" section.
+function _belowTrendHtml(r) {
+  const px = Number(r.last_price), trend = Number(r.a_trend_value);
+  if (!(r.no_trend_call && px > 0 && px < trend)) return '';
+  const now = _BUY_FAIL_WORDS[String(r.rr_action || '').toUpperCase()] || 'no signal';
+  return '<div style="font-size:8px;line-height:1.3;color:#64748b;white-space:nowrap;" title="'
+    + escapeHtml('• Technical today: ' + now + '\n• Without the Trend line: ' + _BUY_FAIL_WORDS[r.no_trend_call]
+      + '\n• Price ' + px.toFixed(2) + ', Trend line ' + trend.toFixed(2)) + '">'
+    + escapeHtml(now) + ' now<br>' + escapeHtml(_BUY_FAIL_WORDS[r.no_trend_call]) + ' w/o Trend<br>+'
+    + ((trend / px - 1) * 100).toFixed(0) + '% to Trend</div>';
 }
 
 // Holdings with no row (mutual funds etc.) are listed only while no row filter is narrowing the grid.
@@ -2204,6 +2238,8 @@ function _layoutSections(rows) {
     }
   }
   return ActLayout.build(rows, {
+    watch: f.chk_he_low || f.chk_out_tech || f.chk_out_low
+      ? { rows: state.watchRows || [], place: r => { const at = _watchPlace(r); return at && f['chk_' + at.key] ? at : null; } } : null,
     codeOf: r => { const c = finalCall(r).code; return (r.fc_signal_code && String(c || '').toUpperCase() === 'BMN') ? r.fc_signal_code : c; }, qualifies: _isTradeModeQualifyingBuyLoose, picked: _pickedAccountShort(),
     show: { sell: f.chk_sell, buy: f.chk_buy, neu: f.chk_new, hold: f.chk_hold },
     entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: unrated, planned: planned,
@@ -2645,9 +2681,26 @@ function _syncViewButtons() {
   set('actionableOnlyBtn', f.actionable_only);
   set('showHidden', f.show_hidden);
   for (const [id, key] of Object.entries(_VIEW_CHECKS)) { const c = $(id); if (c) c.checked = !!f[key]; }
+  _syncShowMenu();
   _refreshToolbarTips();
 }
-const _VIEW_CHECKS = { chkSell: 'chk_sell', chkBuy: 'chk_buy', chkNew: 'chk_new', chkHold: 'chk_hold' };
+const _VIEW_CHECKS = { chkSell: 'chk_sell', chkBuy: 'chk_buy', chkNew: 'chk_new', chkHold: 'chk_hold', 
+  chkHeLow: 'chk_he_low', chkOutTech: 'chk_out_tech', chkOutLow: 'chk_out_low' };
+// The Show button turns blue when the ticked boxes differ from the usual view; hover lists what is shown.
+function _syncShowMenu() {
+  const btn = $('viewChecksBtn');
+  if (!btn) return;
+  const f = state.filters, names = { chk_sell: 'Sell', chk_buy: 'Buy', chk_new: 'New', chk_hold: 'Hold',
+    chk_he_low: 'Hedgeye - Below Trend', chk_out_tech: 'Outside Hedgeye - Technical Buy', chk_out_low: 'Outside Hedgeye - Below Trend' };
+  const changed = !(f.chk_sell && f.chk_buy && f.chk_new && f.chk_hold) || f.chk_he_low || f.chk_out_tech || f.chk_out_low;
+  btn.style.background = changed ? '#dbeafe' : '';
+  btn.style.color = changed ? '#1d4ed8' : '';
+  btn.title = 'Showing: ' + (Object.keys(names).filter(k => f[k]).map(k => names[k]).join(', ') || 'nothing');
+}
+document.addEventListener('click', ev => {
+  const d = document.getElementById('viewChecks');
+  if (d && d.open && !d.contains(ev.target)) d.open = false;
+});
 
 function syncFilterUi() {
   // Sync all UI elements to current state.filters
@@ -2717,7 +2770,7 @@ function _updateColFilterChip() {
 
 function clearAllFilters() {
   const f = state.filters;
-  f.action = ''; f.source = ''; f.side = ''; f.account = ''; f.chk_sell = true; f.chk_buy = true; f.chk_new = true; f.chk_hold = true;
+  f.action = ''; f.source = ''; f.side = ''; f.account = ''; f.chk_sell = true; f.chk_buy = true; f.chk_new = true; f.chk_hold = true; f.chk_he_low = f.chk_out_tech = f.chk_out_low = false;
   f.show_hidden = false; f.actionable_only = true; f.watch_only = false;
   f.symbol_search = ''; f.conviction = 'any';
   f.bull_prob_min = 0;
@@ -5587,7 +5640,7 @@ function renderGrid() {
   }
   if (state.sort.key === '_a_plan') {
     const rank = i => (i.side === 'sell' ? 0 : 1);        // sells stay above buys
-    for (const g of sections.filter(x => x.key !== 'new').flatMap(x => x.groups)) {
+    for (const g of sections.filter(x => x.key !== 'new' && x.key !== 'watch').flatMap(x => x.groups)) {
       const val = i => _acctSortValue(g.title, i.row.tos_symbol, state.sort.key);
       g.items.sort((p, q) => rank(p) - rank(q) || (val(p) - val(q)) * state.sort.dir);
     }
@@ -5604,8 +5657,9 @@ function renderGrid() {
     for (const g of sec.groups) {
       const open = _groupOpen(g.key, sec.key);
       let summary = '';
-      const first = sec.key !== 'new' && !summed.has(g.title);      // the account's first header line
-      if (sec.key !== 'new' && !summed.has(g.title)) {
+      const acct = sec.key !== 'new' && sec.key !== 'watch';
+      const first = acct && !summed.has(g.title);      // the account's first header line
+      if (first) {
         summary = _acctHeaderHtml(g.title); summed.add(g.title);
       }
       tb.appendChild(_groupRowEl(g, sec.key, open, summary, first));
@@ -5675,7 +5729,7 @@ const _SEC_ICONS = [['expand', '&#8862;', 'Expand all'], ['collapse', '&#8863;',
 function _secApply(mode, account) {
   for (const sec of state.lastSections || []) {
     for (const g of sec.groups) {
-      const mine = sec.key !== 'new' && g.title === account;
+      const mine = sec.key !== 'new' && sec.key !== 'watch' && g.title === account;
       if (account && mode !== 'only' && !mine) continue;
       state.secOpen[g.key] = mode === 'expand' ? true : mode === 'collapse' ? false
         : mode === 'only' ? mine : (sec.key === 'act' || sec.key === 'new');
@@ -5693,7 +5747,7 @@ document.addEventListener('click', ev => {
 
 function _groupOpen(key, section) {
   if (state.secOpen[key] !== undefined) return state.secOpen[key];
-  if (section === 'act' || section === 'new') return true;
+  if (section === 'act' || section === 'new' || section === 'watch') return true;
   const f = state.filters;
   if (section === 'zero' || section === 'done') {   // actioned and $0 rows stay closed unless the user is looking for particular stocks
     return !!(f.symbol_search || (f.symbols_multi && f.symbols_multi.length) || f.watch_only || f.act_only || f.plan_only);
@@ -6009,6 +6063,7 @@ function _rowEl(r, ctx) {
       <td data-col="sym" data-sym-cell="${escapeHtml(r.tos_symbol)}" style="padding:6px 4px; text-align:center;" title="${r.rr_name && r.rr_name !== r.tos_symbol ? escapeHtml(r.tos_symbol) : ''}">
         <div class="hdr-anchor-box">
           <div class="sym-line"><strong class="tv-sym-link" data-notespop="${escapeHtml(r.tos_symbol)}" style="font-size:11px;color:${_symOutlookColor(r)};" title="Hover for comments">${escapeHtml(r.rr_name || r.tos_symbol || '')}</strong>${_listBadgesHtml(r)}${ctx && ctx.planned ? riDrawn('plan', 'Your Builder plan buys this.\n• The account does not own it yet', 12) : ''}</div>
+          ${ctx && ctx.section === 'watch' ? _belowTrendHtml(r) : ''}
           ${r._watchlisted && r._isNew
             ? riDrawn('newdata', 'On list. Waiting for a good price to buy.\n• The list\'s data just arrived for this date\n• Technical is not ready to buy yet', 17)
             : ''}
@@ -9083,7 +9138,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   for (const [id, key] of Object.entries(_VIEW_CHECKS)) {
     const c = $(id);
-    if (c) c.addEventListener('change', (e) => { state.filters[key] = e.target.checked; applyClientFilter(); });
+    if (c) c.addEventListener('change', (e) => { state.filters[key] = e.target.checked; _syncShowMenu(); applyClientFilter(); });
   }
   $('showHidden').addEventListener('click', () => {
     const f = state.filters;

@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from etl.db import session_scope
+from etl.below_trend import no_trend_calls
 from etl.cashflows import load_flows
 from etl.derive_macro import _classify_style, _STANCE
 from etl.ex_dividend import notes_for as ex_dividend_notes
@@ -1536,9 +1537,18 @@ def get_actionable(
         logging.getLogger("dash").warning("ex-dividend warning not built: %s", _exc)
         _exdiv = {}
 
+    # 2026-12-29, user: the "Below Trend" sections -- what Technical would say above the Trend line. Display only.
+    try:
+        with session_scope() as _bt:
+            _notrend = no_trend_calls(_bt, d)
+    except Exception as _exc:
+        logging.getLogger("dash").warning("below-trend what-if not built: %s", _exc)
+        _notrend = {}
+
     out = []
     for r in rows:
         d_ = dict(r)
+        d_["no_trend_call"] = None if d_.get("tos_symbol") in _dead else _notrend.get(d_.get("tos_symbol"))
         d_["signs"] = _signs.get(d_.get("tos_symbol"))
         d_["ex_div"] = _exdiv.get(d_.get("tos_symbol"))
         d_["is_cash_like"] = d_.get("tos_symbol") in _cash_like

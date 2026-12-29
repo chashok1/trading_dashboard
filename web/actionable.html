@@ -1413,12 +1413,18 @@
           <select id="accountFilter" style="font-size:11px; padding:2px 5px; border:1px solid var(--border); border-radius:4px; max-width:8em;" title="Filter by account"><option value="">Acct</option></select>
           <!-- 2026-11-29: the grid is ordered account by account (sells and buys, new adds, holds, everything else);
                these boxes (all ticked by default) choose which of it shows (see web/actionable_layout.js). WL = unheld buys waiting for entry. -->
-          <span class="view-checks" style="display:inline-flex; gap:8px; align-items:center; font-size:11px;">
+          <details class="view-checks" id="viewChecks" style="position:relative; font-size:11px;">
+            <summary id="viewChecksBtn" style="list-style:none; cursor:pointer; padding:2px 8px; border:1px solid var(--border); border-radius:4px; white-space:nowrap; user-select:none;">Show &#9662;</summary>
+            <div style="position:absolute; top:calc(100% + 3px); left:0; z-index:60; display:flex; flex-direction:column; gap:5px; padding:7px 12px; background:#fff; border:1px solid var(--border); border-radius:6px; box-shadow:0 4px 14px rgba(15,23,42,.18); white-space:nowrap;">
             <label style="cursor:pointer; display:inline-flex; align-items:center; gap:3px;" title="Sells, account by account"><input type="checkbox" id="chkSell" checked> Sell</label>
             <label style="cursor:pointer; display:inline-flex; align-items:center; gap:3px;" title="Adds to stocks you own, account by account"><input type="checkbox" id="chkBuy" checked> Buy</label>
             <label style="cursor:pointer; display:inline-flex; align-items:center; gap:3px;" title="New adds, then the other stocks no account holds"><input type="checkbox" id="chkNew" checked> New</label>
             <label style="cursor:pointer; display:inline-flex; align-items:center; gap:3px;" title="Holds, account by account (opened when it is the only box ticked)"><input type="checkbox" id="chkHold" checked> Hold</label>
-          </span>
+            <label style="cursor:pointer; display:inline-flex; align-items:center; gap:3px; border-top:1px solid var(--border); padding-top:5px;" title="A list says buy; would be a buy if not below Trend. No calls change."><input type="checkbox" id="chkHeLow"> Hedgeye - Below Trend</label>
+            <label style="cursor:pointer; display:inline-flex; align-items:center; gap:3px;" title="On no Hedgeye list; above Trade and Trend, Technical says buy. No calls change."><input type="checkbox" id="chkOutTech"> Outside Hedgeye - Technical Buy</label>
+            <label style="cursor:pointer; display:inline-flex; align-items:center; gap:3px;" title="On no Hedgeye list; Technical would buy if not below Trend. No calls change."><input type="checkbox" id="chkOutLow"> Outside Hedgeye - Below Trend</label>
+            </div>
+          </details>
           <div class="seg-ctrl" title="Waiting list">
             <button id="watchlistOnlyBtn" class="tip-rich" data-tip="WL: unheld starter buys not yet Technical-ripe">⏳ WL</button>
           </div>
@@ -1949,12 +1955,12 @@
   <script src="/static/technical_graphs.js?v=20261127a"></script>
   <script src="/static/row_icons.js?v=20261229a"></script>
   <script src="/static/actionable_pops.js?v=20261229p"></script>
-  <script src="/static/actionable_layout.js?v=20261217d"></script>
+  <script src="/static/actionable_layout.js?v=20261229q"></script>
   <script src="/static/position_bars.js?v=20261226a"></script>
   <script src="/static/done_glance.js?v=20261229a"></script>
   <script src="/static/trade_chart.js?v=20261224b"></script>
   <script src="/static/watch_alerts.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261229p"></script>
+  <script src="/static/actionable.js?v=20261229s"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261226u" defer></script>
