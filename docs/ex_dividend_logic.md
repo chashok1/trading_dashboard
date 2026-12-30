@@ -21,3 +21,11 @@ Only on rows that are held or actively watched.
 ## Code
 `etl/ex_dividend.py` (fetch, `ex_div_note`), `api/routers/dash.py` (`ex_div` on each row),
 `web/actionable.js::_exDivPill`, `tests/test_ex_dividend.py`.
+
+## Day change on the payment day (2026-12-30)
+
+Yahoo's daily download can lag on a distribution, so the price drop looked like a loss. For held / watched
+stocks down more than 1%, the price fetch also asks for the quote's previous close and uses it when it is
+lower (`etl/yahoo_fetch.py::_adjust_for_distributions`). Saved EOD closes (1WK / 3W / 3M) are not adjusted.
+The amount taken off is saved to `hist_ex_dividend`. The Focus card and Action popup show it as one line
+(`web/actionable.js::_exDivLineHtml`) and note when a price-based sell may be caused by it. The call is not changed.

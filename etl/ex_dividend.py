@@ -65,11 +65,14 @@ def notes_for(s, d: date, rows) -> dict:
             "SELECT tos_symbol, ex_date, amount FROM hist_ex_dividend WHERE tos_symbol = ANY(:s)"),
             {"s": list(wanted)}):
         history.setdefault(sym, []).append((ex, float(amount) if amount is not None else None))
+    live = s.execute(text("SELECT max(last_trade_date) FROM cache_yahoo_quote")).scalar()
+    priced = live if live and 0 <= (live - d).days <= 4 else d
     out = {}
     for sym, h in history.items():
         price = wanted[sym]
         note = ex_div_note(h, d, float(price) if price is not None else None)
         if note:
+            note["paid"] = not note["estimated"] and date.fromisoformat(note["ex_date"]) <= priced
             out[sym] = note
     return out
 

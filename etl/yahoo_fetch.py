@@ -268,6 +268,57 @@ def _get_all_symbols() -> list[tuple[str, str]]:
     return out
 
 
+# 2026-12-30: a price drop this large on a held / watched stock is checked against the quote's previous close.
+_DROP_CHECK_PCT = 1.0
+
+
+def _quote_prev_close(info: dict, prev: float, bar_date: date) -> float:
+    """The quote's previous close when it is below the download's one for the same session, else prev.
+
+    Yahoo's quote takes a distribution off the previous close on the day it is paid; the daily download can lag
+    (BTAL showed -5.1% on a +0.2% day).
+    """
+    q, ts = info.get("regularMarketPreviousClose"), info.get("regularMarketTime")
+    if not q or not ts or datetime.fromtimestamp(ts, _ET or timezone.utc).date() != bar_date:
+        return prev
+    return float(q) if q < prev * 0.998 else prev   # smaller gaps are rounding
+
+
+def _save_distribution(tos_symbol: str, ex_date: date, amount: float) -> None:
+    """Keep the amount actually taken off, for the ex-dividend warning (it replaces the estimate from past years)."""
+    with session_scope() as s:
+        s.execute(text("""
+            INSERT INTO hist_ex_dividend (tos_symbol, ex_date, amount) VALUES (:sym, :ex, :amt)
+            ON CONFLICT (tos_symbol, ex_date) DO UPDATE SET amount = EXCLUDED.amount
+        """), {"sym": tos_symbol, "ex": ex_date, "amt": amount})
+
+
+def _adjust_for_distributions(rows: list[dict], yf) -> None:
+    """Correct prev_close in cache rows for held / watched stocks that show a drop. One request per such stock."""
+    drops = [r for r in rows
+             if r["last_price"] and r["prev_close"]
+             and r["last_price"] < r["prev_close"] * (1 - _DROP_CHECK_PCT / 100)
+             and (r["last_trade_date"] == date.today() or not before_open())]
+    if not drops:
+        return
+    try:
+        from etl.ex_dividend import _symbols
+        wanted = {sym for sym, _ in _symbols()}
+    except Exception as ex:
+        logger.warning("Distribution check skipped: %s", ex)
+        return
+    for r in drops:
+        if r["tos_symbol"] not in wanted:
+            continue
+        try:
+            prev = _quote_prev_close(yf.Ticker(r["y_ticker"]).info, r["prev_close"], r["last_trade_date"])
+            if prev < r["prev_close"]:
+                _save_distribution(r["tos_symbol"], r["last_trade_date"], round(r["prev_close"] - prev, 4))
+                r["prev_close"] = prev
+        except Exception as ex:
+            logger.warning("Distribution check failed for %s: %s", r["y_ticker"], ex)
+
+
 # ---------------------------------------------------------------------------
 # Low-level batch fetch → cache_yahoo_quote (RRT symbols, lazy TTL)
 # ---------------------------------------------------------------------------
@@ -336,6 +387,8 @@ def _fetch_and_store(tickers: list[tuple[str, str]]) -> dict:
                              last_price=None, prev_close=None, volume=None, last_trade_date=None,
                              fetched_at=fetched_at, fetch_status="error"))
             errors += 1
+
+    _adjust_for_distributions(rows, yf)
 
     if rows:
         with session_scope() as s:
@@ -460,6 +513,8 @@ def _fetch_ohlcv_to_cache(tickers: list[tuple[str, str]],
             except Exception as ex:
                 logger.warning("Yahoo OHLCV parse error %s: %s", y_ticker, ex)
                 err_total += 1
+
+        _adjust_for_distributions(cache_rows, yf)
 
         if cache_rows:
             with session_scope() as s:

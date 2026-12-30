@@ -3196,6 +3196,18 @@ function _exDivPill(row) {
   return ' ' + riEmoji('💸', tip.map(t => '\u2022 ' + t).join('\n'), x.days >= 0 ? x.days + 'd' : '', '#1d4ed8');
 }
 
+// 2026-12-30, user: say it in words where the decision is made (Focus card, Action popup). Display only: the call is unchanged.
+function _exDivLineHtml(row) {
+  const x = row.ex_div;
+  if (!x || x.amount == null) return '';
+  const md = x.ex_date.slice(5).replace('-', '/'), amt = '$' + Number(x.amount).toFixed(2) + ' a share';
+  let txt = x.paid ? 'Paid ' + amt + ' (ex-dividend ' + md + '). That part of the drop is not a loss.'
+    : 'Ex-dividend ' + md + ': about ' + amt + (x.estimated ? ' (estimated)' : '') + '.';
+  const sells = ((row.why_card && row.why_card.steps) || []).some(s => s.key === 'technical' && s.tone === 'sell');
+  if (x.paid && sells && finalCall(row).side === 'sell') txt += ' The price-based sell may be caused by this payment.';
+  return '<div class="ex-div-line" style="margin:4px 0;font-size:12px;font-weight:600;color:#1d4ed8;line-height:1.35;">&#128184; ' + txt + '</div>';
+}
+
 function _inHeadwindArea(r) {
   const fl = r && r.driver_flags;
   if (!fl || !fl.length) return false;
@@ -6390,8 +6402,10 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     return '<span>' + escapeHtml(a) + '</span> <span class="rap-on">' + (n > 0 ? n.toLocaleString() + ' sh' : '') + '</span> <span class="rap-on">' + (n > 0 && usd > 0 ? _planUsd(usd) : '') + '</span>';
   };
   const field = (label, control) => '<div class="rap-field"><span class="rap-lbl">' + label + '</span>' + control + '</div>';
+  const snzSlot = document.getElementById('fcSnzSlot');
+  if (snzSlot) snzSlot.innerHTML = '';          // the last card's row, so its ids are not doubled
   host.innerHTML = '<div class="rap-inline">' + listWord
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapActed" class="rap-acted"></div>' + (window.WatchAlerts ? WatchAlerts.line(row.tos_symbol) + WatchAlerts.reminder(row) : '') + _ltCardHtml(row) + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapActed" class="rap-acted"></div>' + (window.WatchAlerts ? WatchAlerts.line(row.tos_symbol) + WatchAlerts.reminder(row) : '') + _ltCardHtml(row) + _exDivLineHtml(row) + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
     + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until<br>call changes</span><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to<br>recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + acctText(a) + '</option>').join('') + '</select>'))
@@ -6706,6 +6720,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const snoozeToday = () => snooze(snzToday());
   document.getElementById('fcSkipBtn').onclick = skip;
   document.getElementById('fcSnzBtn').onclick = snoozeToday;
+  // 2026-12-30, user: on the Focus card the Skip / Hide / Reset row is anchored above Prev / Next, outside the scrolling part
+  if (snzSlot && host.id === 'fcForm') snzSlot.appendChild(host.querySelector('.rap-snooze'));
   return { done, skip, snooze: snoozeToday };
 }
 // 2026-12-15, user: Undo in Focus mode. Takes back the last Done / Skip / Snooze (and the amount booked against the account's plan) so the
@@ -7244,6 +7260,7 @@ function _renderFocusCard() {
       $('fcPrior').textContent = '';
       $('fcForm').innerHTML = '<div style="padding:18px 0;color:#64748b;">' + (_focusMode() === 'all' ? 'No grid stocks for' : 'No stocks held in') + ' the ticked accounts.</div>';
       state.focusForm = null;
+      $('fcSnzSlot').innerHTML = '';
       const pop = $('sourcePop'); if (pop && pop.classList.contains('focus-side')) pop.style.display = 'none';
       return;
     }

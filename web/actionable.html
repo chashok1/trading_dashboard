@@ -1276,12 +1276,19 @@
     .rap-snooze .rap-hint { font-weight: 400; white-space: normal; line-height: 1.25; }
     .rap-snooze .fc-btn-skip, .rap-snooze .fc-btn-snz { padding: 8px 9px; font-size: 12px; }
     /* one row: the two buttons and the moon, then "Hide until / call changes" and "Reset to / recommendation" side by side */
-    #fcForm .rap-snooze { gap: 4px; font-size: 11px; }
-    #fcForm .rap-snooze .fc-btn-skip, #fcForm .rap-snooze .fc-btn-snz { padding: 7px 6px; font-size: 11px; }
-    #fcForm .rap-snooze .rap-snz-icon { width: 28px; height: 30px; }
-    #fcForm .rap-snooze .rap-reset, #fcForm .rap-snooze .rap-hint { font-size: 11px; padding: 0; }
-    #fcForm .rap-snooze .rap-hint { flex: 0 0 auto; white-space: nowrap; text-align: left; }
-    #fcForm .rap-snooze .rap-reset { flex: 0 0 auto; margin-left: auto; white-space: nowrap; text-align: left; line-height: 1.25; }
+    /* 2026-12-30, user: on the Focus card this row sits at the bottom, just above Prev / Next */
+    #fcSnzSlot { flex: 0 0 auto; }
+    #fcSnzSlot .rap-snooze { display: flex; flex-wrap: nowrap; align-items: center; margin: 0 0 6px; white-space: nowrap; font-weight: 600; color: #475569; }
+    #fcSnzSlot .rap-snz-icon { flex: 0 0 auto; padding: 0; border: 1px solid #fcd34d; background: #fffbeb; border-radius: 8px; font-size: 16px; cursor: pointer; }
+    #fcSnzSlot .rap-snz-icon:hover { background: #fef3c7; }
+    #fcSnzSlot .rap-reset { border: none; background: none; color: #2563eb; font-weight: 600; cursor: pointer; }
+    #fcSnzSlot .rap-reset:hover { text-decoration: underline; }
+    #fcSnzSlot .rap-snooze { gap: 4px; font-size: 11px; }
+    #fcSnzSlot .rap-snooze .fc-btn-skip, #fcSnzSlot .rap-snooze .fc-btn-snz { padding: 7px 6px; font-size: 11px; }
+    #fcSnzSlot .rap-snooze .rap-snz-icon { width: 28px; height: 30px; }
+    #fcSnzSlot .rap-snooze .rap-reset, #fcSnzSlot .rap-snooze .rap-hint { font-size: 11px; padding: 0; }
+    #fcSnzSlot .rap-snooze .rap-hint { flex: 0 0 auto; white-space: nowrap; text-align: left; }
+    #fcSnzSlot .rap-snooze .rap-reset { flex: 0 0 auto; margin-left: auto; white-space: nowrap; text-align: left; line-height: 1.25; }
     .fc-btn-done:hover, .fc-btn-skip:hover, .fc-btn-snz:hover { filter: brightness(0.95); }
     .fc-btn-next  { padding: 8px 20px; border-radius: 6px; font-size: 12px; cursor: pointer; background: #f0f4f8; color: #444; border: 1px solid #ddd; }
 
@@ -1782,6 +1789,7 @@
       <div id="fcForm" style="margin-bottom:8px;"></div>
       </div>
       <div class="fc-notes" id="fcNotes"></div>
+      <div id="fcSnzSlot"></div>
       <div class="fc-btns">
         <button class="fc-btn-next" id="fcPrevBtn" title="Previous stock (&#8592;)">&#8249; Prev</button>
         <button class="fc-btn-next" id="fcUndoBtn" title="Undo the last Done / Skip / Hide and bring that stock back (U)" disabled>Undo</button>
@@ -1971,13 +1979,13 @@
        web/index.html, which now has every one of those panels. -->
   <script src="/static/technical_graphs.js?v=20261127a"></script>
   <script src="/static/row_icons.js?v=20261229a"></script>
-  <script src="/static/actionable_pops.js?v=20261230b"></script>
+  <script src="/static/actionable_pops.js?v=20261230c"></script>
   <script src="/static/actionable_layout.js?v=20261229q"></script>
   <script src="/static/position_bars.js?v=20261230b"></script>
   <script src="/static/done_glance.js?v=20261230a"></script>
   <script src="/static/trade_chart.js?v=20261230i"></script>
   <script src="/static/watch_alerts.js?v=20261224b"></script>
-  <script src="/static/actionable.js?v=20261230j"></script>
+  <script src="/static/actionable.js?v=20261230l"></script>
   <script src="/static/rebuild_modal.js"></script>
   <script src="/static/market_bar.js?v=20261224zz" defer></script>
   <script src="/static/today_strip.js?v=20261226u" defer></script>

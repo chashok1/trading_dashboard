@@ -3075,6 +3075,7 @@ function _buildActionPopHtmlV2(row) {
 
   if (window.WatchAlerts) h += WatchAlerts.line(row.tos_symbol);   // 2026-12-24, user: your fired watch, near the top
   h += _ltCardHtml(row);                                           // and your long-term note, as on the Done card
+  h += _exDivLineHtml(row);                                        // 2026-12-30: dividend paid / due, under the note
   h += _actpopIndicatorsLineHtml(row);   // 2026-10-21, user: IV / MACD / MACDH / RSI as on the grid, one line above "Why"
   h += _actpopSignsHtml(row);           // 2026-12-24, user: higher low / lower high and Trade / Trend crosses
   h += _actpopStrongUpHtml(row);        // 2026-12-25, user: strong and still moving up
