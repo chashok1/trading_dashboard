@@ -4468,8 +4468,8 @@ function _sizeLineHtml(r) {
 function _sizeBarHtml(held, min, max) {
   const scale = Math.max(max, held) * 1.1, at = v => (v / scale * 100).toFixed(1) + '%';
   const color = held > max + 0.5 ? '#dc2626' : held < min - 0.5 ? '#d97706' : '#16a34a';
-  const mark = v => `<b style="position:absolute;left:${at(v)};top:-2px;bottom:-2px;width:1.5px;background:#334155;"></b>`;
-  return `<div class="size-bar" style="position:relative;height:4px;width:90px;margin:3px auto 2px;background:#e2e8f0;border-radius:2px;">`
+  const mark = v => `<b style="position:absolute;left:${at(v)};top:-1.5px;bottom:-1.5px;width:1px;background:#334155;"></b>`;
+  return `<div class="size-bar" style="position:relative;height:3px;width:56px;margin:2px auto 1px;background:#e2e8f0;border-radius:2px;">`
     + `<i style="position:absolute;left:0;top:0;bottom:0;width:${at(held)};background:${color};border-radius:2px;"></i>`
     + (min > 0 ? mark(min) : '') + mark(max) + '</div>';
 }
