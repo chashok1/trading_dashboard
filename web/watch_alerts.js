@@ -34,6 +34,11 @@
   }
   // Not yet reviewed: what the LIVE column and Act (N) carry.
   function open(sym) { return (fired[sym] || []).filter(function (w) { return !w.reviewed_at; }); }
+  // Accounts named by a fired, not yet reviewed Buy watch: the grid lists the stock under them too.
+  function buyAccounts(sym) {
+    return open(sym).filter(function (w) { return w.account && /^buy/i.test(parts(w).act); }).map(function (w) { return w.account; })
+      .filter(function (a, i, all) { return all.indexOf(a) === i; });
+  }
   function openSymbols() { return Object.keys(fired).filter(function (s) { return open(s).length; }); }
 
   function badge(sym) {
@@ -90,6 +95,6 @@
     setInterval(poll, POLL_MS);
   }
 
-  root.WatchAlerts = { set: set, open: open, openSymbols: openSymbols, badge: badge, bullets: bullets, line: line, reminder: reminder, start: start };
+  root.WatchAlerts = { set: set, open: open, openSymbols: openSymbols, buyAccounts: buyAccounts, badge: badge, bullets: bullets, line: line, reminder: reminder, start: start };
   if (typeof module !== 'undefined') module.exports = root.WatchAlerts;
 })(typeof window !== 'undefined' ? window : globalThis);

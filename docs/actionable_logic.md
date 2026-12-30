@@ -1299,6 +1299,10 @@ Shown in the Watch box (buys and holds) and in the Action popup when `drv_cat_at
 ## "At 3-month high / low" note (2026-12-25, rule review)
 Grey note in the Watch box (every call) and in the Action popup: price within 2% of `hist_tw.a_3mn_high` / `a_3mn_low` (latest weekly file), or beyond it. Nothing when both apply (range under 4%). Information only. Code: `web/actionable_pops.js::_threeMonthNote`, `web/done_glance.js`.
 
+## A Buy watch lists the stock under its account (2026-12-30)
+A fired, not yet reviewed Buy watch that names an account adds a buy line under that account, even if it holds none
+(`actionable_layout.js` `watchBuys`). It stays out of the closed $0 section. Screen only, not the daily brief.
+
 ## Focus steps through the ✋ stocks (2026-12-30)
 Both Focus modes include the ✋ (not a new buy) lines of New adds, in grid order, whatever accounts are ticked.
 

@@ -2243,6 +2243,7 @@ function _layoutSections(rows) {
     codeOf: r => { const c = finalCall(r).code; return (r.fc_signal_code && String(c || '').toUpperCase() === 'BMN') ? r.fc_signal_code : c; }, qualifies: _isTradeModeQualifyingBuyLoose, picked: _pickedAccountShort(),
     show: { sell: f.chk_sell, buy: f.chk_buy, neu: f.chk_new, hold: f.chk_hold },
     entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: unrated, planned: planned,
+    watchBuys: r => window.WatchAlerts && _liveLatest() ? WatchAlerts.buyAccounts(r.tos_symbol) : [],
     pref: state.prefBuys,       // 2026-12-02: Builder's Preferred buys go first inside each action
     doneIn: (r, account) => { const d = r.done_accounts || []; return !_watchLit(r) && (d.includes('*') || d.includes(account)); },    // 2026-12-15: Done for this account today
     doneAccounts: r => _watchLit(r) ? [] : r.done_accounts || [],

@@ -89,8 +89,15 @@
         && (!o.picked || a === o.picked) && !(o.snoozed && o.snoozed(r, a)));
       // 2026-12-16, user: once the call is a buy, the planned buy is a buy for that account; until then it waits with the holds
       const doneAt = a => !!o.doneIn && o.doneIn(r, a);
+      // 2026-12-30, user: a fired Buy watch naming an account lists the stock under it too, held there or not
+      for (const a of (o.watchBuys ? o.watchBuys(r) : [])) {
+        if (accts.includes(a) || buying.includes(a) || (o.picked && a !== o.picked) || (o.snoozed && o.snoozed(r, a))) continue;
+        buying.push(a);
+        bucket(top, a).push({ row: r, account: a, warn: null, side: 'buy', watched: true, done: doneAt(a) });
+      }
       const buyCall = sideOf(String(o.codeOf(r) || '').toUpperCase()) === 'buy';
       for (const a of buying) {
+        if (top[a] && top[a].some(i => i.row === r && i.watched)) continue;      // already listed by the watch
         if (buyCall) bucket(top, a).push({ row: r, account: a, warn: null, side: 'buy', planned: true, done: doneAt(a) });
         else bucket(holds, a).push({ row: r, account: a, warn: null, side: 'hold', planned: true });
       }
@@ -132,7 +139,7 @@
     // 2026-12-16, user: a stock marked Done for this account has its own closed "actioned" section, above the $0 one
     const inline = a => !!o.inline && !!o.inline(a);
     const away = (a, i) => !!i.done && !inline(a);                 // moved out to "actioned"
-    const idle = (a, i) => !i.done && !!o.noRoom && !i.warn && o.noRoom(i.row, a, i.side);
+    const idle = (a, i) => !i.done && !!o.noRoom && !i.warn && !i.watched && o.noRoom(i.row, a, i.side);
     const actionedFor = a => {
       const items = (top[a] || []).filter(i => i.done && show(i.side)).concat((holds[a] || []).filter(i => i.done));   // a call that turned Hold stays listed
       return items.length ? [{ key: 'done:' + a, title: a, items: inline(a) ? [] : items, all: items, inline: inline(a), unrated: [] }] : [];
