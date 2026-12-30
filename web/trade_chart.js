@@ -10,7 +10,7 @@ function tradeChartSvg(rows, after, price) {
   const before = Math.max(0, after.get(trades[0]) - signed(trades[0]));
   const start = t0(trades[0].trade_date) - 5 * 86400000;
   const end = Math.max(t0(trades[trades.length - 1].trade_date), Date.now() - 86400000) + 86400000;
-  const W = 340, H = 110, L = 8, R = 36, T = 14, B = 16;
+  const W = 340, H = 122, L = 32, R = 36, T = 14, B = 28;
   const X = x => L + (W - L - R) * (x - start) / Math.max(1, end - start);
   const top = Math.max(before, ...trades.map(t => after.get(t)), 1);
   const Y = q => T + (H - T - B) * (1 - q / top);
@@ -65,24 +65,26 @@ function tradeChartSvg(rows, after, price) {
   }).join('');
 
   const text = (x, y, s, anchor, colour) => '<text x="' + x + '" y="' + y + '" font-size="9" text-anchor="' + anchor + '" fill="' + colour + '">' + s + '</text>';
+  const amounts = priced ? text(L - 3, T + 4, usd(most), 'end', '#b45309') + text(L - 3, Y(0), '$0', 'end', '#b45309') : '';
   const md = ms => { const d = new Date(ms); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + '/' + String(d.getUTCFullYear()).slice(2); };
-  // 2026-12-30, user: each buy and sale shows what the whole holding was worth after it (no dollar axis); a label too close to another is left out
+  // 2026-12-30, user: each buy and sale shows what the whole holding was worth after it (dollar axis on the left); a label too close to another is left out
   // (newest first, so the latest ones stay).
   const placed = [];
   const marks = !priced ? '' : trades.slice().reverse().map(t => {
     const x = X(t0(t.trade_date)), y = V(worth.get(t));
-    const dot = '<circle cx="' + f(x) + '" cy="' + f(y) + '" r="2.5" fill="#b45309"><title>' + escapeHtml(tipOf.get(t)) + '</title></circle>';
-    const s = usd(worth.get(t)), half = s.length * 2.6, lx = Math.min(W - R - half, Math.max(L + half, x)), ly = y - 4;
+    const sale = t.action_kind !== 'BUY', ink = sale ? '#b91c1c' : '#b45309';   // sales: red, figure under the dot
+    const dot = '<circle cx="' + f(x) + '" cy="' + f(y) + '" r="2.5" fill="' + ink + '"><title>' + escapeHtml(tipOf.get(t)) + '</title></circle>';
+    const s = usd(worth.get(t)), half = s.length * 2.6, lx = Math.min(W - R - half, Math.max(L + half, x)), ly = sale ? y + 12 : y - 4;
     if (placed.some(p => Math.abs(p.x - lx) < p.half + half + 3 && Math.abs(p.y - ly) < 10)) return dot;
     placed.push({ x: lx, y: ly, half });
-    return dot + '<text x="' + f(lx) + '" y="' + f(ly) + '" font-size="9" text-anchor="middle" fill="#b45309">' + s + '</text>';
+    return dot + '<text x="' + f(lx) + '" y="' + f(ly) + '" font-size="9" text-anchor="middle" fill="' + ink + '">' + s + '</text>';
   }).join('');
 
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Shares held over time, and their value at each trade\'s price">'
     + '<path d="' + area + '" fill="#2563eb" fill-opacity="0.08"/>'
     + '<path d="' + step + '" fill="none" stroke="#2563eb" stroke-width="1.6"><title>Shares held (right scale)</title></path>'
-    + (priced ? '<path d="' + vstep + '" fill="none" stroke="#b45309" stroke-width="1.4" stroke-dasharray="4 2"><title>Value at the price of each trade</title></path>' : '') + marks + dots
-    + text(W - R + 3, T + 4, Math.round(top).toLocaleString() + 'sh', 'start', '#2563eb') + text(W - R + 3, Y(0), '0sh', 'start', '#2563eb')
+    + (priced ? '<path d="' + vstep + '" fill="none" stroke="#b45309" stroke-width="1.4" stroke-dasharray="4 2"><title>Value at the price of each trade (left scale)</title></path>' : '') + marks + dots
+    + amounts + text(W - R + 3, T + 4, Math.round(top).toLocaleString() + 'sh', 'start', '#2563eb') + text(W - R + 3, Y(0), '0sh', 'start', '#2563eb')
     + text(L, H - 4, md(start), 'start', '#6b7280') + text(W - R, H - 4, md(end - 86400000), 'end', '#6b7280')
     + '</svg>';
 }
