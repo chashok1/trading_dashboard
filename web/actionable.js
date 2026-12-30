@@ -5654,7 +5654,8 @@ function renderGrid() {
   // 2026-12-16, user: Focus follows the grid -- one card per line, top to bottom (read after the sort above).
   state.actionLines = sections.filter(s => s.key === 'act' || s.key === 'new')
     .flatMap(s => s.groups.flatMap(g => g.items.filter(i => !i.other && !i.done).map(i => ({ row: i.row, account: i.account || '' }))));
-  state.gridLines = sections.flatMap(s => s.groups.flatMap(g => g.items.filter(i => !i.other).map(i => ({ row: i.row, account: i.account || '', act: (s.key === 'act' || s.key === 'new') && !i.done }))));
+  // 2026-12-30, user: the ✋ stocks under New adds are stepped through by Focus too
+  state.gridLines = sections.flatMap(s => s.groups.flatMap(g => g.items.map(i => ({ row: i.row, account: i.account || '', other: !!i.other, act: (s.key === 'act' || s.key === 'new') && !i.done }))));
 
   // Cached so copySymbols() can copy exactly what's on screen right now.
   const visible = new Set(), summed = new Set();
@@ -6863,7 +6864,8 @@ function _focusAllLines() {
     const set = _focusAcctSet(), seen = new Set();
     state.focusAll = (state.lastSections || []).flatMap(x => x.groups.flatMap(g => g.items)).filter(i => {
       if (i.account) { if (set.size && !set.has(i.account)) return false; }
-      else if (seen.has(i.row.tos_symbol) || (set.size && !_buyFor(i.row, set) && !_newAddFor(i.row, set))) return false;   // a New add already listed under an account
+      // 2026-12-30, user: the ✋ stocks (not a new buy) are rows of the grid too, so All steps through them
+      else if (seen.has(i.row.tos_symbol) || (!i.other && set.size && !_buyFor(i.row, set) && !_newAddFor(i.row, set))) return false;   // a New add already listed under an account
       seen.add(i.row.tos_symbol);
       return true;
     }).map(i => ({ sym: i.row.tos_symbol, account: i.account || '' }));
@@ -6887,7 +6889,7 @@ function _focusLines() {
     if (at && l.row.tos_symbol === at.sym && l.account === at.acct) { seen.add(l.row); return true; }
     if (!l.act || !_focusOpen(l)) return false;
     if (l.account) { if (set.size && !set.has(l.account)) return false; }
-    else if (seen.has(l.row) || (set.size && !_buyFor(l.row, set) && !_newAddFor(l.row, set))) return false;     // a New add already listed under an account
+    else if (seen.has(l.row) || (!l.other && set.size && !_buyFor(l.row, set) && !_newAddFor(l.row, set))) return false;     // a New add already listed under an account
     seen.add(l.row);
     return true;
   });
@@ -6960,7 +6962,13 @@ function openFocusMode(sym, acct) {
     let line = state.gridLines.find(l => l.row.tos_symbol === sym && l.account === (acct || '')) || state.gridLines.find(l => l.row.tos_symbol === sym);
     // some rows with a Done button are not in gridLines ("not a new add" lines): add this one so its own card opens
     const row = line ? null : state.allRows.find(r => r.tos_symbol === sym);
-    if (row) { line = { row, account: acct || '', act: false }; state.gridLines.push(line); }
+    if (row) {                  // 2026-12-30, user: at its place in the grid, not at the end, so Next goes on to the stock below it
+      line = { row, account: acct || '', act: false };
+      const order = (state.lastSections || []).flatMap(s => s.groups.flatMap(g => g.items.map(i => i.row.tos_symbol)));
+      const spot = order.indexOf(sym);
+      const at = spot < 0 ? -1 : state.gridLines.findIndex(l => order.indexOf(l.row.tos_symbol) > spot);
+      state.gridLines.splice(at < 0 ? state.gridLines.length : at, 0, line);
+    }
     if (line) {
       state.focusStart = { sym, acct: line.account };
       if (_focusMode() === 'all') _focusAllAt(sym, line.account);
