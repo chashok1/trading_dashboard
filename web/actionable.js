@@ -5753,6 +5753,7 @@ document.addEventListener('click', ev => {
 }, true);
 
 function _groupOpen(key, section) {
+  if (state.focusKeys) return state.focusKeys.has(key);      // Focus is open: only the groups it steps through
   if (state.secOpen[key] !== undefined) return state.secOpen[key];
   if (section === 'act' || section === 'new' || section === 'watch') return true;
   const f = state.filters;
@@ -7006,6 +7007,7 @@ function closeFocusMode() {
   state.newAddAcct = '';          // 2026-12-16, user: Focus asks for the new-add account again next time
   $('focusBackdrop').classList.remove('open');
   _releaseSidePop();
+  if (state.focusKeys) { state.focusKeys = null; renderGrid(); }
 }
 function _releaseSidePop() {
   const pop = $('sourcePop');
@@ -7298,9 +7300,26 @@ function _renderFocusCard() {
     _renderFocusCard();
   }, $('fcForm'));
   _showFocusSide(r);
+  _syncFocusGroups();
   _showFocusRow(r.tos_symbol, line.account || '');
   _prefetchCard(lines[state.focusIdx + 1]);
   _prefetchCard(lines[state.focusIdx - 1]);
+}
+
+// 2026-12-30, user: while Focus is open the grid expands only the groups holding Focus stocks. Your own open / closed
+// choices are not touched and come back when Focus closes.
+function _redrawGridForFocus() {
+  const keep = state.gridLines;                  // renderGrid rebuilds it; keep the line a row's Done button added
+  renderGrid();
+  state.gridLines = keep;
+}
+function _syncFocusGroups() {
+  const want = new Set(_focusLines().map(l => l.row.tos_symbol + '|' + (l.account || '')));
+  const keys = (state.lastSections || []).flatMap(s => s.groups)
+    .filter(g => g.items.some(i => want.has(i.row.tos_symbol + '|' + (i.account || '')))).map(g => g.key);
+  if (state.focusKeys && keys.length === state.focusKeys.size && keys.every(k => state.focusKeys.has(k))) return;
+  state.focusKeys = new Set(keys);
+  _redrawGridForFocus();
 }
 
 // 2026-12-16, user: the grid behind Focus scrolls to the card's row and marks it.
@@ -7314,10 +7333,8 @@ function _showFocusRow(sym, acct) {
     const closed = (state.lastSections || []).flatMap(s => s.groups.map(g => ({ s, g })))
       .find(x => !_groupOpen(x.g.key, x.s.key) && x.g.items.some(i => i.row.tos_symbol === sym && (i.account || '') === acct));
     if (closed) {
-      state.secOpen[closed.g.key] = true;
-      const keep = state.gridLines;      // renderGrid rebuilds it; keep the line a row's Done button added
-      renderGrid();
-      state.gridLines = keep;
+      (state.focusKeys || new Set()).add(closed.g.key);
+      _redrawGridForFocus();
       rows = find();
     }
   }
