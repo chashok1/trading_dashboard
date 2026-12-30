@@ -6882,13 +6882,30 @@ document.addEventListener('click', (e) => {
   state.focusAll = null;
   _renderFocusCard();
 });
-// 2026-12-24, user: radio buttons on the card switch between the actionable stocks and all of them; the new list starts at
-// the top. Blurred so the arrow keys keep moving between stocks.
+// 2026-12-24, user: radio buttons on the card switch between the actionable stocks and all of them. 2026-12-30, user: the
+// new list continues from the stock on the card. Blurred so the arrow keys keep moving between stocks.
+function _focusSpot(lines, order, cur) {
+  if (!cur) return 0;
+  const same = (a, b) => a.row.tos_symbol === b.row.tos_symbol && (a.account || '') === (b.account || '');
+  let i = lines.findIndex(l => same(l, cur));
+  if (i < 0) i = lines.findIndex(l => l.row.tos_symbol === cur.row.tos_symbol);
+  if (i >= 0) return i;
+  let at = order.findIndex(l => same(l, cur));
+  if (at < 0) at = order.findIndex(l => l.row.tos_symbol === cur.row.tos_symbol);
+  if (at < 0) return 0;
+  for (const next of order.slice(at + 1)) {          // not in the new list: the next one below it in the grid
+    i = lines.findIndex(l => same(l, next));
+    if (i >= 0) return i;
+  }
+  return lines.length - 1;
+}
 document.addEventListener('click', (e) => { const i = e.target.closest && e.target.closest('#fcMode input'); if (i) i.blur(); });
 document.addEventListener('change', (e) => {
   const i = e.target.closest && e.target.closest('#fcMode input');
   if (!i) return;
   const was = _focusMode(), wasStart = state.focusStart;
+  const cur = _focusLines()[state.focusIdx];
+  const order = _focusAllLines();             // every grid stock, in grid order
   state.focusMode = i.value;
   state.focusAll = null;
   state.focusStart = null;                    // the row the card was opened on is not forced into the new list
@@ -6901,7 +6918,7 @@ document.addEventListener('change', (e) => {
     _renderFocusCard();
     return;
   }
-  state.focusIdx = 0;
+  state.focusIdx = _focusSpot(lines, order, cur);
   _renderFocusCard();
 });
 function openFocusMode(sym, acct) {
