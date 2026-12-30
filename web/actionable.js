@@ -7128,7 +7128,7 @@ function _drawCardTrades(el, row, account, data) {
   const plTxt = (v, about) => (about ? '~' : '') + (v < 0 ? '-' : '+') + '$' + Math.abs(Math.round(v)).toLocaleString();
   const plSpan = (v, about) => '<span style="color:' + (v < 0 ? '#b91c1c' : '#15803d') + '">' + plTxt(v, about) + '</span>';
   let showingAll = false;
-  const drawChart = () => { chart.innerHTML = tradeChartSvg(showingAll ? rows : rows.slice(0, cut), after); };
+  const drawChart = () => { chart.innerHTML = tradeChartSvg(showingAll ? rows : rows.slice(0, cut), after, Number(row.last_price)); };
   // 2026-12-23, user: rounds before the holding last went to zero are hidden until asked for. When it is zero now, the
   // round that was just closed stays in view.
   let cut = rows.findIndex((t, i) => i > 0 && after.get(t) != null && after.get(t) < 0.005);
