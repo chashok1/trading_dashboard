@@ -33,14 +33,22 @@ function positionBarsHtml(o) {
   // hover text: bulleted, only the parts that are on this bar
   const tip = lines => ' title="' + esc(lines.filter(Boolean).map(t => '• ' + t).join('\n')) + '"';
   const striped = amt > 0 ? 'Stripes: ' + (buy ? 'this buy adds ' : 'this sell takes away ') + usd(amt) + ' (colour of the action)' : '';
+  // 2026-12-30, user: a small ruler mark under the bar at every Unit (not on Min / Max)
+  let marks = '';
+  if (unit > 0 && scale / unit <= 40) {
+    for (let at = unit; at < scale; at += unit) {
+      if (Math.abs(at - mn) > unit / 8 && Math.abs(at - mx) > unit / 8) marks += tick(at, 'pb-unit', scale);
+    }
+  }
   const stockTip = tip(['Solid: what you hold and keep, ' + usd(Math.min(held, after)), striped,
     mx > 0 ? 'Dark lines: Min ' + usd(mn) + ' and Max ' + usd(mx) : '',
     planAt == null ? '' : '▼: where the whole planned trade ends, ' + usd(planAt),
+    marks ? 'Small marks: every Unit, ' + usd(unit) : '',
     'Solid colour is after this trade: green = in range, amber = below Min, red = over Max']);
   const stockBar = '<div class="pb-wrap"' + stockTip + '>' + (planAt == null ? '' : '<span class="pb-plan' + (mx > 0 && planAt > mx + 0.5 ? ' pb-planover' : '')
       + '" style="left:' + (planAt / scale * 100).toFixed(2) + '%" title="' + esc('Where the whole planned trade ends: ' + usd(planAt)) + '">▼</span>')
     + '<div class="pb-bar">' + seg(0, Math.min(held, after), 'pb-held', scale) + seg(Math.min(held, after), Math.max(held, after), buy ? 'pb-add' : 'pb-cut', scale)
-    + (mn > 0 ? tick(mn, 'pb-min', scale) : '') + (mx > 0 ? tick(mx, 'pb-max', scale) : '') + '</div></div>';
+    + (mn > 0 ? tick(mn, 'pb-min', scale) : '') + (mx > 0 ? tick(mx, 'pb-max', scale) : '') + marks + '</div></div>';
   const lbl = (at, text) => '<span style="left:' + Math.min(92, Math.max(8, at / scale * 100)).toFixed(2) + '%">' + text + '</span>';
   let under;
   if (!(mx > 0)) under = '<div class="pb-sub">No Min / Max for this stock</div>';
