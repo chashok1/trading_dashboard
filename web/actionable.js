@@ -6256,6 +6256,11 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     // 2026-12-15, user: only the action is coloured; amount and shares stay plain.
     // 2026-12-16, user: the call on its own line, bigger ("BUY SOME 10 sh $2K"); Held and then Min / Max / Unit under it.
     let head = name === '\u2014' ? '<b class="rap-act">\u2014</b>' : _actBtnHtml(row, 'rap-act'), tail = '';
+    // 2026-12-30, user: LOW CONF on the card too, as on the grid. Over the button's corner, so nothing on the line moves.
+    const lowWhy = row.low_confidence && fc.side === 'sell' ? 'Sell evidence comes only from unproven rules or sources with no measured edge (SSS/RR/ETF)'
+      : row.reclaim_buy && fc.side === 'buy' ? 'The buy comes only from the price moving back above a recent Trade line' : '';
+    if (lowWhy && name !== '\u2014') head = '<span style="position:relative;display:inline-block;">' + head
+      + '<span style="position:absolute;right:-4px;top:-3px;font-size:8px;line-height:9px;font-weight:700;color:#b45309;background:#fff;border:1px solid #fcd34d;border-radius:4px;padding:0 2px;white-space:nowrap;cursor:help;" title="' + lowWhy + ' - cross-check before acting">LOW CONF</span></span>';
     if (a && a.computed !== false) {
       if (trading) {
         const amt = _acctTradeAmt(a, fc.side);

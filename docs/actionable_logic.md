@@ -1299,6 +1299,10 @@ Shown in the Watch box (buys and holds) and in the Action popup when `drv_cat_at
 ## "At 3-month high / low" note (2026-12-25, rule review)
 Grey note in the Watch box (every call) and in the Action popup: price within 2% of `hist_tw.a_3mn_high` / `a_3mn_low` (latest weekly file), or beyond it. Nothing when both apply (range under 4%). Information only. Code: `web/actionable_pops.js::_threeMonthNote`, `web/done_glance.js`.
 
+## Watch box: stop, note clash, held back (2026-12-30)
+The box on the Done / Focus card leads with "STOP hit", "Against your Hold / Avoid note" and "Held back: <reason>"
+when they apply (`web/done_glance.js::doneGlanceHtml`). Card only; the grid icons are unchanged. Display only.
+
 ## Row icons (2026-12-26)
 - Actionable grid labels are icons with the words on hover (`web/row_icons.js`; approved sample `docs/icon_sample.html`).
 - 👍 / 👎 and the PVV dots are replaced by one icon per reason: a reason for the call takes the call's action colour; one against it is red on a buy, green on a sell (HOLD: green / red as for / against buying; 2026-12-28) (`riReasons`; reason text -> icon map `_RI_REASON`). A new reason line needs a row there, else it shows as a note.

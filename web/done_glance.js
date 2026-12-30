@@ -207,6 +207,20 @@ function doneGlanceHtml(row, side) {
   const ed = row.earnings_days == null ? null : Math.round(Number(row.earnings_days));
   if (ed != null && ed >= 0 && ed <= 7) against.push(chip(ed === 0 ? 'Earnings today' : 'Earnings in ' + ed + (ed === 1 ? ' day' : ' days'), 'diamond', againstColour, null, 'earn'));
   against.push(...bad.filter(x => _glRank(x.id) > _glRank('earn')).flatMap(x => chipsOf(x, againstColour)));
+  // 2026-12-30, user: stop hit, a clash with your long-term note and a held-back call lead the box (card only, not the grid icons)
+  const first = [];
+  if (row.stop_breached) first.push(chip('STOP hit', 'cross', '#dc2626',
+    ['Just crossed below its ' + (row.stop_signal === 'TN SA' ? 'Trend' : 'Trade') + ' line', 'A warning only'], 'stop'));
+  const lt = row.conviction_direction;
+  if (row.conviction_hold && lt !== 'PIPELINE' && side === (lt === 'AVOID' ? 'buy' : 'sell')) {
+    const name = lt === 'AVOID' ? 'Avoid' : 'Hold';
+    first.push(chip('Against your ' + name + ' note', 'cross', againstColour,
+      ['This call goes against your long-term ' + name + ' note'].concat(row.conviction_note ? [row.conviction_note] : []), 'ltclash'));
+  }
+  const held = String(row.suppressed_reason || '');
+  if (held && !/^NOT HELD/.test(held)) first.push(chip('Held back: ' + held.split(/[:(\u2014]/)[0].trim().toLowerCase(), 'diamond', '#b45309',
+    ['The call was held back', held], 'heldback'));
+  against.unshift(...first);
   const at3m = typeof _threeMonthNote === 'function' ? _threeMonthNote(row) : '';       // grey: a fact, not for or against
   // 2026-12-28, user: against first, then for
   const out = against.concat(chips(true), at3m ? [chip(at3m, /high/.test(at3m) ? 'up' : 'down', '')] : []).join('');
