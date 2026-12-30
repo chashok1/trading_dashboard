@@ -1373,3 +1373,9 @@ Display only: no call changes, nothing is stored.
 - "Without the Trend line" = `etl/below_trend.py` runs `etl/technical_rules.classify` with the row marked above both lines;
   served as `no_trend_call` by `GET /api/actionable`. Placement: `web/actionable.js::_watchPlace`,
   `web/actionable_layout.js` (`watch`). Not the bell Watch column or the Watching panel.
+
+## Buy amounts follow the Final Call alone (2026-12-30, user)
+
+- A list Add and a list Increase are sized the same: Buy Min = minimum, Buy Some = middle, Buy More = maximum. An account that does not hold the stock still fills only to the minimum.
+- "ALREADY ESTABLISHED" is no longer produced; a stock is set aside only when every account is at its maximum (AT CEILING).
+- This replaces the older Add rules above (fill to the minimum; Buy More exception).

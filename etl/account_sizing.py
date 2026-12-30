@@ -3,9 +3,8 @@
 Rule: minimum, maximum, unit and suggested amounts apply to a single account and are never added across accounts.
 Holdings may be added only in summaries. docs/actionable_logic.md (2026-11-25).
 
-  Buy      follows the sources' action for that account: ADD fills up to the account minimum (2026-12-15, user: except a
-           Buy More Final Call, which uses the Buy More level, the maximum, in an account that already holds the stock). INCREASE aims for a
-           TOTAL position by the Final Call's buy code (2026-12-09, user): Buy Min = the minimum, Buy Some = the middle
+  Buy      a list's ADD or INCREASE aims for a TOTAL position set by the Final Call's buy code alone (2026-12-30, user;
+           codes from 2026-12-09): Buy Min = the minimum, Buy Some = the middle
            (minimum + half the min-to-max gap = minimum + one unit), Buy More = the maximum. Never sells, never past the
            maximum; an account already at or above the target buys nothing. An account that does not hold the stock only
            fills to the minimum, whatever the buy code (2026-12-13, user).
@@ -38,12 +37,8 @@ def target_holding(consolidated: Optional[str], held: float, mn: float, mx: floa
     ca = (consolidated or "").upper()
     if ca == "REMOVE":
         return 0.0
-    if ca == "ADD" and (code or "").upper() == "BM" and held > 0:
-        # 2026-12-15, user: Buy More uses the Buy More level (the maximum) for an ADD too -- but only in an account that already holds the stock.
-        return max(held, min(buy_level(code, mn, mx, unit), mx) if mx > 0 else buy_level(code, mn, mx, unit))
-    if ca == "ADD":
-        return held if (mn > 0 and held >= mn) else max(held, mn)
-    if ca == "INCREASE":
+    if ca in ("ADD", "INCREASE"):
+        # 2026-12-30, user: the amount follows the Final Call alone, whether the list said Add or Increase.
         # 2026-12-13, user: each account on its own -- an account that does not hold the stock only fills to the minimum.
         if held <= 0:
             level = mn if mn > 0 else unit
@@ -111,9 +106,7 @@ def stock_suppression(consolidated: Optional[str], held_anywhere: bool, accounts
     accts = list(accounts)
     if not accts or not held_anywhere:
         return None
-    if ca == "ADD" and all(a["min"] > 0 and a["held"] >= a["min"] for a in accts):
-        return "ALREADY ESTABLISHED — every account is at its minimum or more"
-    if ca == "INCREASE" and all(a["max"] > 0 and a["held"] >= a["max"] for a in accts):
+    if ca in ("ADD", "INCREASE") and all(a["max"] > 0 and a["held"] >= a["max"] for a in accts):
         return "AT CEILING — every account is at its maximum"
     if ca == "REDUCE" and all(a["held"] <= a["min"] for a in accts):
         return "AT FLOOR — no account holds more than its minimum"

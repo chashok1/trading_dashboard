@@ -410,7 +410,7 @@ function _sizingStageInfo(row) {
     }
   }
   if (min > 0 && pos >= min) {
-    return { label: 'ESTABLISHED', detail: a.name + ' holds ' + fmtUsd(pos) + ' already \u2265 floor ' + fmtUsd(min) };
+    return { label: 'ESTABLISHED', detail: a.name + ' holds ' + fmtUsd(pos) + ', minimum ' + fmtUsd(min) };
   }
   return null;
 }

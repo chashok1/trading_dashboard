@@ -2875,7 +2875,7 @@ function _sizingStagePill(row) {
   const i = _sizingStageInfo(row);
   if (!i) return '';
   const near = i.label === 'NEAR MAX';
-  return ' ' + riDrawn(near ? 'near' : 'half', (near ? 'Near maximum' : 'Has the minimum') + '\n\u2022 ' + i.detail
+  return ' ' + riDrawn(near ? 'near' : 'half', (near ? 'Near maximum' : 'Minimum met') + '\n\u2022 ' + i.detail
     + '\n\u2022 Information only: the call does not change');
 }
 
@@ -3029,14 +3029,12 @@ function _atTargetScope(r) {
   const as = _acctSizeFor(r);
   if (as) {
     const ca = (r.consolidated_action || '').toUpperCase();
-    if (ca === 'ADD' && as.min > 0 && as.held >= as.min && !(String(finalCall(r).code || '').toUpperCase() === 'BM' && as.max > as.held))
-      return {scope: as.name, lines: [`${as.name} holds ${fmtUsd(as.held)}`, `its minimum is ${fmtUsd(as.min)}`]};
-    if (ca === 'INCREASE' && as.max > 0 && as.held >= as.max)
+    if ((ca === 'ADD' || ca === 'INCREASE') && as.max > 0 && as.held >= as.max)
       return {scope: as.name, lines: [`${as.name} holds ${fmtUsd(as.held)}`, `its maximum is ${fmtUsd(as.max)}`]};
     return null;
   }
-  if (/^(ALREADY ESTABLISHED|AT CEILING)/.test(r.suppressed_reason || ''))
-    return {scope: 'every account', lines: [/^AT CEILING/.test(r.suppressed_reason) ? 'every account is at its maximum' : 'every account already holds enough', 'judged account by account']};
+  if (/^AT CEILING/.test(r.suppressed_reason || ''))
+    return {scope: 'every account', lines: ['every account is at its maximum', 'judged account by account']};
   return null;
 }
 // 2026-11-30, user: a short reason under every HOLD badge (replaces greying "at target" rows and the small "At target" label).
@@ -3055,7 +3053,7 @@ function _holdReason(r) {
   if (['INCREASE', 'ADD', 'BS', 'BM', 'BMN'].includes(ca)) {
     if (!r.held_today && techSell) return 'Technical says sell · not held';
     if (_atTargetScope(r)) {
-      return 'Nothing to buy: you already hold ' + (ca === 'INCREASE' ? 'the maximum' : 'enough');
+      return 'Nothing to buy: you already hold the maximum';
     }
     return 'Waiting for Technical';
   }

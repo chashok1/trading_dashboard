@@ -56,7 +56,8 @@ def test_suppressed_only_when_every_account_has_nothing_to_do():
     assert stock_suppression("INCREASE", True, _accts(13000, 0)) is None
     assert stock_suppression("INCREASE", True, _accts(13000, 12000)).startswith("AT CEILING")
     assert stock_suppression("ADD", True, _accts(5000, 0)) is None
-    assert stock_suppression("ADD", True, _accts(5000, 4000)).startswith("ALREADY ESTABLISHED")
+    assert stock_suppression("ADD", True, _accts(5000, 4000)) is None          # room left up to the maximum
+    assert stock_suppression("ADD", True, _accts(13000, 12000)).startswith("AT CEILING")
     assert stock_suppression("REDUCE", True, _accts(3000, 3000)).startswith("AT FLOOR")
     assert stock_suppression("REDUCE", True, _accts(3000, 9000)) is None
 
@@ -70,6 +71,13 @@ def test_buy_codes_aim_for_total_positions():
     assert trade("BM", "INCREASE", 4000)[:2] == (8000, 0.0)       # top up to the max
     assert trade("BS", "INCREASE", 9000) == (0.0, 0.0, "no amount")   # already above the middle
     assert trade("BM", "INCREASE", 12000) == (0.0, 0.0, "at maximum")
+
+
+def test_add_and_increase_buy_the_same_amount():
+    for code in ("BMN", "BS", "BM"):
+        for held in (0, 1000, 5000, 9000, 12000):
+            assert trade(code, "ADD", held)[:2] == trade(code, "INCREASE", held)[:2]
+    assert trade("BS", "ADD", 5000)[:2] == (3000, 0.0)
 
 
 def test_sizing_base_rounds_down_to_100k():
