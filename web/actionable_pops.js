@@ -2986,7 +2986,7 @@ function _buildActionPopHtmlV2(row) {
   const _pillWord = fc.label || actionText(fc) || '—';
   const _pill = `<span style="${_actWordCss(_pillWord, true)}" class="actpop-call ${callCls}">${escapeHtml(_pillWord)}</span>`;
   // 2026-10-29, user: the top header row (symbol + action + company + close) now sits BELOW the price chart.
-  const _hdrRow = `<div class="actpop-symline" style="position:absolute;left:0;right:0;top:-7px;z-index:1;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:800;color:#0f172a;height:18px;line-height:18px;"><div style="display:flex;align-items:center;min-width:0;"><span style="color:${_symOutlookColor(row)}">${escapeHtml(sym)}</span>`
+  const _hdrRow = `<div class="actpop-symline" style="position:absolute;left:0;right:0;top:-7px;z-index:1;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:800;color:#0f172a;height:18px;line-height:18px;"><div style="display:flex;align-items:center;min-width:0;"><span style="color:${_symOutlookColor(row)}">${escapeHtml(sym)}</span>${typeof _rankChipHtml === 'function' ? _rankChipHtml(row) : ''}`
     // 2026-10-23, user: the action pill sits between the symbol and the company name
     + `<span style="margin-left:10px;display:inline-flex;align-items:center;">${_actBtnHtml(row, 'actpop-btn')}</span>`
     // 2026-10-22, user: symbol always shown; company name bigger, in the outlook colour (falls back to the display name when it differs from the symbol)

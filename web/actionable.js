@@ -1973,6 +1973,47 @@ function _isPrefSymbol(r) {
   return !!(r.tos_symbol && state.prefBuys && state.prefBuys.has(r.tos_symbol.toUpperCase()));
 }
 // 2026-12-20: small marks beside the symbol: ★ Preferred buy (a Hedgeye list is bullish on it), 📌 pinned (your own list).
+// 2026-12-30, user: rank 0-3 on the Focus / Done card and the Action popup, only above the Trade line, and a ⚡ when one
+// change could flip the call. Display only: calls and grid order are unchanged. Logic: docs/stock_rank_logic.md.
+function _flipNotes(r) {
+  const out = [];
+  let card = r.why_card;
+  if (typeof card === 'string') { try { card = JSON.parse(card); } catch (_) { card = null; } }
+  for (const f of (card && card.flip) || []) {                 // the rules' own "what would change it", one condition short only
+    const m = /^(.+?) if .+?: still needs ([^;]+)$/.exec(f);
+    if (m) out.push('One condition short of ' + m[1] + ': ' + m[2]);
+  }
+  const px = Number(r.last_price), sell = finalCall(r).side === 'sell';
+  for (const [name, v] of [['Trade', Number(r.a_trade_value)], ['Trend', Number(r.a_trend_value)]]) {
+    if (!(px > 0 && v > 0) || Math.abs(px - v) / px > 0.01 || (px < v) !== sell) continue;
+    out.push('Within 1% ' + (sell ? 'below' : 'above') + ' its ' + name + ' line (' + v.toFixed(2) + '): a small '
+      + (sell ? 'rise' : 'drop') + ' could change the call');
+  }
+  return out;
+}
+function _rankPoints(r) {   // null = no rank: not above the Trade line, or a number is missing
+  const n = v => (v == null || v === '' ? NaN : Number(v));
+  const px = n(r.last_price), trade = n(r.a_trade_value), rsi = n(r.rsi), sma = n(r.avg_200), hi = n(r.a_3mn_high);
+  if (/^[\/$]/.test(r.tos_symbol || '') || !(px > 3 && trade > 0 && px > trade && rsi >= 0 && sma > 0 && hi > 0)) return null;
+  const got = [];
+  if (px <= hi * 0.85) got.push('Beaten down: ' + Math.round((1 - px / hi) * 100) + '% below its 3-month high');
+  if (rsi <= 45) got.push('RSI ' + Math.round(rsi) + ' (45 or lower)');
+  if (px < sma) got.push('Below its 200-day average');
+  return got;
+}
+function _rankChipHtml(r, grid) {   // grid: the smaller chip on rows of the three Watch groups
+  const got = _rankPoints(r);
+  if (!got) return '';
+  const flips = _flipNotes(r), k = got.length;
+  const tip = ['Rank ' + k + ' of 3 (higher is better), above its Trade line'].concat(got,
+    ['From under a year of history: a tie-breaker only'], flips.map(f => '\u26a1 ' + f), ['Does not change the call'])
+    .map(t => '\u2022 ' + t).join('\n');
+  const c = k >= 2 ? 'color:#15803d;background:#dcfce7;' : 'color:#475569;background:#e2e8f0;';
+  return '<span title="' + escapeHtml(tip) + '" style="' + c + 'font-weight:700;border-radius:4px;'
+    + (grid ? 'font-size:8px;padding:0 3px;margin-left:3px;' : 'font-size:11px;padding:0 4px;margin-left:6px;')
+    + 'vertical-align:middle;cursor:help;white-space:nowrap;">' + (grid ? '' : 'Rank ') + k + '/3' + (flips.length ? ' \u26a1' : '') + '</span>';
+}
+
 function _listBadgesHtml(r, card) {   // 2026-12-26, user: beside the symbol everywhere; card = the larger Done / Focus card size
   const pref = _isPrefSymbol(r), mine = _isMySymbol(r);
   // 2026-12-28, user: on none of the Hedgeye lists today (he_listed from the server; Top 5 / Macro Show from the row). Cash is not marked.
@@ -6070,7 +6111,7 @@ function _rowEl(r, ctx) {
       </td>
       <td data-col="sym" data-sym-cell="${escapeHtml(r.tos_symbol)}" style="padding:6px 4px; text-align:center;" title="${r.rr_name && r.rr_name !== r.tos_symbol ? escapeHtml(r.tos_symbol) : ''}">
         <div class="hdr-anchor-box">
-          <div class="sym-line"><strong class="tv-sym-link" data-notespop="${escapeHtml(r.tos_symbol)}" style="font-size:11px;color:${_symOutlookColor(r)};" title="Hover for comments">${escapeHtml(r.rr_name || r.tos_symbol || '')}</strong>${_listBadgesHtml(r)}${ctx && ctx.planned ? riDrawn('plan', 'Your Builder plan buys this.\n• The account does not own it yet', 12) : ''}</div>
+          <div class="sym-line"><strong class="tv-sym-link" data-notespop="${escapeHtml(r.tos_symbol)}" style="font-size:11px;color:${_symOutlookColor(r)};" title="Hover for comments">${escapeHtml(r.rr_name || r.tos_symbol || '')}</strong>${_listBadgesHtml(r)}${ctx && ctx.section === 'watch' ? _rankChipHtml(r, true) : ''}${ctx && ctx.planned ? riDrawn('plan', 'Your Builder plan buys this.\n• The account does not own it yet', 12) : ''}</div>
           ${ctx && ctx.section === 'watch' ? _belowTrendHtml(r) : ''}
           ${r._watchlisted && r._isNew
             ? riDrawn('newdata', 'On list. Waiting for a good price to buy.\n• The list\'s data just arrived for this date\n• Technical is not ready to buy yet', 17)
@@ -7258,7 +7299,7 @@ function _renderFocusHead(r, account) {
     + '<span class="fc-col mid"><span class="fc-top">' + escapeHtml(account || '') + '</span><span class="fc-bot">'
     + (has ? _tightSh(Math.round(qtyNow).toLocaleString() + ' sh') : '') + _doneMark(r.tos_symbol, account) + '</span></span>'
     + '<span class="fc-big">' + (has ? _planUsd(held) : '') + '</span></span>';
-  el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + _listBadgesHtml(r, true) + '</span>' + box + '</span>';
+  el.innerHTML = '<span class="fc-head"><span class="fc-name">' + escapeHtml(r.tos_symbol || '') + _listBadgesHtml(r, true) + _rankChipHtml(r) + '</span>' + box + '</span>';
   const head = el.firstElementChild;
   if (Array.from(head.querySelectorAll('.fc-box')).some(b => b.scrollWidth > b.clientWidth)) head.classList.add('tight');   // a number past the fixed box: smaller, same card
   requestAnimationFrame(_alignFocusAmts);
