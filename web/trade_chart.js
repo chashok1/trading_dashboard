@@ -4,12 +4,18 @@
 // rows = the listed trades, newest first; after = Map(trade -> shares held after it, null when unknown).
 function tradeChartSvg(rows, after, price) {
   const t0 = d => Date.parse(String(d).slice(0, 10) + 'T00:00:00Z');
-  const trades = rows.slice().reverse().filter(t => after.get(t) != null);
-  if (!trades.length) return '';
+  const all = rows.slice().reverse().filter(t => after.get(t) != null);
+  if (!all.length) return '';
   const signed = t => (t.action_kind === 'BUY' ? 1 : -1) * Math.abs(Number(t.quantity) || 0);
-  const before = Math.max(0, after.get(trades[0]) - signed(trades[0]));
-  const start = t0(trades[0].trade_date) - 5 * 86400000;
-  const end = Math.max(t0(trades[trades.length - 1].trade_date), Date.now() - 86400000) + 86400000;
+  // 2026-12-30, user: the graph shows the last 3 months; earlier trades only set where its lines start
+  const from = new Date();
+  from.setUTCMonth(from.getUTCMonth() - 3);
+  const trades = all.filter(t => t0(t.trade_date) >= from.getTime());
+  const older = all.slice(0, all.length - trades.length);
+  const opening = Math.max(0, after.get(all[0]) - signed(all[0]));      // held before the first trade there is
+  const before = older.length ? after.get(older[older.length - 1]) : opening;
+  const start = older.length ? from.getTime() : t0(all[0].trade_date) - 5 * 86400000;
+  const end = Math.max(t0(all[all.length - 1].trade_date), Date.now() - 86400000) + 86400000;
   const W = 340, H = 122, L = 32, R = 36, T = 14, B = 28;
   const X = x => L + (W - L - R) * (x - start) / Math.max(1, end - start);
   const top = Math.max(before, ...trades.map(t => after.get(t)), 1);
@@ -23,7 +29,7 @@ function tradeChartSvg(rows, after, price) {
 
   // 2026-12-30, user: a second line, what the holding was worth at each trade's price (dollars on the left, shares on the
   // right). It moves only on a trade; a trade with no price keeps the last known one.
-  let last = Number((trades.find(t => Number(t.price) > 0) || {}).price) || 0;
+  let last = Number((older.slice().reverse().find(t => Number(t.price) > 0) || trades.find(t => Number(t.price) > 0) || {}).price) || 0;
   const priced = last > 0, first = before * last;
   const worth = new Map(trades.map(t => { last = Number(t.price) || last; return [t, after.get(t) * last]; }));
   const most = Math.max(first, ...worth.values(), 1);
@@ -34,8 +40,8 @@ function tradeChartSvg(rows, after, price) {
 
   const usd = v => v >= 999500 ? '$' + (v / 1e6).toFixed(1) + 'M' : v >= 1000 ? '$' + (v / 1000).toFixed(v < 10000 ? 1 : 0) + 'K' : '$' + Math.round(v);
   // 2026-12-30, user: a buy's hover says what was spent and how its shares still held stand today (first in, first out)
-  const lots = before > 0 ? [{ left: before }] : [];
-  trades.forEach(t => {
+  const lots = opening > 0 ? [{ left: opening }] : [];
+  all.forEach(t => {
     let q = Math.abs(Number(t.quantity) || 0);
     if (t.action_kind === 'BUY') { lots.push({ t, left: q }); return; }
     for (const l of lots) { const used = Math.min(l.left, q); l.left -= used; q -= used; }

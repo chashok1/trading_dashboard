@@ -198,6 +198,12 @@ function doneGlanceHtml(row, side) {
   const chips = good => all.filter(x => x.good === good).flatMap(x => chipsOf(x, good ? forColour : againstColour));
   const bad = all.filter(x => !x.good);
   const against = bad.filter(x => _glRank(x.id) < _glRank('earn')).flatMap(x => chipsOf(x, againstColour));
+  // 2026-12-30, user: the grid's ✋ (unheld, did not qualify as a new buy) leads the box, with the same reason
+  const handed = typeof state !== 'undefined' && (state.lastSections || []).some(sec => sec.groups.some(g => g.items.some(i => i.other && i.row.tos_symbol === row.tos_symbol)));
+  if (handed) {
+    const why = (typeof _notNewBuyReason === 'function' && _notNewBuyReason(row)) || 'it did not pass the New add tests';
+    against.unshift(chip('Not a new buy: ' + why, 'cross', againstColour, ['Not a new buy', 'Reason: ' + why, 'Nobody holds it'], 'notnew'));
+  }
   const ed = row.earnings_days == null ? null : Math.round(Number(row.earnings_days));
   if (ed != null && ed >= 0 && ed <= 7) against.push(chip(ed === 0 ? 'Earnings today' : 'Earnings in ' + ed + (ed === 1 ? ' day' : ' days'), 'diamond', againstColour, null, 'earn'));
   against.push(...bad.filter(x => _glRank(x.id) > _glRank('earn')).flatMap(x => chipsOf(x, againstColour)));
