@@ -430,6 +430,15 @@ def get_risk_dial(date: Optional[str] = Query(None)):
         trend_note = _spx_trend_note(s, d)
         cap_title, cap_note, cap_keys = _spx_cap_note(gauges, risk_label)
 
+        # 2026-12-30, user: amber line when most (not all) sectors are down. Display only.
+        sector_warn = None
+        try:
+            from etl.derive_risk_dial import load_sectors_live
+            from etl.sector_warning import warning
+            sector_warn = warning(load_sectors_live(s, d))
+        except Exception:
+            log.exception("sector warning failed (non-fatal)")
+
         # 2026-12-25, user: missing / old input warnings show on the dial (they were in the "How careful" box).
         data_gaps = []
         try:
@@ -476,6 +485,7 @@ def get_risk_dial(date: Optional[str] = Query(None)):
             "cap_title": cap_title,
             "cap_note": cap_note,
             "cap_keys": cap_keys,
+            "sector_warn": sector_warn,
         }
 
 

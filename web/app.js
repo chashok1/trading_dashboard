@@ -476,6 +476,14 @@ async function loadRiskDial() {
         <span class="rd-gauge-text" title="${escapeHtml([r.cap_title, '• ' + r.cap_note].join(String.fromCharCode(10)))}"><strong>${escapeHtml(r.cap_title)}</strong> — ${escapeHtml(r.cap_note)}</span>
         <span class="rd-chev">&#8250;</span>
       </div>` : '';
+    // 2026-12-30, user: most (not all) sectors down -- a milder amber line, no hold and no points.
+    const sw = r.sector_warn;
+    const warnHtml = sw ? `<div class="rd-gauge-row sev-2" style="cursor:default;">
+        <span class="rd-rail"></span>
+        <span class="rd-wt">!</span>
+        <span class="rd-gauge-text" title="${escapeHtml([sw.title, '• ' + sw.text].join(String.fromCharCode(10)))}"><strong>${escapeHtml(sw.title)}</strong> — ${escapeHtml(sw.text)}</span>
+        <span></span>
+      </div>` : '';
     const scored = (r.fired || []).filter(g => !capKeys.includes(g.key));
     const firedHtml = scored.map(g => {
       const wt = Math.round(g.weight || 0);
@@ -604,7 +612,7 @@ async function loadRiskDial() {
       </div>
       ${(r.data_gaps || []).map(g => `<div class="mw-warn mw-gap">${escapeHtml(g)}</div>`).join('')}
       ${r.trend_note ? `<div class="rd-trend-note" title="For information only: it does not change the Risk Dial number.">${escapeHtml(r.trend_note)}</div>` : ''}
-      <div class="rd-gauge-list">${capHtml}${firedHtml}${amberHtml}</div>
+      <div class="rd-gauge-list">${capHtml}${warnHtml}${firedHtml}${amberHtml}</div>
       <div class="rd-bottom-row">
         <span class="rd-quiet-toggle" onclick="document.getElementById('rdQuietList').classList.toggle('open')">Quiet gauges (${(r.quiet || []).length})</span>
         <a class="rd-detail-link" href="/risk-detail">&#8594; Risk detail</a>

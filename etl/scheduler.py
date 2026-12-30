@@ -1825,6 +1825,15 @@ def main() -> int:
                         log.exception("maybe_check_watches failed (continuing)")
                     except Exception:
                         pass
+            if tick % 60 == 0:
+                try:
+                    from etl.sector_warning import check_and_notify
+                    check_and_notify(Path(settings.etl_working_dir) / "scheduler_sector_warn_last.txt")
+                except Exception:
+                    try:
+                        log.exception("sector warning failed (continuing)")
+                    except Exception:
+                        pass
             if not args.no_nightly and tick % 60 == 0:
                 try:
                     maybe_send_morning_brief(morning_brief_state_path)

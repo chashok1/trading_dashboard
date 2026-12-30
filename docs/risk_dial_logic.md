@@ -106,3 +106,9 @@ warnings separate good from bad periods less well than before; the hold rules ca
 | VIX rising fast today (`vix_rising_today`) | 0 | VIX is up 7% or more from the prior close (setting mw_vix_fast_fall_pct). |
 | VIX9D below real swings (`short_vol_disc`) | 0 | VIX9D minus the 10-day realized volatility is zero or less. |
 | Vol funds buying (the volatility they size on is falling) (`vol_funds_buying`) | 0 | the higher of S&P 1-month and 3-month realized volatility fell 0.5 points or more over 5 sessions. |
+
+
+## Sector warning (2026-12-30)
+
+10 of 11 sectors down (market hours): an amber line on the dial, no points and no hold. The scheduler sends one
+notification a day for it, and one more if all 11 are down (`etl/sector_warning.py`).
