@@ -309,7 +309,9 @@ function _zeroWhy(a, side) {
   if (!a) return 'this account has no limits set';
   if (a.computed === false) return 'amounts are not calculated for this date yet';
   // 2026-12-28, user: say what it means for the Final Call, without the lists ("At minimum" read wrong well above it)
-  const enough = 'Nothing to buy: you already hold enough (' + _amtK(a.held) + ')';
+  // 2026-12-30, user: say no action is needed; "at the minimum" unless the holding is at the middle level or higher
+  const mid = Number(a.max) > Number(a.min) ? Number(a.min) + (Number(a.max) - Number(a.min)) / 2 : Infinity;
+  const enough = (Number(a.held) < mid ? 'Already at the minimum' : 'You already hold enough') + ' (' + _amtK(a.held) + '), no action needed';
   if (a.note === 'at or below minimum') return Number(a.held) < Number(a.min) ? 'Nothing to sell: you hold less than the minimum (' + _amtK(a.min) + ')' : 'Nothing to sell: you hold only the minimum (' + _amtK(a.min) + ')';
   if (a.note === 'small amount') return Number(a.max) > 0 ? 'the amount is 5% of the max (' + _amtK(0.05 * a.max) + ') or less' : 'the amount is $500 or less';
   if (a.note === 'at maximum') return 'Nothing to buy: you already hold the maximum (' + _amtK(a.max) + ')';
@@ -325,7 +327,7 @@ function _planLine(sym, side, acctShort) {
   return _planLimitText(sym);
 }
 // "$0: " in front of a reason, except one that already says "Nothing to ...".
-function _zeroLead(why, lead) { return /^Nothing to /.test(why) ? why : lead + why; }
+function _zeroLead(why, lead) { return /^Nothing to |no action needed/.test(why) ? why : lead + why; }
 function _zeroTip(a, side, sym) {
   const unknown = a && a.computed === false;
   const lines = ['• ' + (unknown ? _zeroWhy(a, side) : _zeroLead(_zeroWhy(a, side), '$0: '))];
@@ -381,9 +383,7 @@ function _isAtOrOverMax(row) {
 // user: "should not drive the main action ... should be one of the input[s]
 // like Sources, Technicals, Macro"). Two SOFT signals, informational only,
 // never touching the badge/AMT$/confidence:
-//   ESTABLISHED — held >= Min floor already; a standing ADD re-list or a
-//     confirming Technical can otherwise badge BM/BS/BMN at High confidence
-//     indefinitely even though there's no urgency left to build the floor.
+//   (ESTABLISHED / "Minimum met" was removed 2026-12-30: the call and amount say it.)
 //   NEAR MAX    — held is most of the way from Min to Max (>= 75%); still
 //     room to buy, so still a real BM/BS, just flagged as "not much room
 //     left" context.
@@ -408,9 +408,6 @@ function _sizingStageInfo(row) {
     if (pct >= _NEAR_MAX_PCT) {
       return { label: 'NEAR MAX', detail: a.name + ': ' + fmtUsd(pos) + ' of ' + fmtUsd(max) + ' Max (' + Math.round(pct * 100) + '% of the way there)' };
     }
-  }
-  if (min > 0 && pos >= min) {
-    return { label: 'ESTABLISHED', detail: a.name + ' holds ' + fmtUsd(pos) + ', minimum ' + fmtUsd(min) };
   }
   return null;
 }

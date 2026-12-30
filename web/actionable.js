@@ -1257,9 +1257,9 @@ function _legendHtml() {
         account value x multiplier, rounded to $1k) — orange pill next to ACTION, e.g. "IRA over max ($30.9k / $17k)";
         tooltip lists every trading account's min / max / unit / held. Informational only;
         it never overrides the ACTION badge itself, same as Sources/Technical/Macro inputs.</div>
-      <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">ESTABLISHED / NEAR MAX pill</div>
-      <div style="color:#475569;">Blue, informational-only pill on a held BUY row: ESTABLISHED = already
-        at/above the category floor; NEAR MAX = 75%+ of the way from floor to ceiling. Neither changes the
+      <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">NEAR MAX pill</div>
+      <div style="color:#475569;">Blue, informational-only pill on a held BUY row:
+        NEAR MAX = 75%+ of the way from floor to ceiling. It does not change the
         ACTION badge, AMT$, or confidence — a position already AT or OVER its Max is a hard limit instead,
         capped straight to HOLD (unaffected by this pill).</div>
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.5px;color:#94a3b8;margin:8px 0 3px;">Confidence flag</div>
@@ -2874,8 +2874,7 @@ function _overMaxTitle(row) {
 function _sizingStagePill(row) {
   const i = _sizingStageInfo(row);
   if (!i) return '';
-  const near = i.label === 'NEAR MAX';
-  return ' ' + riDrawn(near ? 'near' : 'half', (near ? 'Near maximum' : 'Minimum met') + '\n\u2022 ' + i.detail
+  return ' ' + riDrawn('near', 'Near maximum\n\u2022 ' + i.detail
     + '\n\u2022 Information only: the call does not change');
 }
 
@@ -5898,7 +5897,7 @@ function _rowEl(r, ctx) {
     let idleHtml = '';
     if (ctx && ctx.section === 'zero') {
       const zw = _zeroWhy((r.account_sizes || []).find(a => a.name === ctx.account), finalCall(r).side);
-      idleHtml = riDrawn(/hold (enough|only the minimum)/.test(zw) ? 'min' : /hold the maximum/.test(zw) ? 'max' : 'zero', zw);
+      idleHtml = riDrawn(/hold (enough|only the minimum)|^Already at the minimum/.test(zw) ? 'min' : /hold the maximum/.test(zw) ? 'max' : 'zero', zw);
     }
 
     // TrTnBBRskRng cell: run action through actionDisplay; attach rr-action-cell for hover tooltip
