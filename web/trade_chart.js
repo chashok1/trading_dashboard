@@ -48,9 +48,9 @@ function tradeChartSvg(rows, after, price) {
     const left = held.get(t) || 0, about = t.estimated ? '~' : '', out = ['• Spent ' + about + money(spent)];
     if (left < 0.005) return out.concat('• Those shares are all sold');
     if (!(price > 0)) return out;
-    const now = left * price, pl = now - spent * left / q;
+    const now = left * price;
     const which = left < q - 0.005 ? 'Still held ' + left.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' sh, worth ' : 'Worth ';
-    return out.concat('• ' + which + 'today ' + money(now), '• P/L ' + about + (pl < 0 ? '-' : '+') + money(pl));
+    return out.concat('• ' + which + 'today ' + money(now));
   };
   const tipOf = new Map();
 
