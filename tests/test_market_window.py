@@ -1,6 +1,6 @@
 """Market windows: date rules and level rules (pure, no DB). The December 2026 table is the spec's own worked example,
 with the user's 2026-12-05 decision that weak days last the whole week after expiry week."""
-from datetime import date
+from datetime import date, datetime
 
 from etl.market_window import (date_tags, evaluate, expiry_day, is_major, parse_dates, vix_expiry, window_tags)
 
@@ -117,6 +117,8 @@ def test_reading_waiting_and_vix_today():
     assert waiting_note(mon, fri, mon).startswith("Waiting for the Mon Dec 07")
     assert waiting_note(mon, fri, date(2026, 12, 5)) is None          # weekend: no report is due
     assert waiting_note(mon, mon, mon) is None and waiting_note(fri, None, mon) is None
+    assert waiting_note(mon, fri, mon, datetime(2026, 12, 7, 0, 15)) is None        # quiet until 5 AM ET
+    assert waiting_note(mon, fri, mon, datetime(2026, 12, 7, 5, 0))
     fast, t = vix_move(28.0, 31.0, 19, 30, 7)
     assert fast and "historically a push up" in t
     fast, t = vix_move(18.9, 19.2, 19, 30, 7)

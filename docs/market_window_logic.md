@@ -70,7 +70,7 @@ words the two that way for 10 sessions; no points.
 ## Gamma x fund flows, report wait, VIX today (2026-12-05, no points)
 - "Gamma + funds" line: negative+Bullish sharp rallies, still jumpy; negative+Bearish fast drops, most dangerous; positive+Bullish
   steadier rise; positive+Bearish slow grind lower. Negative+Bearish fires dial gauge `gamma_flow_danger` (weight 0, holds at Defensive: 54 max, also while VIX is falling fast).
-- "Waiting for the <day> market report" shows until that day's report is in `hist_msr`.
+- "Waiting for the <day> market report" shows from 5 AM Eastern until that day's report is in `hist_msr` (the gauge line's "waiting for the report" wording too).
 - "VIX today": `drv_quote` VIX loaded after 9:30 ET today (latest date only). Falling fast = down `mw_vix_fast_fall_pct` (7)% from
   the prior close, or out of the F bucket; gauge `vix_falling_fast` (weight 0, good news). Since 1991 a 7%+ VIX drop day: S&P
   +1.38% that day, then +0.19 / +0.45% over 5 / 10 days against +0.20 / +0.40% on any day.

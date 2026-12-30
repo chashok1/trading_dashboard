@@ -481,9 +481,19 @@ def reading(gamma: Optional[str], flow: Optional[str]) -> str:
     return READINGS.get((gamma, flow), f"No clear mix (gamma {gamma}, fund flows {flow})")
 
 
-def waiting_note(day: date, report: Optional[date], today: date) -> Optional[str]:
-    """Said on a trading day while that day's own report has not arrived (2026-12-25, user: not on weekends or holidays)."""
-    if day != today or (report is not None and report >= day):
+REPORT_WAIT_FROM = time(5, 0)  # ET; 2026-12-30, user: do not say "waiting for the report" overnight
+
+
+def report_wait_started(day: date, now_et: Optional[datetime] = None) -> bool:
+    """True from 5 AM Eastern on `day`."""
+    now_et = now_et or datetime.now(ZoneInfo("America/New_York"))
+    return (now_et.date(), now_et.time().replace(tzinfo=None)) >= (day, REPORT_WAIT_FROM)
+
+
+def waiting_note(day: date, report: Optional[date], today: date, now_et: Optional[datetime] = None) -> Optional[str]:
+    """Said on a trading day from 5 AM ET while that day's own report has not arrived (2026-12-25, user: not on weekends
+    or holidays)."""
+    if day != today or (report is not None and report >= day) or not report_wait_started(day, now_et):
         return None
     using = f" Gamma and fund flows are from {report:%b %d}." if report else ""
     return f"Waiting for the {day:%a %b %d} market report.{using}"

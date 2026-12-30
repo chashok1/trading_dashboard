@@ -1817,7 +1817,8 @@ def _g_gamma_flow_danger(ctx):
         return None, None, "no current market report for gamma and fund flows"
     fired = deep_negative(gamma, inp.get("throttle")) and flow == "Bearish"
     detail = f"Gamma {gamma}, fund flows {flow} (report {inp['report_date']:%b %d})"
-    if inp["report_date"] < view["date"]:
+    from etl.market_window import report_wait_started
+    if inp["report_date"] < view["date"] and report_wait_started(view["date"]):
         detail += f", waiting for the {view['date']:%b %d} report"
     return fired, None, detail + (": fast drops, the most dangerous mix" if fired else "")
 
