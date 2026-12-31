@@ -323,11 +323,12 @@ function _zeroWhy(a, side) {
   const enough = (Number(a.held) < mid ? 'Already at the minimum' : 'You already hold enough') + ' (' + _amtK(a.held) + '), no action needed';
   if (a.note === 'at or below minimum') return Number(a.held) < Number(a.min) ? 'Nothing to sell: you hold less than the minimum (' + _amtK(a.min) + ')' : 'Nothing to sell: you hold only the minimum (' + _amtK(a.min) + ')';
   if (a.note === 'small amount') {
-    // 2026-12-31, user: say whose amount and whose max ("5% of the max" was the confusing part)
+    // 2026-12-31, user: only the "short of the level" line; the 5% rule is said only when there is no such line
+    const short = _smallShort(a, side);
+    if (short) return short;
     const limit = Number(a.max) > 0 ? '$' + _amtK(0.05 * a.max) : '$500';
     const basis = Number(a.max) > 0 ? ' (' + limit + ' is 5% of the $' + _amtK(a.max) + ' max for this stock in ' + a.name + ')' : '';
-    const short = _smallShort(a, side);
-    return (short ? short + '. ' : '') + (side === 'sell' ? 'Sells' : 'Buys') + ' of ' + limit + ' or less are not suggested' + basis;
+    return (side === 'sell' ? 'Sells' : 'Buys') + ' of ' + limit + ' or less are not suggested' + basis;
   }
   if (a.note === 'at maximum') return 'Nothing to buy: you already hold the maximum (' + _amtK(a.max) + ')';
   if (a.note === 'already at minimum or more') return enough;
@@ -342,7 +343,7 @@ function _planLine(sym, side, acctShort) {
   return _planLimitText(sym);
 }
 // "$0: " in front of a reason, except one that already says "Nothing to ...".
-function _zeroLead(why, lead) { return /^Nothing to |no action needed/.test(why) ? why : lead + why; }
+function _zeroLead(why, lead) { return /^Nothing to |^Only |no action needed/.test(why) ? why : lead + why; }
 function _zeroTip(a, side, sym) {
   const unknown = a && a.computed === false;
   const lines = ['• ' + (unknown ? _zeroWhy(a, side) : _zeroLead(_zeroWhy(a, side), '$0: '))];

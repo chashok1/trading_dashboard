@@ -1198,9 +1198,8 @@ shows a different call, it is over. Code: the `u` join and the SNOOZED checks in
 - Unchanged: plan room of $500 or less counts as no room.
 - Code: `api/routers/dash.py::drop_small_trades`.
 - 2026-12-31: the hidden amount is kept (`account_sizes[].small` / `small_side`, response only) so the screen says why:
-  a grey line under "Act $0" on the grid ("Only $300 short of Buy Some level $12K"), and the same with the 5% rule on the
-  Focus card and in the hover (`web/actionable_pops.js::_smallShort`). The long text reads "Buys of $800 or less are not suggested ($800 is 5% of
-  the $16K max for this stock in F-M)".
+  "Only $300 short of Buy Some level $12K" under "Act $0" on the grid, and the same single line on the Focus card
+  and in the hover (`web/actionable_pops.js::_smallShort`).
 - 2026-12-31: busy cursor on the Focus account ticks; the toolbar controls wait 50 ms so the pointer changes (`web/_common.js`).
 
 ## 2026-12-16 -- With an account picked, New adds means "not held in that account"
