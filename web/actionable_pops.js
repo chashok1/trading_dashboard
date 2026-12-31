@@ -3173,7 +3173,9 @@ function _actionTagHtml(r, noOver, words) {   // words: cards and popups keep te
       + (words
          ? (diff && ai.doneOnly ? `${_doneDiffHtml(diff, det.rec)}${nowCall} ✎`        // cards: did something else replaces the Done date
             : `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${diff ? ' · ' + _doneDiffHtml(diff, det.rec) : ''}${nowCall}${ai.doneOnly ? ' ✎' : ''}`)
-         : riEmoji('✅', tip, fmtMD(ai.date) || '', '#7c3aed') + _doneDidHtml(det) + nowCall + (diff && ai.doneOnly ? ' ✎' : ''))
+         // one text run, same size, so date, code and amounts sit on one line (the icon's own small date sat higher)
+         : riEmoji('✅', tip) + '<span style="vertical-align:middle;">' + escapeHtml(fmtMD(ai.date) || '') + _doneDidHtml(det) + nowCall
+           + (diff && ai.doneOnly ? ' ✎' : '') + '</span>')
       + (ai.over && !noOver ? '<br>' + (words ? `<span style="color:#b45309;">over max ${escapeHtml(ai.over)}</span>` : riDrawn('over', 'Over its max: ' + ai.over)) : '')
       + `</div>`;
   }
