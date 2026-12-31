@@ -6484,7 +6484,7 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
   const snzSlot = document.getElementById('fcSnzSlot');
   if (snzSlot) snzSlot.innerHTML = '';          // the last card's row, so its ids are not doubled
   host.innerHTML = '<div class="rap-inline">' + listWord
-    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapActed" class="rap-acted"></div>' + (window.WatchAlerts ? WatchAlerts.line(row.tos_symbol) + WatchAlerts.reminder(row) : '') + _ltCardHtml(row) + _exDivLineHtml(row) + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
+    + '<div class="rap-callbox" style="border-left-color:' + _rowActColor(row) + ';text-align:center;"><div id="rapCall" class="rap-call">' + callLine(defAcct) + '</div><div id="rapCalls" class="rap-calls"></div><div id="rapActed" class="rap-acted"></div>' + (window.WatchAlerts ? WatchAlerts.line(row.tos_symbol) + WatchAlerts.reminder(row) : '') + _ltCardHtml(row) + _exDivLineHtml(row) + (typeof doneGlanceHtml === 'function' ? doneGlanceHtml(row, fc.side) : '') + '<div id="rapTodo" class="rap-todo">' + todoLine(defAcct) + '</div><div id="rapDone" class="rap-todo"></div><div id="rapWhy" class="rap-why-list">' + whyLines(defAcct) + '</div><div id="rapTrades"></div><div id="rapBars"></div>' + planLine + '</div>'
     + '<div class="rap-snooze"><button type="button" class="fc-btn-skip" id="fcSkipBtn" title="' + SKIP_TIP + '">Skip today</button><button type="button" class="fc-btn-snz" id="fcSnzBtn" title="' + SNZ_TIP + '\n• Today only (Z)">Hide today</button><button type="button" class="rap-snz-icon" id="rapSnzIcon" title="' + SNZ_TIP + '\n• Until the call changes">&#128164;</button><span class="rap-hint">Hide until<br>call changes</span><button type="button" class="rap-reset" id="rapReset" title="Put the account, action, amount, shares, price and snooze date back to the recommendation">&#8634; Reset to<br>recommendation</button></div>'
     + '<div class="rap-grid">'
     + (picked ? '' : field('Account', '<select id="rapAcct">' + (defAcct ? '' : '<option value="" selected>Choose account…</option>') + accts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === defAcct ? ' selected' : '') + '>' + acctText(a) + '</option>').join('') + '</select>'))
@@ -7183,7 +7183,31 @@ function _prefetchCard(line) {
   const sym = line && line.row.tos_symbol;
   if (sym && !_cardCache.has(sym)) _cardData(sym).catch(e => console.warn('trade history:', e));
 }
+// 2026-12-31, user: one row under the call -- how the Final Call got here, newest first; as many changes as fit.
+const _callCache = new Map();
+function _drawCardCalls(el, runs) {
+  const md = v => Number(v.slice(5, 7)) + '/' + Number(v.slice(8, 10));
+  el.innerHTML = runs.map(r => '<span title="' + escapeHtml('• ' + r.code + ' from ' + md(r.date)
+      + (r.price != null ? '\n• Price that day: ' + fmtUsd(r.price) : '') + (r.acted ? '\n• ✅ you marked it Done' : ''))
+    + '"><b style="color:' + _actColor(r.code) + ';">' + escapeHtml(r.code) + '</b> ' + md(r.date) + (r.acted ? '✅' : '') + '</span>').join('');
+  while (el.scrollWidth > el.clientWidth && el.children.length > 1) el.lastElementChild.remove();      // whole entries only
+}
+async function _showCardCalls(sym, account) {
+  const el = document.getElementById('rapCalls');
+  if (!el) return;
+  const key = sym + '|' + (account || '') + '|' + (state.date || '');
+  el.dataset.key = key;
+  const seen = _callCache.get(key);
+  if (seen) _drawCardCalls(el, seen);
+  try {
+    const runs = await fetchJson('/api/actionable/call-history?symbol=' + encodeURIComponent(sym)
+      + (account ? '&account=' + encodeURIComponent(account) : '') + (state.date ? '&date=' + encodeURIComponent(state.date) : ''));
+    _callCache.set(key, runs);
+    if (el.isConnected && el.dataset.key === key) _drawCardCalls(el, runs);     // the card may have moved on
+  } catch (e) { console.warn('call history:', e); }
+}
 async function _showCardTrades(row, account) {
+  _showCardCalls(row.tos_symbol, account);
   const sym = row.tos_symbol;
   const el = document.getElementById('rapTrades');
   if (!el) return;

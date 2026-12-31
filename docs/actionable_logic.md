@@ -1421,3 +1421,7 @@ Under New adds an amount held in some account is bold teal (only that figure) (h
 The last Source choice shows stocks on no Hedgeye list today (same test as the crossed-list icon, `_onNoList`).
 With the Hidden view on, or "Not on a list" picked, New adds leaves out the ✋ (not a new buy) stocks; a symbol search
 still shows them (`o.noOthers` in `web/actionable_layout.js`).
+
+## Call history row on the card (2026-12-31)
+Under the call: each change of the stored Final Call, newest first, as many as fit; hover = price that day, ✅ = Done.
+`GET /api/actionable/call-history` (`api/call_history.py`); display only. Older calls used the rules of their day.

@@ -3994,6 +3994,25 @@ def get_rr_history(symbol: str = Query(...), date: str = Query(...), days: int =
             "lrr": lrrs, "trr": trrs}
 
 
+@router.get("/api/actionable/call-history")
+def get_call_history(symbol: str = Query(...), account: Optional[str] = Query(None), date: Optional[str] = Query(None)):
+    """2026-12-31, user: the card's one-row history of Final Calls, newest first (display only)."""
+    from api.call_history import call_runs
+    p = {"s": symbol.upper().strip(), "d": _resolve_date(date), "a": account or None}
+    with session_scope() as s:
+        days = s.execute(text("""
+            SELECT a.as_of_date, a.final_code, q.last_price FROM drv_actionable a
+            LEFT JOIN drv_quote q ON q.tos_symbol = a.tos_symbol AND q.as_of_date = a.as_of_date
+            WHERE a.tos_symbol = :s AND a.as_of_date <= :d AND a.as_of_date > CAST(:d AS date) - 400
+            ORDER BY a.as_of_date"""), p).all()
+        acted = set(s.execute(text("""
+            SELECT as_of_date FROM user_action_log WHERE tos_symbol = :s AND user_action = 'DONE'
+              AND (CAST(:a AS TEXT) IS NULL OR account IS NULL OR account = :a)
+            UNION SELECT as_of_date FROM user_plan_done WHERE tos_symbol = :s
+              AND (CAST(:a AS TEXT) IS NULL OR account_short = :a)"""), p).scalars())
+    return call_runs(days, acted)
+
+
 @router.get("/api/actionable/history")
 def get_actionable_history(symbol: str = Query(...), limit: int = Query(50, ge=1, le=500)):
     sym_u = symbol.upper().strip()
