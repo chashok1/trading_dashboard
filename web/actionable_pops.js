@@ -363,7 +363,7 @@ function _acctOver(row) {
 function _acctOverMaxText(row) {
   const o = _acctOver(row);
   if (!o.length) return null;
-  if (o.length === 1) return `${o[0].name} over max (${_fmtK(o[0].held)} / ${_fmtK(o[0].max)})`;
+  if (o.length === 1) return `${o[0].name} over max (${_fmtK(o[0].over_held ?? o[0].held)} / ${_fmtK(o[0].max)})`;
   return o.map(a => a.name).join(', ') + ' over max';
 }
 
@@ -3172,8 +3172,7 @@ function _actionTagHtml(r, noOver, words) {   // words: cards and popups keep te
     return `<div class="action-tag" ${ai.doneOnly ? `data-done-undo="${escapeHtml(r.tos_symbol)}"${r._ctxAcct ? ` data-done-acct="${escapeHtml(r._ctxAcct)}"` : ''}` : ''} `
       + `style="margin-top:1px;font-size:9px;font-weight:700;color:#7c3aed;white-space:nowrap;${ai.doneOnly ? 'cursor:pointer;' : ''}" title="${escapeHtml(tip)}">`
       + (words
-         ? (diff && ai.doneOnly ? `${_doneDiffHtml(diff, det.rec)}${nowCall} ✎`        // cards: did something else replaces the Done date
-            : `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${diff ? ' · ' + _doneDiffHtml(diff, det.rec) : ''}${nowCall}${ai.doneOnly ? ' ✎' : ''}`)
+         ? `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${_doneDidHtml(det)}${nowCall}${ai.doneOnly ? ' ✎' : ''}`      // 2026-12-31: cards say what you did too
          // one text run, same size, so date, code and amounts sit on one line (the icon's own small date sat higher)
          : riEmoji('✅', tip) + '<span style="vertical-align:middle;">' + escapeHtml(fmtMD(ai.date) || '') + _doneDidHtml(det) + nowCall
            + (diff && ai.doneOnly ? ' ✎' : '') + '</span>')
@@ -3355,7 +3354,7 @@ function _actionedInfo(r) {
   const done = !!r.done_today;
   if (!b && !sd && !done) return null;
   // per account only (2026-11-25): "IRA $1,200" for each account over its own max
-  const over = _acctOver(r).map(a => `${a.name} ${fmtUsd(a.held - a.max)}`).join(', ');
+  const over = _acctOver(r).map(a => `${a.name} ${fmtUsd((a.over_held ?? a.held) - a.max)}`).join(', ');
   // Exact wording from the server (api/_recent_buys.py::classify_today): new position vs
   // adding, sold some vs sold all. Falls back to the plain buy/sell/done wording.
   const KIND = { bought_new: 'Bought', bought_more: 'Bought more', sold_some: 'Sold some',

@@ -37,3 +37,9 @@ def test_done_comes_off_the_suggestion():
     assert _d(2000)["buy"] == 2255
     assert _d(1000, buy=1200, held=5000)["note"] == "done today"
     assert _d(4255, side="SELL")["buy"] == 4255
+
+
+def test_sale_done_clears_over_max():
+    a = {"buy": 0.0, "sell": 2594.0, "max": 12000.0, "held": 14594.0, "over": True, "note": None}
+    take_off_done(a, {"BUY": 2000.0, "SELL": 16481.0})
+    assert not a["over"] and a["sell"] == 0

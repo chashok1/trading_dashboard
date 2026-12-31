@@ -1708,6 +1708,10 @@ def get_actionable(
 def take_off_done(a: dict, pending: dict) -> None:
     """2026-12-31, user: take today's Done (not in the positions file yet) off this account's suggested buy / sell.
     A remainder too small to act on shows $0 too: "at maximum" when the buy filled it, else "done today"."""
+    sold = pending.get("SELL", 0.0)
+    if sold > 0 and a.get("over"):      # "over max" goes by what is left after the sale
+        a["over_held"] = max(0.0, a["held"] + pending.get("BUY", 0.0) - sold)
+        a["over"] = a["over_held"] > a["max"]
     for k, side in (("buy", "BUY"), ("sell", "SELL")):
         done = pending.get(side, 0.0)
         if done <= 0 or a[k] <= 0:

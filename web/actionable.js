@@ -4486,7 +4486,8 @@ function _sharesFor(row, amt, acct, side) {
   let n = String(side).toUpperCase() === 'BUY' ? Math.floor(amt / px) : Math.round(amt / px);
   if (String(side).toUpperCase() === 'SELL' && acct) {
     const h = (Array.isArray(row.held_by_account) ? row.held_by_account : []).find(z => z.name === acct);
-    if (h && Number(h.qty) > 0) n = Math.min(n, Math.round(Number(h.qty)));
+    // 2026-12-31, user: the cap includes today's Done (shares bought today can be sold too)
+    if (h && Number(h.qty) > 0) n = Math.min(n, Math.max(0, Math.round(Number(h.qty)) + Math.round(_doneAdj(row.tos_symbol, acct).net / px)));
   }
   return n;
 }
