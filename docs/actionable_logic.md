@@ -1415,4 +1415,4 @@ A Done sale also counts in "over max" (`over` / `over_held`), and Sell All share
 
 ## Green Done mark only under an account (2026-12-31)
 Lines under no account (New adds, watch sections) get no green button, ✅ tag or dimming (`web/actionable.js::_buildRowEl`).
-Under New adds an amount held in some account is bold blue (hover names the accounts).
+Under New adds an amount held in some account is bold teal (only that figure) (hover names the accounts).

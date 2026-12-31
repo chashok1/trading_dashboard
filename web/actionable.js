@@ -6083,7 +6083,10 @@ function _rowEl(r, ctx) {
     posStr += _doneMark(r.tos_symbol, _acctCtx);
     // 2026-12-31, user: under New adds, an amount held in some account stands out (bold blue; hover names the accounts)
     const _heldSomewhere = ctx && ctx.section === 'new' ? ActLayout.heldAccounts(r) : [];
-    if (_heldSomewhere.length && _tot) posStr = `<span style="color:#1d4ed8;font-weight:800;" title="${escapeHtml('• Held in ' + _heldSomewhere.join(', '))}">${posStr}</span>`;
+    if (_heldSomewhere.length && _tot) {         // only the held amount, not bold: the "($10K)" after "0K", else the amount itself
+      const mark = v => `<span style="color:#0891b2;font-weight:800;" title="${escapeHtml('• Held in ' + _heldSomewhere.join(', '))}">${v}</span>`;
+      posStr = /\([^)]*\)/.test(posStr) ? posStr.replace(/\([^)]*\)/, mark) : posStr.replace(/^[^<]+?(?=\s*<|$)/, mark);
+    }
     const _hReason = _hiddenReason(r);
     tr.innerHTML = `
       <td data-col="bulk" style="padding:4px 4px; text-align:center; line-height:1.5;">
