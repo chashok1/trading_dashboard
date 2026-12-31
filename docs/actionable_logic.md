@@ -1412,3 +1412,7 @@ A saved Done amount counts as Done even without its history row (the tag then sa
 card); the card / popup tag takes two clicks and removes both.
 A Done counts as its SHARES at today's price, not the dollars typed (`done_pending`).
 A Done sale also counts in "over max" (`over` / `over_held`), and Sell All shares include shares marked bought today.
+
+## Green Done mark only under an account (2026-12-31)
+Lines under no account (New adds, watch sections) get no green button, ✅ tag or dimming (`web/actionable.js::_buildRowEl`).
+Under New adds an amount held in some account is bold blue (hover names the accounts).

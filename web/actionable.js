@@ -5927,7 +5927,17 @@ function _technicalDurHtml(r) {
 // that account's (a stock held in two accounts has two rows).
 function _buildRowEl(r, ctx) {
     const acct = (ctx && ctx.account) || '';
-    if (!acct) return _rowEl(r, ctx);
+    if (!ctx) return _rowEl(r, ctx);
+    // 2026-12-31, user: a line under no account (New adds, watch sections) is never marked as acted on -- no green button,
+    // ✅ tag or dimming. A Done shows on its account's line.
+    if (!acct) {
+      const was = { ai: r._actionInfo, ua: r.last_user_action, dt: r.done_today, pa: r.prior_action };
+      r._actionInfo = null; r.done_today = false;
+      if (r.last_user_action === 'DONE') r.last_user_action = null;
+      if (r.prior_action && r.prior_action.user_action === 'DONE') r.prior_action = null;
+      try { return _rowEl(r, ctx); }
+      finally { r._actionInfo = was.ai; r.last_user_action = was.ua; r.done_today = was.dt; r.prior_action = was.pa; }
+    }
     const picked = _pickedAccountShort();
     r._ctxAcct = acct;
     if (!picked) _setRowAmt(r, acct);
@@ -6071,6 +6081,9 @@ function _rowEl(r, ctx) {
     const _acctCtx = r._ctxAcct || _pickedAccountShort(), _noneHere = !!_acctCtx && _selAmt == null && !(_adj > 0);
     if (_noneHere) posStr = '0K' + (_tot ? ` (${_posAcctAmt(_tot)})` : '');      // $0 (total)
     posStr += _doneMark(r.tos_symbol, _acctCtx);
+    // 2026-12-31, user: under New adds, an amount held in some account stands out (bold blue; hover names the accounts)
+    const _heldSomewhere = ctx && ctx.section === 'new' ? ActLayout.heldAccounts(r) : [];
+    if (_heldSomewhere.length && _tot) posStr = `<span style="color:#1d4ed8;font-weight:800;" title="${escapeHtml('• Held in ' + _heldSomewhere.join(', '))}">${posStr}</span>`;
     const _hReason = _hiddenReason(r);
     tr.innerHTML = `
       <td data-col="bulk" style="padding:4px 4px; text-align:center; line-height:1.5;">
