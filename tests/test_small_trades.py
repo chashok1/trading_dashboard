@@ -1,4 +1,7 @@
 """Small suggested trades are hidden: 5% of the stock's Max, $500 without a Max, never a full exit (no DB)."""
+from datetime import date, datetime
+
+from api._recent_buys import done_accounts_for_session, done_detail_for_session
 from api.routers.dash import drop_small_trades, take_off_done
 from etl.plan_check import done_pending
 
@@ -51,3 +54,30 @@ def test_done_counts_shares_not_dollars():
     held = {"RKT": {"qty": 515, "price": 14.21}}
     assert round(done_pending([row], held)["RKT"]["SELL"], 2) == round(515 * 14.21, 2)
     assert done_pending([dict(row, shares=0, price=0)], held)["RKT"]["SELL"] == 7262
+
+
+class _Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def all(self):
+        return self.rows
+
+
+class _Session:
+    """Answers the history query with nothing and the saved-amount query with one TLT sale."""
+    def execute(self, sql, params=None):
+        s = str(sql)
+        if "user_action_log" in s:
+            return _Rows([])
+        at = datetime(2026, 12, 31, 13, 52)
+        if "amount_usd" in s:
+            return _Rows([("TLT", at, "F-M", 22218, None, 285, 78, "SELL")])
+        return _Rows([("TLT", at, "F-M")])
+
+
+def test_done_shows_from_the_saved_amount_without_history():
+    day = date(2026, 12, 31)
+    assert done_accounts_for_session(_Session(), day) == {"TLT": {"F-M"}}
+    d = done_detail_for_session(_Session(), day)["TLT"]["F-M"]
+    assert d["side"] == "SELL" and d["shares"] == 285 and d["did"] is None

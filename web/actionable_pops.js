@@ -3142,7 +3142,8 @@ function _doneDidHtml(d) {
   let vs = '';
   if (did && rec && did !== rec) vs = ' vs ' + _actSpan(escapeHtml(rec), _actColor(rec));
   else if (d.amt > 0 && d.sug > 0 && Math.abs(d.amt - d.sug) / d.sug > 0.05) vs = ' vs ' + _doneUsd(d.sug);
-  return (did ? ' ' + _actSpan(escapeHtml(did), _actColor(did)) : '') + (amt ? ' ' + amt : '') + vs;
+  const what = did ? _actSpan(escapeHtml(did), _actColor(did)) : d.side === 'SELL' ? 'Sold' : d.side === 'BUY' ? 'Bought' : '';
+  return (what ? ' ' + what : '') + (amt ? ' ' + amt : '') + vs;
 }
 
 function _actionTagHtml(r, noOver, words) {   // words: cards and popups keep text; the grid shows icons
@@ -3167,15 +3168,15 @@ function _actionTagHtml(r, noOver, words) {   // words: cards and popups keep te
       '• The row stays in place, dimmed',
       '• The signal itself is unchanged',
       ...(ai.over ? [`• Over its max: ${ai.over} (sizing still says trim)`] : []),
-      ...(ai.doneOnly ? ['• Click this tag to undo Done'] : []),
+      ...(ai.doneOnly ? [words ? '• Click this tag twice to undo Done' : '• To undo: open the card, then "Remove it"'] : []),
     ].join(nl);
-    return `<div class="action-tag" ${ai.doneOnly ? `data-done-undo="${escapeHtml(r.tos_symbol)}"${r._ctxAcct ? ` data-done-acct="${escapeHtml(r._ctxAcct)}"` : ''}` : ''} `
-      + `style="margin-top:1px;font-size:9px;font-weight:700;color:#7c3aed;white-space:nowrap;${ai.doneOnly ? 'cursor:pointer;' : ''}" title="${escapeHtml(tip)}">`
+    // 2026-12-31, user: no undo on the grid tag (the card has "Remove it"); cards and popups keep the two-click undo
+    return `<div class="action-tag" ${ai.doneOnly && words ? `data-done-undo="${escapeHtml(r.tos_symbol)}"${r._ctxAcct ? ` data-done-acct="${escapeHtml(r._ctxAcct)}"` : ''}` : ''} `
+      + `style="margin-top:1px;font-size:9px;font-weight:700;color:#7c3aed;white-space:nowrap;${ai.doneOnly && words ? 'cursor:pointer;' : ''}" title="${escapeHtml(tip)}">`
       + (words
          ? `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${_doneDidHtml(det)}${nowCall}${ai.doneOnly ? ' ✎' : ''}`      // 2026-12-31: cards say what you did too
          // one text run, same size, so date, code and amounts sit on one line (the icon's own small date sat higher)
-         : riEmoji('✅', tip) + '<span style="vertical-align:middle;">' + escapeHtml(fmtMD(ai.date) || '') + _doneDidHtml(det) + nowCall
-           + (diff && ai.doneOnly ? ' ✎' : '') + '</span>')
+         : riEmoji('✅', tip) + '<span style="vertical-align:middle;">' + escapeHtml(fmtMD(ai.date) || '') + _doneDidHtml(det) + nowCall + '</span>')
       + (ai.over && !noOver ? '<br>' + (words ? `<span style="color:#b45309;">over max ${escapeHtml(ai.over)}</span>` : riDrawn('over', 'Over its max: ' + ai.over)) : '')
       + `</div>`;
   }

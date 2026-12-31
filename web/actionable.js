@@ -6492,7 +6492,8 @@ function _openRowActPopup(sym, rowAcct, onDone, host) {
     const list = row.done_accounts || [];
     if (!acct || !(list.includes(acct) || list.includes('*'))) return '';
     const d = (row.done_detail || {})[acct] || {};
-    if (d.did && sideOf(String(d.did).toUpperCase()) !== side) return '';
+    const did = d.did ? sideOf(String(d.did).toUpperCase()) : d.side;     // d.side: saved amount without its history row
+    if (did && did !== side) return '';
     const what = Number(d.amt) > 0 ? ': ' + (side === 'BUY' ? 'bought ' : 'sold ') + _planUsd(d.amt) + (Number(d.shares) > 0 ? ' \u00b7 ' + Math.round(d.shares).toLocaleString() + ' sh' : '') : '';
     return 'Already done today in ' + acct + what;
   };
@@ -9494,9 +9495,23 @@ const _closeModal = () => {
     if (!t) return;
     e.stopPropagation();
     const sym = t.getAttribute('data-done-undo');
+    // 2026-12-31, user: a second click within 3 seconds, so one stray click undoes nothing
+    if (!t.dataset.armed) {
+      const was = t.innerHTML;
+      t.dataset.armed = '1';
+      t.innerHTML = 'Click again to undo';
+      setTimeout(() => { delete t.dataset.armed; t.innerHTML = was; }, 3000);
+      return;
+    }
     try {
       const ua = t.getAttribute('data-done-acct');       // undo only this account's Done
+      // the saved amount goes with the history, for every account being undone
+      const row = state.allRows.find(r => r.tos_symbol === sym);
+      for (const a of (ua ? [ua] : ((row && row.done_accounts) || []).filter(a => a !== '*'))) {
+        await fetchJson('/api/builder/done?account=' + encodeURIComponent(a) + '&symbol=' + encodeURIComponent(sym) + '&date=' + encodeURIComponent(state.date), { method: 'DELETE' });
+      }
       await fetchJson(`/api/actionable/${encodeURIComponent(sym)}/action?date=${encodeURIComponent(state.date)}` + (ua ? '&account=' + encodeURIComponent(ua) : ''), { method: 'DELETE' });
+      await _fetchAcctRoom();
       showStatus(`Undid Done: ${sym}`, 'success', 2500);
     } catch (err) {
       showStatus(`Undo failed: ${err.message}`, 'error');

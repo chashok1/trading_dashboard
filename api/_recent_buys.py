@@ -89,6 +89,12 @@ def done_accounts_for_session(session, session_day: date, holidays=()) -> Dict[s
     for sym, at, acct in rows:
         if market_date_for(at, holidays) == session_day:
             out.setdefault(sym, set()).add(acct or "*")
+    # 2026-12-31, user: a saved Done amount counts as Done even if its history row is gone
+    for sym, at, acct in session.execute(text("""
+            SELECT tos_symbol, created_at, account_short FROM user_plan_done WHERE created_at >= :lo"""),
+            {"lo": session_day - timedelta(days=4)}).all():
+        if market_date_for(at.replace(tzinfo=None), holidays) == session_day:
+            out.setdefault(sym, set()).add(acct)
     return out
 
 
@@ -103,11 +109,12 @@ def done_detail_for_session(session, session_day: date, holidays=()) -> Dict[str
             WHERE user_action = 'DONE' AND account IS NOT NULL AND acted_at >= :lo ORDER BY acted_at"""), args).all():
         if market_date_for(at, holidays) == session_day:
             out.setdefault(sym, {})[acct] = {"did": did, "rec": rec}
-    for sym, at, acct, amt, sug, shares, price in session.execute(text("""
-            SELECT tos_symbol, created_at, account_short, amount_usd, suggested_usd, shares, price FROM user_plan_done
+    for sym, at, acct, amt, sug, shares, price, side in session.execute(text("""
+            SELECT tos_symbol, created_at, account_short, amount_usd, suggested_usd, shares, price, side FROM user_plan_done
             WHERE created_at >= :lo ORDER BY created_at"""), args).all():
-        d = out.get(sym, {}).get(acct)
-        if d is not None and market_date_for(at.replace(tzinfo=None), holidays) == session_day:
+        if market_date_for(at.replace(tzinfo=None), holidays) == session_day:
+            # no history row: the saved amount still says what was done ("Sold" / "Bought")
+            d = out.setdefault(sym, {}).setdefault(acct, {"did": None, "rec": None, "side": side})
             d.update({k: None if v is None else float(v)
                       for k, v in (("amt", amt), ("sug", sug), ("shares", shares), ("price", price))})
     return out
