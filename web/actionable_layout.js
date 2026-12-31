@@ -165,7 +165,7 @@
     if (show('neu')) {
       const rank = i => { const n = NEW_ORDER[String(o.codeOf(i.row) || '').toUpperCase()]; return n === undefined ? 9 : n; };
       const sorted = prefFirst(adds.slice().sort((a, b) => rank(a) - rank(b)), rank, isPref);     // stable: the column sort holds inside a call; Preferred first inside each call
-      const items = sorted.concat(rest);                        // other unowned stocks follow the new adds
+      const items = sorted.concat(o.noOthers ? [] : rest);                        // other unowned stocks follow the new adds
       section('new', items.length ? [{ key: 'new', title: 'New adds', items: items, unrated: [] }] : []);
     }
     // 2026-12-29, user: the Watch sections (display only), after everything else

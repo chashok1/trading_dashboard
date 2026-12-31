@@ -1419,3 +1419,5 @@ Under New adds an amount held in some account is bold teal (only that figure) (h
 
 ## Source filter: Not on a list (2026-12-31)
 The last Source choice shows stocks on no Hedgeye list today (same test as the crossed-list icon, `_onNoList`).
+With the Hidden view on, or "Not on a list" picked, New adds leaves out the ✋ (not a new buy) stocks; a symbol search
+still shows them (`o.noOthers` in `web/actionable_layout.js`).

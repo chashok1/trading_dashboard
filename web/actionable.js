@@ -2290,6 +2290,9 @@ function _layoutSections(rows) {
     codeOf: r => { const c = finalCall(r).code; return (r.fc_signal_code && String(c || '').toUpperCase() === 'BMN') ? r.fc_signal_code : c; }, qualifies: _isTradeModeQualifyingBuyLoose, picked: _pickedAccountShort(),
     show: { sell: f.chk_sell, buy: f.chk_buy, neu: f.chk_new, hold: f.chk_hold },
     entries: ActLayout.todaysEntries(state.live && state.live.data), unrated: unrated, planned: planned,
+    // 2026-12-31, user: Hidden view / "Not on a list" do not add the ✋ (not a new buy) stocks to New adds. A symbol search still shows them.
+    noOthers: (state.filters.show_hidden || state.filters.source === _NO_LIST)
+      && !state.filters.symbol_search && !(state.filters.symbols_multi || []).length,
     watchBuys: r => window.WatchAlerts && _liveLatest() ? WatchAlerts.buyAccounts(r.tos_symbol) : [],
     pref: state.prefBuys,       // 2026-12-02: Builder's Preferred buys go first inside each action
     doneIn: (r, account) => { const d = r.done_accounts || []; return !_watchLit(r) && (d.includes('*') || d.includes(account)); },    // 2026-12-15: Done for this account today
@@ -2698,7 +2701,7 @@ function renderAccountFilter() {
 // Toolbar tooltips for the two filter groups: a name line, bullet lines, then the live
 // state (ON/OFF, or why the button is being ignored). Rendered by the [data-tip].tip-rich CSS.
 const _BTN_TIPS = {
-  showHidden: ['Hidden', ['Adds the other stocks left out under New adds', 'Done, Skipped, hidden, no-action and $0-buy rows']],
+  showHidden: ['Hidden', ['Done, Skipped, hidden, no-action and $0-buy rows']],
   actionableOnlyBtn: ['Actionable', ['Narrows the other stocks under New adds to ones with something to act on', 'Your holdings and the New adds always show']],
   watchlistOnlyBtn: ['WL (waiting list)', ['Unheld buy ideas waiting for better entry timing', 'Technical not yet ready (not BS/BM)', 'Never includes positions you hold']],
   myOnlyBtn: ['My', ['Only the stocks you pinned (📌)', 'Narrows whatever view is on', 'Use the + button to edit the list']],
