@@ -2014,11 +2014,17 @@ function _rankChipHtml(r, grid) {   // grid: the smaller chip on rows of the thr
     + 'vertical-align:middle;cursor:help;white-space:nowrap;">' + (grid ? '' : 'Rank ') + k + '/3' + (flips.length ? ' \u26a1' : '') + '</span>';
 }
 
+// 2026-12-31, user: on no Hedgeye list today -- the crossed-list icon and the Source filter's "Not on a list" share this.
+const _NO_LIST = '__NOLIST';
+function _onNoList(r) {
+  return r.he_listed === false && !r.is_cash_like
+    && !_sourcesOf(r).some(s => ['TOP5', 'MACROSHOW'].includes(String(s.source || '').toUpperCase()) && String(s.action || '').toUpperCase() !== 'REMOVE');
+}
+
 function _listBadgesHtml(r, card) {   // 2026-12-26, user: beside the symbol everywhere; card = the larger Done / Focus card size
   const pref = _isPrefSymbol(r), mine = _isMySymbol(r);
   // 2026-12-28, user: on none of the Hedgeye lists today (he_listed from the server; Top 5 / Macro Show from the row). Cash is not marked.
-  const noList = r.he_listed === false && !r.is_cash_like
-    && !_sourcesOf(r).some(s => ['TOP5', 'MACROSHOW'].includes(String(s.source || '').toUpperCase()) && String(s.action || '').toUpperCase() !== 'REMOVE');
+  const noList = _onNoList(r);
   if (!pref && !mine && !noList) return '';
   return '<span style="' + (card ? 'font-size:11px;margin-left:5px;' : 'font-size:9px;margin-left:2px;') + 'vertical-align:middle;line-height:1.1;white-space:nowrap;">'
     + (pref ? '<span data-ri="pref" title="Preferred buy: on your starred list (a Hedgeye list is bullish on it)" style="color:#b7791f;">&#9733;</span>' : '')
@@ -2075,7 +2081,7 @@ function matchesBaseFilters(r) {
   if (state.filters.plan_only && !_planSet().has(r.tos_symbol)) return false;     // 2026-11-14 My plan chip
   if (state.filters.watchlist_only && !_buyNoiseGated(r)) return false;
   if (state.filters.source) {
-    if (!_rowHasSource(r, state.filters.source)) return false;
+    if (state.filters.source === _NO_LIST ? !_onNoList(r) : !_rowHasSource(r, state.filters.source)) return false;
     if (state.filters.side && _srcSide(r, state.filters.source) !== state.filters.side) return false;
   }
   // 2026-12-16, user: picking an account no longer drops stocks here -- what it does not hold is listed under New adds
@@ -2158,7 +2164,7 @@ function _matchesColumnFilters(r) {
 // keep state.selected intersected with the new symbol set instead of clearing it outright.
 function applyClientFilter(opts) {
   const preserveSelection = !!(opts && opts.preserveSelection);
-  if (state.filters.source && !_availableSources().has(state.filters.source)) {
+  if (state.filters.source && state.filters.source !== _NO_LIST && !_availableSources().has(state.filters.source)) {
     state.filters.source = '';
   }
   // Industry cascades under Sector — drop a selection the current Sector no
@@ -2560,6 +2566,7 @@ function renderSourceFilter() {
     if (c === cur) o.selected = true;
     sel.appendChild(o);
   }
+  sel.appendChild(new Option('Not on a list', _NO_LIST, false, cur === _NO_LIST));
   _syncTriggerSourcePills();
 }
 
