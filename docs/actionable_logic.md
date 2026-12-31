@@ -1404,3 +1404,7 @@ Display only: no call changes, nothing is stored.
 ## Done tag says what you did (2026-12-31)
 Grid: `✅12/31 BS $2K` (date purple, code in its Action colour; shares if no amount), plus `vs <code>` or `vs <$>` when
 the advice differed. Cards and popups unchanged. `web/actionable_pops.js::_doneDidHtml`.
+
+## Done comes off the suggested amount (2026-12-31)
+A Done the positions file does not show yet (`plan_check.done_pending`) is taken off that account's buy / sell in
+`GET /api/actionable` (`api/routers/dash.py::take_off_done`); nothing stored changes. $0 reads "at maximum" or "done today".

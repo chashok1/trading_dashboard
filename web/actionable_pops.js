@@ -330,6 +330,7 @@ function _zeroWhy(a, side) {
     const basis = Number(a.max) > 0 ? ' (' + limit + ' is 5% of the $' + _amtK(a.max) + ' max for this stock in ' + a.name + ')' : '';
     return (side === 'sell' ? 'Sells' : 'Buys') + ' of ' + limit + ' or less are not suggested' + basis;
   }
+  if (a.note === 'done today') return 'you already marked this ' + (side === 'buy' ? 'buy' : 'sale') + ' Done today';
   if (a.note === 'at maximum') return 'Nothing to buy: you already hold the maximum (' + _amtK(a.max) + ')';
   if (a.note === 'already at minimum or more') return enough;
   if (a.note === 'not held') return 'this account does not hold it';

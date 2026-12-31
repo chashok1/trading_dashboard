@@ -1,5 +1,5 @@
 """Small suggested trades are hidden: 5% of the stock's Max, $500 without a Max, never a full exit (no DB)."""
-from api.routers.dash import drop_small_trades
+from api.routers.dash import drop_small_trades, take_off_done
 
 
 def _a(buy=0.0, sell=0.0, mx=16000.0, held=5000.0):
@@ -24,3 +24,16 @@ def test_hidden_amount_is_kept():
 
 def test_full_exit_is_kept():
     assert _a(sell=300, held=300)["sell"] == 300
+
+
+def _d(done, side="BUY", buy=4255.0, held=11745.0):
+    a = {"buy": buy, "sell": 0.0, "max": 16000.0, "held": held, "note": None}
+    take_off_done(a, {side: done})
+    return a
+
+
+def test_done_comes_off_the_suggestion():
+    assert _d(4255)["buy"] == 0 and _d(4255)["note"] == "at maximum"
+    assert _d(2000)["buy"] == 2255
+    assert _d(1000, buy=1200, held=5000)["note"] == "done today"
+    assert _d(4255, side="SELL")["buy"] == 4255

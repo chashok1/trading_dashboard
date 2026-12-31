@@ -1394,6 +1394,7 @@ def get_actionable(
     from api._recent_buys import (trade_dates, is_today, today_flows, classify_today,
                                   current_session_day, flags_apply, done_accounts_for_session,
                                   done_detail_for_session, done_reopens)
+    from etl.plan_check import done_pending
     _sess, _flows, _done_today = None, {}, set()
     _done_detail = {}
     try:
@@ -1474,6 +1475,18 @@ def get_actionable(
 
     # Per-account min/max/unit + held + over-max + suggested buy/sell (drv_account_size). Never added across accounts.
     _acct_sizes = {}
+    # 2026-12-31, user: a buy / sell marked Done that the positions file does not show yet comes off the suggestion
+    _done_marks = {}                 # (tos_symbol, account) -> Done rows
+    try:
+        with session_scope() as _dm:
+            for _m in _dm.execute(text("SELECT tos_symbol, account_short, side, amount_usd, qty_at_done FROM user_plan_done "
+                                       "WHERE as_of_date = :d"), {"d": d}).mappings():
+                _done_marks.setdefault((_m["tos_symbol"], _m["account_short"]), []).append(
+                    {"sym": _m["tos_symbol"], "side": _m["side"], "amount": float(_m["amount_usd"] or 0),
+                     "qty_at_done": float(_m["qty_at_done"] or 0)})
+    except Exception as _exc:
+        logging.getLogger("dash").warning("done marks not read: %s", _exc)
+    _px = {r["tos_symbol"]: float(r.get("last_price") or 0) for r in rows}
     try:
         with session_scope() as _zs:
             for _x in _zs.execute(text("""
@@ -1494,6 +1507,12 @@ def get_actionable(
                 })
                 # 2026-12-16, user: a small buy or sell is not worth acting on -- shown as $0
                 _a = _acct_sizes[_x["tos_symbol"]][-1]
+                _sym = _x["tos_symbol"]
+                _marks = _done_marks.get((_sym, _a["name"]))
+                if _marks:
+                    _qty = sum(h["qty"] for h in _by_acct.get(_sym, []) if h["name"] == _a["name"])
+                    take_off_done(_a, done_pending(_marks, {_sym.upper(): {"qty": _qty, "price": _px.get(_sym, 0)}})
+                                  .get(_sym.upper(), {}))
                 drop_small_trades(_a)
     except Exception:
         _acct_sizes = {}
@@ -1684,6 +1703,19 @@ def get_actionable(
         out.append(d_)
     return out
 
+
+
+def take_off_done(a: dict, pending: dict) -> None:
+    """2026-12-31, user: take today's Done (not in the positions file yet) off this account's suggested buy / sell.
+    A remainder too small to act on shows $0 too: "at maximum" when the buy filled it, else "done today"."""
+    for k, side in (("buy", "BUY"), ("sell", "SELL")):
+        done = pending.get(side, 0.0)
+        if done <= 0 or a[k] <= 0:
+            continue
+        a[k] = max(0.0, a[k] - done)
+        if a[k] <= (0.05 * a["max"] if a["max"] > 0 else 500.0):
+            full = side == "BUY" and a["max"] > 0 and a["held"] + done >= 0.95 * a["max"]
+            a[k], a["note"] = 0.0, "at maximum" if full else "done today"
 
 
 def drop_small_trades(a: dict) -> None:
