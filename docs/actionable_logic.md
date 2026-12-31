@@ -1400,3 +1400,7 @@ Display only: no call changes, nothing is stored.
 - A list Add and a list Increase are sized the same: Buy Min = minimum, Buy Some = middle, Buy More = maximum. An account that does not hold the stock still fills only to the minimum.
 - "ALREADY ESTABLISHED" is no longer produced; a stock is set aside only when every account is at its maximum (AT CEILING).
 - This replaces the older Add rules above (fill to the minimum; Buy More exception).
+
+## Done tag says what you did (2026-12-31)
+Grid: `✅12/31 BS $2K` (date purple, code in its Action colour; shares if no amount), plus `vs <code>` or `vs <$>` when
+the advice differed. Cards and popups unchanged. `web/actionable_pops.js::_doneDidHtml`.

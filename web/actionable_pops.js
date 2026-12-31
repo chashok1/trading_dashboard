@@ -3132,6 +3132,18 @@ function _doneDiff(d) {
 // The "vs ..." part takes the advised action's own colour (same as the Action button); the rest stays purple.
 function _doneDiffHtml(diff, rec) { return escapeHtml(diff).replace(/ vs .*$/, m => _actSpan(m, _actColor(rec))); }
 
+// 2026-12-31, user: the grid says what you did next to the ✅ date: code (the Action button's colour) and amount, then
+// "vs ..." only where the advice differed -- "✅12/31 BS $2K vs $4K". Nothing recorded: the date alone.
+function _doneDidHtml(d) {
+  if (!d) return '';
+  const did = String(d.did || '').toUpperCase(), rec = String(d.rec || '').toUpperCase();
+  const amt = d.amt > 0 ? _doneUsd(d.amt) : d.shares > 0 ? Math.round(d.shares).toLocaleString() + 'sh' : '';
+  let vs = '';
+  if (did && rec && did !== rec) vs = ' vs ' + _actSpan(escapeHtml(rec), _actColor(rec));
+  else if (d.amt > 0 && d.sug > 0 && Math.abs(d.amt - d.sug) / d.sug > 0.05) vs = ' vs ' + _doneUsd(d.sug);
+  return (did ? ' ' + _actSpan(escapeHtml(did), _actColor(did)) : '') + (amt ? ' ' + amt : '') + vs;
+}
+
 function _actionTagHtml(r, noOver, words) {   // words: cards and popups keep text; the grid shows icons
   const ai = r._actionInfo;
   const nl = String.fromCharCode(10);
@@ -3158,9 +3170,10 @@ function _actionTagHtml(r, noOver, words) {   // words: cards and popups keep te
     ].join(nl);
     return `<div class="action-tag" ${ai.doneOnly ? `data-done-undo="${escapeHtml(r.tos_symbol)}"${r._ctxAcct ? ` data-done-acct="${escapeHtml(r._ctxAcct)}"` : ''}` : ''} `
       + `style="margin-top:1px;font-size:9px;font-weight:700;color:#7c3aed;white-space:nowrap;${ai.doneOnly ? 'cursor:pointer;' : ''}" title="${escapeHtml(tip)}">`
-      + (diff && ai.doneOnly ? `${_doneDiffHtml(diff, det.rec)}${nowCall} ✎`            // did something else: that replaces the Done date
-         : (words ? `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}` : (diff || nowCall ? '<span style="color:#15803d;">✅' + escapeHtml(fmtMD(ai.date) || '') + '</span>' : riEmoji('✅', tip, fmtMD(ai.date) || '', '#15803d')))
-           + `${diff ? ' · ' + _doneDiffHtml(diff, det.rec) : ''}${nowCall}${words && ai.doneOnly ? ' ✎' : ''}`)
+      + (words
+         ? (diff && ai.doneOnly ? `${_doneDiffHtml(diff, det.rec)}${nowCall} ✎`        // cards: did something else replaces the Done date
+            : `${escapeHtml(ai.label)} ${escapeHtml(fmtMD(ai.date) || '')}${diff ? ' · ' + _doneDiffHtml(diff, det.rec) : ''}${nowCall}${ai.doneOnly ? ' ✎' : ''}`)
+         : riEmoji('✅', tip, fmtMD(ai.date) || '', '#7c3aed') + _doneDidHtml(det) + nowCall + (diff && ai.doneOnly ? ' ✎' : ''))
       + (ai.over && !noOver ? '<br>' + (words ? `<span style="color:#b45309;">over max ${escapeHtml(ai.over)}</span>` : riDrawn('over', 'Over its max: ' + ai.over)) : '')
       + `</div>`;
   }

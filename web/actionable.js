@@ -9165,7 +9165,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // busy cursor for date / dropdown / checkbox changes and the filter buttons (web/_common.js)
   if (window.busyCursor) window.busyCursor.watch({ buttons: ['showHidden', 'watchOnlyBtn', 'actionableOnlyBtn', 'watchlistOnlyBtn',
-    'myOnlyBtn', 'prefOnlyBtn', 'quadClearBtn', 'quadQ1Btn', 'quadQ2Btn', 'quadQ3Btn', 'quadQ4Btn', 'clearFiltersBtn'] });
+    'myOnlyBtn', 'prefOnlyBtn', 'quadClearBtn', 'quadQ1Btn', 'quadQ2Btn', 'quadQ3Btn', 'quadQ4Btn', 'clearFiltersBtn',
+    'focusModeBtn', 'focusAllBtn'] });
   $('datePicker').addEventListener('change', (e) => {
     state.date = e.target.value;
     loadActionable();
@@ -9191,7 +9192,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   // kept — Focus Mode (focusAdvance) still calls it.
   $('actBody').addEventListener('click', (e) => {
     const rab = e.target.closest('.row-act-btn');
-    if (rab) { e.stopPropagation(); state.focusMode = 'todo'; openFocusMode(rab.dataset.sym, rab.dataset.acct); return; }
+    if (!rab) return;
+    e.stopPropagation();
+    state.focusMode = 'todo';
+    // 2026-12-31, user: busy cursor while the card opens (the short wait lets the pointer change first)
+    if (window.busyCursor) window.busyCursor.inc();
+    setTimeout(() => { try { openFocusMode(rab.dataset.sym, rab.dataset.acct); } finally { if (window.busyCursor) window.busyCursor.dec(); } }, 50);
   });
 
   // Focus mode
