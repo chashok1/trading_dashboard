@@ -1479,11 +1479,12 @@ def get_actionable(
     _done_marks = {}                 # (tos_symbol, account) -> Done rows
     try:
         with session_scope() as _dm:
-            for _m in _dm.execute(text("SELECT tos_symbol, account_short, side, amount_usd, qty_at_done FROM user_plan_done "
+            for _m in _dm.execute(text("SELECT tos_symbol, account_short, side, amount_usd, qty_at_done, shares, price FROM user_plan_done "
                                        "WHERE as_of_date = :d"), {"d": d}).mappings():
                 _done_marks.setdefault((_m["tos_symbol"], _m["account_short"]), []).append(
                     {"sym": _m["tos_symbol"], "side": _m["side"], "amount": float(_m["amount_usd"] or 0),
-                     "qty_at_done": float(_m["qty_at_done"] or 0)})
+                     "qty_at_done": float(_m["qty_at_done"] or 0), "shares": float(_m["shares"] or 0),
+                     "price": float(_m["price"] or 0)})
     except Exception as _exc:
         logging.getLogger("dash").warning("done marks not read: %s", _exc)
     _px = {r["tos_symbol"]: float(r.get("last_price") or 0) for r in rows}

@@ -1408,4 +1408,5 @@ the advice differed. The Done / Focus card says the same: `Done 12/31 BS $2K`. `
 ## Done comes off the suggested amount (2026-12-31)
 A Done the positions file does not show yet (`plan_check.done_pending`) is taken off that account's buy / sell in
 `GET /api/actionable` (`api/routers/dash.py::take_off_done`); nothing stored changes. $0 reads "at maximum" or "done today".
+A Done counts as its SHARES at today's price, not the dollars typed (`done_pending`).
 A Done sale also counts in "over max" (`over` / `over_held`), and Sell All shares include shares marked bought today.

@@ -259,7 +259,9 @@ def alloc_sell(values: dict, amount: float, overrides: Optional[dict] = None) ->
 
 
 def done_pending(rows: list, holdings: dict) -> dict:
-    """What was marked Done today and the positions file does not show yet. rows = [{sym, side, amount, qty_at_done}], holdings {sym: {qty, price}}.
+    """What was marked Done today and the positions file does not show yet. rows = [{sym, side, amount, qty_at_done, shares, price, now_price}], holdings {sym: {qty, price}}.
+    2026-12-31, user: SHARES are the fact, dollars move with the price -- a Done counts as its shares at today's price (without
+    shares: amount / price at Done; neither: the amount).
     A buy is reflected by the file once the shares rose above qty_at_done (x price); a sell once they fell below it. Returns {sym: {"BUY": d, "SELL": d}}."""
     out: dict = {}
     for r in rows:
@@ -271,7 +273,12 @@ def done_pending(rows: list, holdings: dict) -> dict:
         qty, price = float(h.get("qty") or 0.0), float(h.get("price") or 0.0)
         q0 = float(r.get("qty_at_done") or 0.0)
         moved = (max(0.0, qty - q0) if side == "BUY" else max(0.0, q0 - qty)) * price
-        pend = max(0.0, float(r.get("amount") or 0.0) - moved)
+        now = price or float(r.get("now_price") or 0.0)
+        amount, at = float(r.get("amount") or 0.0), float(r.get("price") or 0.0)
+        shares = float(r.get("shares") or 0.0) or (amount / at if at > 0 else 0.0)
+        if shares > 0 and now > 0:
+            amount = shares * now
+        pend = max(0.0, amount - moved)
         d = out.setdefault(sym, {"BUY": 0.0, "SELL": 0.0})
         d[side] += pend
     return out

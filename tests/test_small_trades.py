@@ -1,5 +1,6 @@
 """Small suggested trades are hidden: 5% of the stock's Max, $500 without a Max, never a full exit (no DB)."""
 from api.routers.dash import drop_small_trades, take_off_done
+from etl.plan_check import done_pending
 
 
 def _a(buy=0.0, sell=0.0, mx=16000.0, held=5000.0):
@@ -43,3 +44,10 @@ def test_sale_done_clears_over_max():
     a = {"buy": 0.0, "sell": 2594.0, "max": 12000.0, "held": 14594.0, "over": True, "note": None}
     take_off_done(a, {"BUY": 2000.0, "SELL": 16481.0})
     assert not a["over"] and a["sell"] == 0
+
+
+def test_done_counts_shares_not_dollars():
+    row = {"sym": "RKT", "side": "SELL", "amount": 7262.0, "qty_at_done": 515, "shares": 515, "price": 14.10}
+    held = {"RKT": {"qty": 515, "price": 14.21}}
+    assert round(done_pending([row], held)["RKT"]["SELL"], 2) == round(515 * 14.21, 2)
+    assert done_pending([dict(row, shares=0, price=0)], held)["RKT"]["SELL"] == 7262

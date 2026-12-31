@@ -384,13 +384,16 @@ _PC_CACHE: dict = {}
 def done_rows(session, d: date, account: str) -> list:
     """Today's Done marks for an account (empty if the table does not exist yet: run `python -m db.init_db`)."""
     try:
-        rs = session.execute(text("SELECT tos_symbol, side, amount_usd, qty_at_done FROM user_plan_done WHERE account_short = :a AND as_of_date = :d ORDER BY id"),
+        rs = session.execute(text("SELECT p.tos_symbol, p.side, p.amount_usd, p.qty_at_done, p.shares, p.price, "
+                                  "(SELECT q.last_price FROM drv_quote q WHERE q.tos_symbol = p.tos_symbol AND q.as_of_date <= :d ORDER BY q.as_of_date DESC LIMIT 1) "
+                                  "FROM user_plan_done p WHERE p.account_short = :a AND p.as_of_date = :d ORDER BY p.id"),
                              {"a": account, "d": d}).fetchall()
     except Exception as e:      # table not created yet
         log.warning("plan_store.done_rows: %s", e)
         session.rollback()
         return []
-    return [{"sym": r[0], "side": r[1], "amount": float(r[2] or 0.0), "qty_at_done": float(r[3] or 0.0)} for r in rs]
+    return [{"sym": r[0], "side": r[1], "amount": float(r[2] or 0.0), "qty_at_done": float(r[3] or 0.0),
+             "shares": float(r[4] or 0.0), "price": float(r[5] or 0.0), "now_price": float(r[6] or 0.0)} for r in rs]
 
 
 def record_done(session, d: date, account: str, sym: str, side: str, amount: float, suggested: Optional[float] = None,
