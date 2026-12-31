@@ -303,6 +303,15 @@ function _actBtnHtml(row, extraCls, attrs, style) {
     + '" style="' + css + (style || '') + '"' + (attrs || '') + '>' + escapeHtml(fc.label || actionText(fc) || '\u2014') + '</span>';
 }
 function _actSpan(html, color) { return `<span style="color:${color};font-weight:700;">${html}</span>`; }
+// 2026-12-31, user: how far a hidden small buy / sell is from its level ('' when this side hid nothing).
+function _smallShort(a, side) {
+  if (!a || a.note !== 'small amount' || a.small_side !== side || !(a.small > 0)) return '';
+  const target = Number(a.held) + (side === 'buy' ? 1 : -1) * Number(a.small), mn = Number(a.min), mx = Number(a.max);
+  if (side === 'sell') return 'Only $' + _amtK(a.small) + ' above the $' + _amtK(target) + ' this sell would leave';
+  const near = v => v > 0 && Math.abs(target - v) < 1;
+  const level = near(mn) ? 'Buy Min level ' : near(mx) ? 'Buy More level ' : mx > mn && near(mn + (mx - mn) / 2) ? 'Buy Some level ' : 'target of ';
+  return 'Only $' + _amtK(a.small) + ' short of ' + level + '$' + _amtK(target);
+}
 // Why one account's suggested amount is 0 (a = its row.account_sizes entry, or null).
 function _zeroWhy(a, side) {
   if (side !== 'buy' && side !== 'sell') return 'the call is Hold';
@@ -313,7 +322,13 @@ function _zeroWhy(a, side) {
   const mid = Number(a.max) > Number(a.min) ? Number(a.min) + (Number(a.max) - Number(a.min)) / 2 : Infinity;
   const enough = (Number(a.held) < mid ? 'Already at the minimum' : 'You already hold enough') + ' (' + _amtK(a.held) + '), no action needed';
   if (a.note === 'at or below minimum') return Number(a.held) < Number(a.min) ? 'Nothing to sell: you hold less than the minimum (' + _amtK(a.min) + ')' : 'Nothing to sell: you hold only the minimum (' + _amtK(a.min) + ')';
-  if (a.note === 'small amount') return Number(a.max) > 0 ? 'the amount is 5% of the max (' + _amtK(0.05 * a.max) + ') or less' : 'the amount is $500 or less';
+  if (a.note === 'small amount') {
+    // 2026-12-31, user: say whose amount and whose max ("5% of the max" was the confusing part)
+    const limit = Number(a.max) > 0 ? '$' + _amtK(0.05 * a.max) : '$500';
+    const basis = Number(a.max) > 0 ? ' (' + limit + ' is 5% of the $' + _amtK(a.max) + ' max for this stock in ' + a.name + ')' : '';
+    const short = _smallShort(a, side);
+    return (short ? short + '. ' : '') + (side === 'sell' ? 'Sells' : 'Buys') + ' of ' + limit + ' or less are not suggested' + basis;
+  }
   if (a.note === 'at maximum') return 'Nothing to buy: you already hold the maximum (' + _amtK(a.max) + ')';
   if (a.note === 'already at minimum or more') return enough;
   if (a.note === 'not held') return 'this account does not hold it';

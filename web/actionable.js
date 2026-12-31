@@ -4504,7 +4504,10 @@ function _gridActHtml(r) {
   if (r._amt_acct != null) return `<span class="amt-primary" ${col} title="${escapeHtml('• ' + act(r._amt_acct) + ': ' + (finalCall(r).side === 'buy' ? 'Plan limit, ' : '') + r._amt_acct_why + '\n• Suggested trade before that limit: ' + _amtK(r._amt))}">${act(r._amt_acct)}</span><div style="font-size:9px;color:#9ca3af;white-space:nowrap;" title="${escapeHtml(r._amt_acct_why)}">of ${_amtK(r._amt)} &middot; ${escapeHtml(r._amt_acct_why)}</div>`;
   if (!r._amt) {
     const sn = r._ctxAcct || _pickedAccountShort();
-    return `<span class="amt-primary" ${col} title="${escapeHtml(_zeroTip((r.account_sizes || []).find(a => a.name === sn), finalCall(r).side, r.tos_symbol))}">${r._amtUnknown ? 'Act $—' : 'Act $0'}</span>`;
+    const a = (r.account_sizes || []).find(a => a.name === sn), short = r._amtUnknown ? '' : _smallShort(a, _sd);
+    const tip = escapeHtml(_zeroTip(a, _sd, r.tos_symbol));
+    return `<span class="amt-primary" ${col} title="${tip}">${r._amtUnknown ? 'Act $—' : 'Act $0'}</span>`
+      + (short ? `<div style="font-size:9px;line-height:11px;color:#64748b;max-width:110px;margin:0 auto;white-space:normal;" title="${tip}">${escapeHtml(short)}</div>` : '');
   }
   return `<span class="amt-primary" ${col}>${act(r._amt)}</span>`;
 }
@@ -6908,7 +6911,8 @@ function _focusAllLines() {
     state.focusAll = (state.lastSections || []).flatMap(x => x.groups.flatMap(g => g.items)).filter(i => {
       if (i.account) { if (set.size && !set.has(i.account)) return false; }
       // 2026-12-30, user: the ✋ stocks (not a new buy) are rows of the grid too, so All steps through them
-      else if (seen.has(i.row.tos_symbol) || (!i.other && set.size && !_buyFor(i.row, set) && !_newAddFor(i.row, set))) return false;   // a New add already listed under an account
+      // 2026-12-31, user: but not once an account is ticked -- the count is then that account's stocks only
+      else if (seen.has(i.row.tos_symbol) || (set.size && !_buyFor(i.row, set) && !_newAddFor(i.row, set))) return false;   // a New add already listed under an account
       seen.add(i.row.tos_symbol);
       return true;
     }).map(i => ({ sym: i.row.tos_symbol, account: i.account || '' }));
@@ -6954,7 +6958,9 @@ document.addEventListener('click', (e) => {
   state.focusIdx = 0;
   state.focusStart = null;
   state.focusAll = null;
-  _renderFocusCard();
+  // 2026-12-31, user: busy cursor while the card redraws (a short wait lets the pointer change first)
+  if (window.busyCursor) window.busyCursor.inc();
+  setTimeout(() => { try { _renderFocusCard(); } finally { if (window.busyCursor) window.busyCursor.dec(); } }, 50);
 });
 // 2026-12-24, user: radio buttons on the card switch between the actionable stocks and all of them. 2026-12-30, user: the
 // new list continues from the stock on the card. Blurred so the arrow keys keep moving between stocks.

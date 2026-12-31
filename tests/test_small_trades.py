@@ -17,5 +17,10 @@ def test_no_max_uses_500():
     assert _a(buy=500, mx=0)["buy"] == 0 and _a(buy=501, mx=0)["buy"] == 501
 
 
+def test_hidden_amount_is_kept():
+    a = _a(buy=300)
+    assert a["note"] == "small amount" and a["small"] == 300 and a["small_side"] == "buy"
+
+
 def test_full_exit_is_kept():
     assert _a(sell=300, held=300)["sell"] == 300

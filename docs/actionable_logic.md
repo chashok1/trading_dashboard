@@ -1197,6 +1197,11 @@ shows a different call, it is over. Code: the `u` join and the SNOOZED checks in
 - A sell of the whole holding is never hidden.
 - Unchanged: plan room of $500 or less counts as no room.
 - Code: `api/routers/dash.py::drop_small_trades`.
+- 2026-12-31: the hidden amount is kept (`account_sizes[].small` / `small_side`, response only) so the screen says why:
+  a grey line under "Act $0" on the grid ("Only $300 short of Buy Some level $12K"), and the same with the 5% rule on the
+  Focus card and in the hover (`web/actionable_pops.js::_smallShort`). The long text reads "Buys of $800 or less are not suggested ($800 is 5% of
+  the $16K max for this stock in F-M)".
+- 2026-12-31: busy cursor on the Focus account ticks; the toolbar controls wait 50 ms so the pointer changes (`web/_common.js`).
 
 ## 2026-12-16 -- With an account picked, New adds means "not held in that account"
 
@@ -1308,7 +1313,9 @@ A fired, not yet reviewed Buy watch that names an account adds a buy line under 
 (`actionable_layout.js` `watchBuys`). It stays out of the closed $0 section. Screen only, not the daily brief.
 
 ## Focus steps through the ✋ stocks (2026-12-30)
-Both Focus modes include the ✋ (not a new buy) lines of New adds, in grid order, whatever accounts are ticked.
+Both Focus modes include the ✋ (not a new buy) lines of New adds, in grid order.
+2026-12-31: in the All mode this holds only when no account is ticked. With accounts ticked, All shows and counts only
+their stocks (held, planned buy, or a new add with an amount for them). The Actionable mode is unchanged.
 
 ## Watch box: stop, note clash, held back (2026-12-30)
 The box on the Done / Focus card leads with "STOP hit", "Against your Hold / Avoid note" and "Held back: <reason>"

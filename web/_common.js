@@ -1327,6 +1327,7 @@ window.TD_STYLE_TAG_ABBR = {
       e.stopImmediatePropagation();
       var type = e.type;
       inc();
+      // 2026-12-31: 50 ms, not just one paint -- the mouse pointer changes a moment after the page does
       requestAnimationFrame(function () {
         setTimeout(function () {
           redispatching = true;
@@ -1335,7 +1336,7 @@ window.TD_STYLE_TAG_ABBR = {
               : new MouseEvent('click', { bubbles: true, cancelable: true }));
           } finally { redispatching = false; }
           setTimeout(dec, 0);      // handlers ran synchronously; the cursor clears after the redraw is painted
-        }, 0);
+        }, 50);
       });
     }
     document.addEventListener('change', defer, true);

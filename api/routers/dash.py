@@ -1693,6 +1693,8 @@ def drop_small_trades(a: dict) -> None:
     for k in ("buy", "sell"):
         full_exit = k == "sell" and a["held"] > 0 and a["sell"] >= a["held"] - 1
         if 0 < a[k] <= limit and not full_exit:
+            # 2026-12-31, user: what was hidden is kept, so the screen can say why it shows $0
+            a["small"], a["small_side"] = a[k], k
             a[k], a["note"] = 0.0, "small amount"
 
 
